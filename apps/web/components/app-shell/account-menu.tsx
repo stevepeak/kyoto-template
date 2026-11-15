@@ -1,12 +1,13 @@
 'use client'
 
-import { ChevronsUpDown, LogOut, Settings } from 'lucide-react'
+import { ChevronsUpDown, LogOut, Settings, Share2 } from 'lucide-react'
 import { useTheme } from 'next-themes'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 
 import { THEME_OPTIONS } from '@/components/command-palette'
+import { ShareDialog } from '@/components/share/share-dialog'
 import { authClient } from '@/lib/auth-client'
 import { PRIVACY_HREF, TERMS_HREF } from '@/lib/legal/links'
 
@@ -101,6 +102,7 @@ interface AccountMenuProps {
 export function AccountMenu({ user, collapsed }: AccountMenuProps) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
+  const [isSharing, setIsSharing] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -150,6 +152,18 @@ export function AccountMenu({ user, collapsed }: AccountMenuProps) {
             <Settings className="h-4 w-4" aria-hidden="true" />
             Settings
           </Link>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setOpen(false)
+              setIsSharing(true)
+            }}
+            className={itemClass}
+          >
+            <Share2 className="h-4 w-4" aria-hidden="true" />
+            Share
+          </button>
           <ThemeSwitcher />
 
           <div className="my-1 h-px bg-gray-200" />
@@ -205,6 +219,7 @@ export function AccountMenu({ user, collapsed }: AccountMenuProps) {
           </>
         )}
       </button>
+      {isSharing ? <ShareDialog onClose={() => setIsSharing(false)} /> : null}
     </div>
   )
 }

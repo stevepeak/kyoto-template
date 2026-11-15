@@ -3,7 +3,7 @@ import './globals.css'
 import type { Metadata } from 'next'
 import type { ReactNode } from 'react'
 
-import { PRODUCT_DESCRIPTION, PRODUCT_NAME } from '@/lib/brand'
+import { PRODUCT_DESCRIPTION, PRODUCT_NAME, X_HANDLE } from '@/lib/brand'
 import { configuredAppUrl } from '@/lib/mcp-resources'
 
 import { PostHogProvider } from './providers/posthog-provider'
@@ -23,13 +23,23 @@ export const metadata: Metadata = {
   icons: {
     icon: '/icon.svg',
   },
+  applicationName: PRODUCT_NAME,
+  // Link previews (Slack, iMessage, LinkedIn, Facebook, X). Pages that set
+  // their own `title`/`description` override these field by field.
   openGraph: {
     title: PRODUCT_NAME,
     description: PRODUCT_DESCRIPTION,
     siteName: PRODUCT_NAME,
+    url: '/',
+    locale: 'en_US',
     type: 'website',
   },
-  twitter: { card: 'summary_large_image' },
+  twitter: {
+    card: 'summary_large_image',
+    title: PRODUCT_NAME,
+    description: PRODUCT_DESCRIPTION,
+    ...(X_HANDLE ? { site: X_HANDLE, creator: X_HANDLE } : {}),
+  },
 }
 
 export default function RootLayout({ children }: { children: ReactNode }) {

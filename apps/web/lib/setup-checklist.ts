@@ -1,6 +1,6 @@
 import { isGoogleEnabled, turnstileSiteKey } from './auth'
 import { isBillingEnabled } from './billing/stripe'
-import { PRODUCT_DESCRIPTION, PRODUCT_NAME } from './brand'
+import { PRODUCT_DESCRIPTION, PRODUCT_NAME, X_HANDLE } from './brand'
 import { cfEnv, cfVar } from './cf-env'
 import { PRIVACY_POLICY } from './legal/privacy-policy'
 import { TERMS_OF_USE } from './legal/terms-of-use'
@@ -123,6 +123,14 @@ export function getSetupChecklist(): SetupItem[] {
       why: 'Adds "Continue with Google" to the login page.',
       how: `Create an OAuth client in Google Cloud (redirect URI ${callbackBase}/api/auth/callback/google). Set GOOGLE_CLIENT_ID in wrangler.jsonc and \`wrangler secret put GOOGLE_CLIENT_SECRET\`.`,
       done: isGoogleEnabled(),
+      required: false,
+    },
+    {
+      id: 'social',
+      title: 'Social sharing',
+      why: 'Link previews on X, LinkedIn, Facebook, Slack and iMessage credit your account, and "Share on X" posts mention it.',
+      how: `Set X_HANDLE in apps/web/lib/brand.ts and restyle apps/web/app/opengraph-image.tsx. Share buttons are in apps/web/components/share/share-links.tsx. Check the preview of ${callbackBase} with opengraph.xyz or the LinkedIn Post Inspector.`,
+      done: X_HANDLE !== null,
       required: false,
     },
     {

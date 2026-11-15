@@ -64,6 +64,9 @@ in sync:
 
 - `PRODUCT_NAME` in `apps/web/lib/brand.ts` and `packages/email/src/brand.ts`;
   ask for a one-line `PRODUCT_DESCRIPTION` too (`apps/web/lib/brand.ts`).
+- Social: ask for the product's X handle (`X_HANDLE` in `apps/web/lib/brand.ts`,
+  or leave `null`) and offer to restyle the link-preview card in
+  `apps/web/app/opengraph-image.tsx`.
 - Worker names: `apps/web/wrangler.jsonc` `name`, `apps/workflows/wrangler.jsonc`
   `name`, and web's `services[].service` (must equal the workflows name).
 - D1 `database_name` in all three wrangler files (`apps/web`, `apps/workflows`,
