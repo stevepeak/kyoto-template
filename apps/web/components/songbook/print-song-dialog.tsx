@@ -1,6 +1,7 @@
 'use client'
 
-import { Printer, X } from 'lucide-react'
+import { ArrowLeft, PenLine, Printer, X } from 'lucide-react'
+import { QRCodeSVG } from 'qrcode.react'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
@@ -9,6 +10,8 @@ import {
   secondaryButtonClass,
 } from '@/components/settings/styles'
 
+import { songDoc } from './print-doc'
+import { PrintEditor } from './print-editor'
 import { PrintOptions } from './print-options'
 import {
   DEFAULT_SONG_PARTS,
@@ -21,6 +24,9 @@ import {
 
 /** The dialog's class; `globals.css` prints only it while it's open. */
 const PRINT_DIALOG_CLASS = 'song-print-dialog'
+
+/** The paper's text width: 8.5in less `p-12` each side. */
+const TEXT_WIDTH_PX = 8.5 * 96 - 2 * 48
 
 interface PrintSongDialogProps {
   songId: string
@@ -39,6 +45,8 @@ export function PrintSongDialog({
 }: PrintSongDialogProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const [shown, setShown] = useState<PrintParts>(DEFAULT_SONG_PARTS)
+  // Customizing turns the print into a page to edit; going back drops edits.
+  const [isCustomizing, setIsCustomizing] = useState(false)
 
   useEffect(() => {
     ref.current?.showModal()
@@ -82,21 +90,47 @@ export function PrintSongDialog({
               <X className="h-5 w-5" aria-hidden="true" />
             </button>
           </div>
-          <div className="flex flex-wrap gap-x-6 gap-y-4 overflow-y-auto md:flex-col">
-            <PrintOptions
-              groups={SONG_PRINT_GROUPS}
-              isOn={(part) => isAvailable[part] && shown[part]}
-              isAvailable={(part) => isAvailable[part]}
-              onChange={({ part, isOn }) => {
-                setShown({ ...shown, [part]: isOn })
-              }}
-              labelFor={(part) => {
-                return part === 'capo' && capoFret > 0
-                  ? `Capo ${capoFret}`
-                  : null
-              }}
-            />
-          </div>
+          {isCustomizing ? (
+            <div className="flex flex-col gap-3 text-sm text-muted-foreground">
+              <p>
+                Type to change the page, or select text to bold, colour or
+                highlight it.
+              </p>
+              <p>Edits aren&apos;t saved, and going back drops them.</p>
+              <button
+                type="button"
+                onClick={() => setIsCustomizing(false)}
+                className={`${secondaryButtonClass} self-start`}
+              >
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                Back to options
+              </button>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-4 overflow-y-auto">
+              <PrintOptions
+                groups={SONG_PRINT_GROUPS}
+                isOn={(part) => isAvailable[part] && shown[part]}
+                isAvailable={(part) => isAvailable[part]}
+                onChange={({ part, isOn }) => {
+                  setShown({ ...shown, [part]: isOn })
+                }}
+                labelFor={(part) => {
+                  return part === 'capo' && capoFret > 0
+                    ? `Capo ${capoFret}`
+                    : null
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => setIsCustomizing(true)}
+                className={`${secondaryButtonClass} self-start`}
+              >
+                <PenLine className="h-4 w-4" aria-hidden="true" />
+                Customize
+              </button>
+            </div>
+          )}
           <div className="mt-auto flex gap-2">
             <button
               type="button"
@@ -117,13 +151,46 @@ export function PrintSongDialog({
         </aside>
 
         <div className="flex-1 overflow-y-auto bg-muted p-6 print:overflow-visible print:bg-transparent print:p-0">
-          <article className="mx-auto max-w-[8.5in] bg-[#fff] p-12 text-[#111] shadow-sm print:max-w-none print:p-0 print:shadow-none">
-            <PrintedSong
-              song={song}
-              capo={capo}
-              shown={shown}
-              songUrl={songUrl}
-            />
+          <article className="relative mx-auto max-w-[8.5in] bg-[#fff] p-12 text-[#111] shadow-sm print:max-w-none print:p-0 print:shadow-none">
+            {isCustomizing ? (
+              <>
+                {isAvailable.qr && shown.qr ? (
+                  <QRCodeSVG
+                    value={songUrl}
+                    size={80}
+                    marginSize={0}
+                    bgColor="#fff"
+                    fgColor="#111"
+                    title={`Open ${song.title.trim() || 'this song'}`}
+                    className="absolute top-12 right-12 print:top-0 print:right-0"
+                  />
+                ) : null}
+                <PrintEditor
+                  widthPx={TEXT_WIDTH_PX}
+                  // Keeps the heading clear of the QR code.
+                  className={
+                    shown.qr ? '[&_.ProseMirror>:nth-child(-n+3)]:pr-24' : ''
+                  }
+                  build={({ parseMarkdown, widthCh }) => {
+                    return songDoc({
+                      song,
+                      capo,
+                      shown,
+                      level: 1,
+                      widthCh,
+                      parseMarkdown,
+                    })
+                  }}
+                />
+              </>
+            ) : (
+              <PrintedSong
+                song={song}
+                capo={capo}
+                shown={shown}
+                songUrl={songUrl}
+              />
+            )}
           </article>
         </div>
       </div>

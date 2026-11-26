@@ -12,6 +12,7 @@ import {
   repeatUnits,
   singleUnits,
 } from '@/lib/songbook/print-layout'
+import { type LineShown, lineKey } from '@/lib/songbook/print-text'
 
 export type PrintPart =
   | 'title'
@@ -24,6 +25,7 @@ export type PrintPart =
   | 'lineChords'
   | 'words'
   | 'pronunciation'
+  | 'sections'
   | 'collapseRepeats'
   | 'joinLines'
 
@@ -55,9 +57,10 @@ export const SONG_PRINT_GROUPS: PrintGroup<PrintPart>[] = [
   {
     label: 'Lyrics',
     parts: [
-      { id: 'lineChords', label: 'Chords' },
+      { id: 'lineChords', label: 'Chords over words' },
       { id: 'words', label: 'Words' },
       { id: 'pronunciation', label: 'Pronunciation' },
+      { id: 'sections', label: 'Section names' },
     ],
   },
   {
@@ -81,6 +84,7 @@ export const DEFAULT_SONG_PARTS: PrintParts = {
   lineChords: true,
   words: true,
   pronunciation: true,
+  sections: true,
   collapseRepeats: false,
   joinLines: false,
 }
@@ -119,6 +123,7 @@ export function songPrintInfo(args: { song: PrintableSong; capo: number }): {
     lineChords: chords.length > 0,
     words: lyricLines.length > 0,
     pronunciation: song.lyrics.lines.some((line) => line.pronunciation),
+    sections: song.lyrics.lines.some((line) => line.section),
     collapseRepeats: repeatUnits({
       lines: song.lyrics.lines,
       key: (line) => normalizeWords(line.text),
@@ -228,6 +233,7 @@ export function PrintedSong({
           showChords={isOn('lineChords')}
           showWords={isOn('words')}
           showPronunciation={isOn('pronunciation')}
+          showSections={isOn('sections')}
           collapseRepeats={isOn('collapseRepeats')}
           joinLines={isOn('joinLines')}
         />
@@ -278,16 +284,11 @@ function ChordList({ chords, showChords, capo }: ChordListProps) {
   )
 }
 
-type LineShown = {
-  chordName: (name: string) => string
-  showChords: boolean
-  showWords: boolean
-  showPronunciation: boolean
-}
-
 interface PrintLyricsProps extends LineShown {
   lines: LyricLine[]
-  /** Print a line (or block) sung again straight after once, marked `×N`. */
+  /** Print the `{section: …}` labels (Verse, Chorus) above their lines. */
+  showSections: boolean
+  /** Print a line (or block) sung again straight after only once. */
   collapseRepeats: boolean
   /** Let the lines of a stanza share a row when they fit side by side. */
   joinLines: boolean
@@ -296,32 +297,20 @@ interface PrintLyricsProps extends LineShown {
 /** The lyric lines, collapsed and joined as asked. */
 function PrintLyrics({
   lines,
+  showSections,
   collapseRepeats,
   joinLines,
   ...shown
 }: PrintLyricsProps) {
-  // What's printed of a line; lines that print the same are repeats.
-  const lineKey = (line: LyricLine) => {
-    const parts = [
-      shown.showWords ? normalizeWords(line.text) : '',
-      shown.showChords
-        ? line.chords
-            .filter((c) => c.name.trim())
-            .map((c) => `${c.at}:${c.name}`)
-            .join(' ')
-        : '',
-      shown.showPronunciation ? normalizeWords(line.pronunciation ?? '') : '',
-    ]
-    return parts.some(Boolean) ? parts.join('|') : ''
-  }
+  const key = (line: LyricLine) => lineKey({ line, shown })
   const units = collapseRepeats
-    ? repeatUnits({ lines, key: lineKey })
+    ? repeatUnits({ lines, key })
     : singleUnits(lines)
   const runs = joinLines
     ? joinableRuns({
         units,
         isBlank: (unit) => {
-          return unit.lines.length === 1 && lineKey(unit.lines[0]) === ''
+          return unit.lines.length === 1 && key(unit.lines[0]) === ''
         },
       })
     : units.map((unit) => [unit])
@@ -330,7 +319,7 @@ function PrintLyrics({
     <div className="flex flex-col font-mono text-[15px] leading-snug">
       {runs.map((run) => {
         const first = run[0]
-        const section = first.lines[0].section
+        const section = showSections ? first.lines[0].section : null
         return (
           <div key={first.lines[0].id}>
             {section ? (
@@ -362,24 +351,15 @@ interface PrintUnitViewProps extends LineShown {
   unit: PrintUnit
 }
 
-/** A line, or a block of lines, with how many times it's sung. */
+/** A line, or a block of lines; a repeated block has a bar. */
 function PrintUnitView({ unit, ...shown }: PrintUnitViewProps) {
   const lines = unit.lines.map((line) => (
     <PrintLine key={line.id} line={line} {...shown} />
   ))
-  if (unit.times === 1) return <>{lines}</>
+  if (unit.times === 1 || unit.lines.length === 1) return <>{lines}</>
   return (
-    <div className="flex items-end gap-2 break-inside-avoid">
-      <div
-        className={
-          unit.lines.length > 1 ? 'border-l-2 border-[#bbb] pl-2' : undefined
-        }
-      >
-        {lines}
-      </div>
-      <span className="py-0.5 font-sans text-xs font-semibold text-[#666]">
-        ×{unit.times}
-      </span>
+    <div className="break-inside-avoid border-l-2 border-[#bbb] pl-2">
+      {lines}
     </div>
   )
 }

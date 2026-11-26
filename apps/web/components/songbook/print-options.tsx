@@ -12,7 +12,8 @@ interface PrintOptionsProps<Part extends string> {
   labelFor?: (part: Part) => string | null
 }
 
-/** The on/off switches for each printable part, grouped. */
+/** The on/off switches for each printable part as one list; group names
+ * are only read out to screen readers. */
 export function PrintOptions<Part extends string>({
   groups,
   isOn,
@@ -21,12 +22,13 @@ export function PrintOptions<Part extends string>({
   labelFor,
 }: PrintOptionsProps<Part>) {
   return (
-    <>
+    <div className="-mx-2 flex flex-col">
       {groups.map((group) => (
-        <fieldset key={group.label} className="-mx-2 flex flex-col">
-          <legend className="mb-1 px-2 text-xs font-medium text-muted-foreground">
-            {group.label}
-          </legend>
+        <fieldset
+          key={group.label}
+          aria-label={group.label}
+          className="flex flex-col"
+        >
           {group.parts.map((part) => (
             <ToggleSwitch
               key={part.id}
@@ -38,6 +40,6 @@ export function PrintOptions<Part extends string>({
           ))}
         </fieldset>
       ))}
-    </>
+    </div>
   )
 }

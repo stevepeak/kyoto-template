@@ -75,7 +75,7 @@ function parseLine(raw: string): Omit<ParsedLine, 'section' | 'pronunciation'> {
 function parse(text: string): ParsedLine[] {
   const lines: ParsedLine[] = []
   let section: string | null = null
-  const rows = text.replace(/\r\n?/g, '\n').replace(/^\n+|\n+$/g, '')
+  const rows = text.replaceAll(/\r\n?/g, '\n').replaceAll(/^\n+|\n+$/g, '')
   for (const raw of rows ? rows.split('\n') : []) {
     const directive = DIRECTIVE.exec(raw.trim())
     if (directive) {

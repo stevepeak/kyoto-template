@@ -62,7 +62,7 @@ export function FormatMenu({ editor }: FormatMenuProps) {
   return (
     <BubbleMenu
       editor={editor}
-      className="bg-popover text-muted-foreground flex flex-col gap-1.5 rounded-md border p-1.5 shadow-md"
+      className="bg-popover text-muted-foreground flex flex-col gap-1.5 rounded-md border p-1.5 shadow-md print:hidden"
     >
       <div className="flex gap-0.5">
         <FormatButton
