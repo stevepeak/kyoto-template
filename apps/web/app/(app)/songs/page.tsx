@@ -1,8 +1,9 @@
-import { Plus, Tags } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 
 import { SongsTable } from '@/components/songbook/songs-table'
+import { TagManagerPopover } from '@/components/songbook/tag-manager-popover'
 
 export const metadata: Metadata = { title: 'Songs' }
 
@@ -20,13 +21,7 @@ export default function SongsPage() {
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          <Link
-            href="/songs/tags"
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted"
-          >
-            <Tags className="h-4 w-4" aria-hidden="true" />
-            Manage tags
-          </Link>
+          <TagManagerPopover />
           <Link
             href="/songs/new"
             className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary-hover"

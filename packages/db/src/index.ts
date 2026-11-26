@@ -17,6 +17,8 @@ export type {
   Stroke,
   StrokeDirection,
   SyllableTime,
+  TagColor,
+  TagIcon,
 } from './song-schema'
 
 export { D1_LIMITS } from './d1-limits'

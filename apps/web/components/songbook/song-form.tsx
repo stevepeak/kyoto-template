@@ -1,7 +1,7 @@
 'use client'
 
 import type { schema } from '@app/db'
-import { ArrowLeft, Check, Loader2, Plus, Printer } from 'lucide-react'
+import { ArrowLeft, Plus, Printer } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
@@ -15,10 +15,7 @@ import {
 import { toast } from 'sonner'
 
 import { MarkdownEditor } from '@/components/markdown/markdown-editor'
-import {
-  primaryButtonClass,
-  secondaryButtonClass,
-} from '@/components/settings/styles'
+import { primaryButtonClass } from '@/components/settings/styles'
 import { emptySheet, type LyricSheet, sheetToSave } from '@/lib/songbook/lyrics'
 import type { PianoVoicings } from '@/lib/songbook/piano'
 import { clearSongDraft, saveSongDraft } from '@/lib/songbook/song-draft'
@@ -29,6 +26,7 @@ import { ChordSummary } from './chord-summary'
 import { type LinkField, ListenLinks, ListenPlayer } from './listen-links'
 import { createPlaybackStore } from './playback-store'
 import { PrintSongDialog } from './print-song-dialog'
+import { SaveStatus } from './save-status'
 import { SongActionsMenu } from './song-actions-menu'
 import { SongChart } from './song-chart'
 import { TagInput } from './tag-input'
@@ -493,46 +491,5 @@ export function SongForm({ songId, initial }: SongFormProps) {
         />
       ) : null}
     </form>
-  )
-}
-
-interface SaveStatusProps {
-  isDirty: boolean
-  /** Why the song can't be saved yet, e.g. it has no title. */
-  problem: string | null
-  hasFailed: boolean
-}
-
-/** The page bar's autosave state; a failed save can be retried. */
-function SaveStatus({ isDirty, problem, hasFailed }: SaveStatusProps) {
-  const className =
-    'inline-flex items-center gap-1.5 px-2 text-sm text-muted-foreground'
-  if (problem) {
-    return (
-      <span className={`${className} text-amber-700 dark:text-amber-400`}>
-        Not saved · {problem}
-      </span>
-    )
-  }
-  if (hasFailed) {
-    return (
-      <button type="submit" className={secondaryButtonClass}>
-        Couldn’t save · Retry
-      </button>
-    )
-  }
-  if (isDirty) {
-    return (
-      <span className={className}>
-        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-        Saving…
-      </span>
-    )
-  }
-  return (
-    <span className={className}>
-      <Check className="h-4 w-4" aria-hidden="true" />
-      Saved
-    </span>
   )
 }

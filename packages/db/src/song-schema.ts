@@ -122,6 +122,12 @@ export const event = sqliteTable(
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
+    /** An emoji shown before the name, as on a Notion page. */
+    icon: text('icon'),
+    /** The banner image's URL (`/api/event-covers/…`), set by its upload route. */
+    coverUrl: text('cover_url'),
+    /** What the event is about, as Markdown. */
+    description: text('description'),
     /** Calendar day as `YYYY-MM-DD`; `null` when not scheduled yet. */
     date: text('date'),
     /** Free text, e.g. `7pm`. */
@@ -129,6 +135,17 @@ export const event = sqliteTable(
     location: text('location'),
     /** Where to sign up or read more. */
     link: text('link'),
+    /** Directions to the venue. */
+    mapsUrl: text('maps_url'),
+    /** A recording or livestream. */
+    youtubeUrl: text('youtube_url'),
+    /** Where to send a donation, e.g. `https://venmo.com/u/…`. */
+    venmoUrl: text('venmo_url'),
+    // Shown on each link's pill instead of the bare logo; `null` shows none.
+    linkTitle: text('link_title'),
+    mapsTitle: text('maps_title'),
+    youtubeTitle: text('youtube_title'),
+    venmoTitle: text('venmo_title'),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
   },
   (t) => [index('event_user_idx').on(t.userId)],
@@ -145,6 +162,8 @@ export const eventSong = sqliteTable(
       .notNull()
       .references(() => song.id, { onDelete: 'cascade' }),
     position: integer('position').notNull(),
+    /** Reminder for this song at this event, e.g. "start slow, Ada leads". */
+    note: text('note'),
   },
   (t) => [primaryKey({ columns: [t.eventId, t.songId] })],
 )
@@ -256,6 +275,48 @@ export const customChord = sqliteTable(
   (t) => [uniqueIndex('custom_chord_user_name_idx').on(t.userId, t.name)],
 )
 
+export const TAG_COLORS = [
+  'gray',
+  'red',
+  'orange',
+  'amber',
+  'green',
+  'teal',
+  'blue',
+  'indigo',
+  'purple',
+  'pink',
+] as const
+export type TagColor = (typeof TAG_COLORS)[number]
+
+export const TAG_ICONS = [
+  'tag',
+  'music',
+  'heart',
+  'star',
+  'sun',
+  'moon',
+  'sunrise',
+  'sunset',
+  'flame',
+  'leaf',
+  'flower',
+  'mountain',
+  'waves',
+  'bird',
+  'feather',
+  'sparkles',
+  'drum',
+  'guitar',
+  'mic',
+  'bell',
+  'users',
+  'baby',
+  'infinity',
+  'zap',
+] as const
+export type TagIcon = (typeof TAG_ICONS)[number]
+
 /**
  * A tag a user has saved, applied to songs by name (`song.tags`). Songs
  * saved with a new tag add it here; renaming or deleting one updates songs.
@@ -268,6 +329,8 @@ export const songTag = sqliteTable(
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
+    color: text('color', { enum: TAG_COLORS }).notNull().default('gray'),
+    icon: text('icon', { enum: TAG_ICONS }).notNull().default('tag'),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
   },
   (t) => [uniqueIndex('song_tag_user_name_idx').on(t.userId, t.name)],

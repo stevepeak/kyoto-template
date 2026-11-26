@@ -127,6 +127,41 @@
       "when": 1795726459214,
       "tag": "0017_vengeful_richard_fisk",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1795728263537,
+      "tag": "0018_previous_winter_soldier",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1795729373599,
+      "tag": "0019_pink_zaran",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1795729487217,
+      "tag": "0020_noisy_mephisto",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1795730001695,
+      "tag": "0021_legal_sabretooth",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "6",
+      "when": 1795730131791,
+      "tag": "0022_bumpy_gorgon",
+      "breakpoints": true
     }
   ]
 }

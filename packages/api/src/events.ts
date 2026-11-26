@@ -2,22 +2,34 @@ import { and, asc, type DB, desc, eq, inArray, schema, sql } from '@app/db'
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
-import { optionalText, optionalUrl } from './fields'
+import { optionalText, optionalUrl, patchShape } from './fields'
+import { lyricSheetSchema } from './songs'
 import { protectedProcedure, router } from './trpc'
 
 /**
  * Songs per event. Keeps `setSongs` inside D1's 100 bound parameters per
- * statement (3 per inserted row) without chunking.
+ * statement (4 per inserted row) without chunking.
  */
-const MAX_EVENT_SONGS = 30
+const MAX_EVENT_SONGS = 25
 
 const eventFields = z.object({
   name: z.string().trim().min(1).max(200),
+  /** One emoji; a flag or family sequence runs to a couple dozen units. */
+  icon: optionalText(32).default(null),
+  /** Markdown. */
+  description: optionalText(20_000).default(null),
   /** `YYYY-MM-DD`, or `null` when not scheduled yet. */
   date: z.iso.date().nullable(),
   time: optionalText(50).default(null),
   location: optionalText(200).default(null),
   link: optionalUrl.default(null),
+  mapsUrl: optionalUrl.default(null),
+  youtubeUrl: optionalUrl.default(null),
+  venmoUrl: optionalUrl.default(null),
+  linkTitle: optionalText(80).default(null),
+  mapsTitle: optionalText(80).default(null),
+  youtubeTitle: optionalText(80).default(null),
+  venmoTitle: optionalText(80).default(null),
 })
 
 const eventIdInput = z.object({ id: z.string() })
@@ -63,10 +75,20 @@ export const eventsRouter = router({
       .select({
         id: schema.event.id,
         name: schema.event.name,
+        icon: schema.event.icon,
+        coverUrl: schema.event.coverUrl,
+        description: schema.event.description,
         date: schema.event.date,
         time: schema.event.time,
         location: schema.event.location,
         link: schema.event.link,
+        mapsUrl: schema.event.mapsUrl,
+        youtubeUrl: schema.event.youtubeUrl,
+        venmoUrl: schema.event.venmoUrl,
+        linkTitle: schema.event.linkTitle,
+        mapsTitle: schema.event.mapsTitle,
+        youtubeTitle: schema.event.youtubeTitle,
+        venmoTitle: schema.event.venmoTitle,
       })
       .from(schema.event)
       .where(
@@ -84,14 +106,24 @@ export const eventsRouter = router({
         title: schema.song.title,
         artist: schema.song.artist,
         key: schema.song.key,
+        bpm: schema.song.bpm,
         capo: schema.song.capo,
         meaning: schema.song.meaning,
+        lyrics: schema.song.lyrics,
+        note: schema.eventSong.note,
       })
       .from(schema.eventSong)
       .innerJoin(schema.song, eq(schema.eventSong.songId, schema.song.id))
       .where(eq(schema.eventSong.eventId, event.id))
       .orderBy(asc(schema.eventSong.position))
-    return { ...event, songs }
+    // JSON columns are only asserted by Drizzle; check what came back.
+    return {
+      ...event,
+      songs: songs.map((song) => ({
+        ...song,
+        lyrics: lyricSheetSchema.nullable().parse(song.lyrics),
+      })),
+    }
   }),
 
   create: protectedProcedure
@@ -107,6 +139,8 @@ export const eventsRouter = router({
       return { id }
     }),
 
+  // TODO: delete the event's cover image from R2 too (`apps/web` owns the
+  // bucket; `DELETE /api/events/<id>/cover` does it for a single cover).
   delete: protectedProcedure
     .input(eventIdInput)
     .mutation(async ({ ctx, input }) => {
@@ -121,52 +155,84 @@ export const eventsRouter = router({
       return { ok: true }
     }),
 
-  /** Replaces the event's song list; the array order is the playing order. */
-  setSongs: protectedProcedure
+  /**
+   * Saves the event page: any of its fields, and — when given — the whole
+   * song list, in playing order, with each song's note.
+   */
+  update: protectedProcedure
     .input(
       z.object({
         id: z.string(),
-        songIds: z.array(z.string()).max(MAX_EVENT_SONGS),
+        ...patchShape(eventFields.shape),
+        songs: z
+          .array(z.object({ songId: z.string(), note: optionalText(1000) }))
+          .max(MAX_EVENT_SONGS)
+          .optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      await assertOwnsEvent(ctx.db, {
-        eventId: input.id,
-        userId: ctx.user.id,
-      })
-      const songIds = [...new Set(input.songIds)]
-      if (songIds.length > 0) {
-        const owned = await ctx.db
-          .select({ id: schema.song.id })
-          .from(schema.song)
-          .where(
-            and(
-              eq(schema.song.userId, ctx.user.id),
-              inArray(schema.song.id, songIds),
-            ),
-          )
-        if (owned.length !== songIds.length) {
-          throw new TRPCError({ code: 'NOT_FOUND' })
-        }
+      const { id, songs, ...fields } = input
+      await assertOwnsEvent(ctx.db, { eventId: id, userId: ctx.user.id })
+      if (Object.keys(fields).length > 0) {
+        await ctx.db
+          .update(schema.event)
+          .set(fields)
+          .where(eq(schema.event.id, id))
       }
-
-      const clear = ctx.db
-        .delete(schema.eventSong)
-        .where(eq(schema.eventSong.eventId, input.id))
-      if (songIds.length === 0) {
-        await clear
-      } else {
-        await ctx.db.batch([
-          clear,
-          ctx.db.insert(schema.eventSong).values(
-            songIds.map((songId, position) => ({
-              eventId: input.id,
-              songId,
-              position,
-            })),
-          ),
-        ])
-      }
+      if (songs)
+        await setSongs(ctx.db, { eventId: id, userId: ctx.user.id, songs })
       return { ok: true }
     }),
 })
+
+/** Replaces the event's song list; the array order is the playing order. */
+async function setSongs(
+  db: DB,
+  args: {
+    eventId: string
+    userId: string
+    songs: { songId: string; note: string | null }[]
+  },
+): Promise<void> {
+  // A song listed twice keeps its first place.
+  const seen = new Set<string>()
+  const songs = args.songs.filter((song) => {
+    if (seen.has(song.songId)) return false
+    seen.add(song.songId)
+    return true
+  })
+  const songIds = songs.map((s) => s.songId)
+  if (songIds.length > 0) {
+    const owned = await db
+      .select({ id: schema.song.id })
+      .from(schema.song)
+      .where(
+        and(
+          eq(schema.song.userId, args.userId),
+          inArray(schema.song.id, songIds),
+        ),
+      )
+    if (owned.length !== songIds.length) {
+      throw new TRPCError({ code: 'NOT_FOUND' })
+    }
+  }
+
+  const clear = db
+    .delete(schema.eventSong)
+    .where(eq(schema.eventSong.eventId, args.eventId))
+  if (songs.length === 0) {
+    await clear
+    return
+  }
+  await db.batch([
+    clear,
+    db.insert(schema.eventSong).values(
+      songs.map((song, position) => ({
+        eventId: args.eventId,
+        songId: song.songId,
+        position,
+        note: song.note,
+      })),
+    ),
+  ])
+}

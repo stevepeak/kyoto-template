@@ -6,6 +6,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 
 import { trpc } from '@/lib/trpc'
 
+import { TagIconBadge, TagPill, useTagLooks } from './tag-style'
 import { UNDO_HISTORY_ATTR } from './use-undo-history'
 
 const TAG_MAX = 40
@@ -26,6 +27,7 @@ export function TagInput({ tags, onChange }: TagInputProps): ReactNode {
   const [isOpen, setIsOpen] = useState(false)
   const [search, setSearch] = useState('')
   const saved = trpc.tags.list.useQuery()
+  const tagLook = useTagLooks()
 
   // Saved tags first, then any on this song that aren't saved yet.
   const savedNames = (saved.data ?? []).map((s) => s.name)
@@ -75,12 +77,7 @@ export function TagInput({ tags, onChange }: TagInputProps): ReactNode {
       >
         <Tag className="mx-1 h-4 w-4" aria-hidden="true" />
         {tags.map((tag) => (
-          <span
-            key={tag}
-            className="rounded-full border border-border bg-background px-2.5 py-0.5 text-xs text-foreground"
-          >
-            {tag}
-          </span>
+          <TagPill key={tag} name={tag} look={tagLook(tag)} />
         ))}
       </button>
 
@@ -131,6 +128,7 @@ export function TagInput({ tags, onChange }: TagInputProps): ReactNode {
                     className={`h-4 w-4 ${isOn ? 'text-foreground' : 'invisible'}`}
                     aria-hidden="true"
                   />
+                  <TagIconBadge look={tagLook(tag)} />
                   <span className="truncate">{tag}</span>
                 </Command.Item>
               )
