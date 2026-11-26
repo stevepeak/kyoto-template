@@ -9,6 +9,13 @@ const chordSchema = z.object({
   id: z.string().max(64),
   name: z.string().trim().min(1).max(20),
   at: z.number().int().min(0).max(1_000),
+  // Chords saved before the Rhythm view have no timing.
+  step: z.number().int().min(0).max(1_000).nullable().default(null),
+})
+
+const syllableTimeSchema = z.object({
+  at: z.number().int().min(0).max(1_000),
+  step: z.number().int().min(0).max(1_000),
 })
 
 const lyricLineSchema = z.object({
@@ -18,6 +25,9 @@ const lyricLineSchema = z.object({
   section: z.string().trim().max(50).nullable(),
   // Lines saved before per-line pronunciation have none.
   pronunciation: z.string().trim().max(500).nullable().default(null),
+  // Lines saved before the Rhythm view have no syllables or timing.
+  splits: z.array(z.number().int().min(0).max(1_000)).max(500).default([]),
+  timing: z.array(syllableTimeSchema).max(500).default([]),
 })
 
 /** Validates lyrics both from the client and when read back from D1. */

@@ -18,11 +18,15 @@ type ListenLinksValues = {
   spotifyUrl: string | null
 }
 
-type LinkField = keyof ListenLinksValues
+export type LinkField = keyof ListenLinksValues
 
 interface ListenLinksProps {
   values: ListenLinksValues
-  onChange: (patch: Partial<ListenLinksValues>) => void
+  /** `label` names the edit in the song's change list. */
+  onChange: (patch: Partial<ListenLinksValues>, label: string) => void
+  /** The link playing in the `ListenPlayer`, if any. */
+  playing: LinkField | null
+  onPlayingChange: (playing: LinkField | null) => void
 }
 
 type LinkSpec = {
@@ -69,19 +73,19 @@ const EDIT_HINT = '⌘/Ctrl-click to edit'
  * an embedded player, ⌘/Ctrl-click edits the link; a ghost link icon opens a
  * menu of the link types not added yet.
  */
-export function ListenLinks({ values, onChange }: ListenLinksProps) {
+export function ListenLinks({
+  values,
+  onChange,
+  playing,
+  onPlayingChange,
+}: ListenLinksProps) {
   // The link type being edited — set or not yet added.
   const [editing, setEditing] = useState<LinkField | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
-  const [playing, setPlaying] = useState<LinkField | null>(null)
   const links = LINKS.map((spec) => ({ spec, url: values[spec.field] }))
   const shown = links.filter(
     ({ spec, url }) => url !== null || editing === spec.field,
   )
-  const player = links.find(({ spec }) => spec.field === playing)
-  const playerSrc = player?.url
-    ? player.spec.embedUrl({ url: player.url })
-    : null
   const options = links
     .filter(({ spec, url }) => url === null && editing !== spec.field)
     .map(({ spec }) => spec)
@@ -96,14 +100,19 @@ export function ListenLinks({ values, onChange }: ListenLinksProps) {
           editing={editing === spec.field}
           isPlaying={playing === spec.field}
           onPlay={() => {
-            return setPlaying((current) => {
-              return current === spec.field ? null : spec.field
-            })
+            onPlayingChange(playing === spec.field ? null : spec.field)
           }}
           onEdit={() => setEditing(spec.field)}
           onDone={(next) => {
-            if (next !== undefined) onChange({ [spec.field]: next })
-            if (next === null && playing === spec.field) setPlaying(null)
+            if (next !== undefined) {
+              onChange(
+                { [spec.field]: next },
+                next === null
+                  ? `Removed the ${spec.name} link`
+                  : `Set the ${spec.name} link`,
+              )
+            }
+            if (next === null && playing === spec.field) onPlayingChange(null)
             setEditing(null)
           }}
         />
@@ -119,19 +128,33 @@ export function ListenLinks({ values, onChange }: ListenLinksProps) {
           }}
         />
       )}
-      {player && playerSrc && (
-        // `basis-full` breaks onto its own row of the parent's flex-wrap.
-        <iframe
-          key={playerSrc}
-          src={playerSrc}
-          title={`${player.spec.name} player`}
-          allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
-          allowFullScreen
-          loading="lazy"
-          className={`basis-full rounded-lg border-0 ${player.spec.height} max-w-xl`}
-        />
-      )}
     </>
+  )
+}
+
+/** The embedded player for the link picked in `ListenLinks`. */
+export function ListenPlayer({
+  values,
+  playing,
+}: {
+  values: ListenLinksValues
+  playing: LinkField | null
+}) {
+  const spec = LINKS.find(({ field }) => field === playing)
+  const url = spec ? values[spec.field] : null
+  const src = spec && url ? spec.embedUrl({ url }) : null
+  if (!spec || !src) return null
+
+  return (
+    <iframe
+      key={src}
+      src={src}
+      title={`${spec.name} player`}
+      allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
+      allowFullScreen
+      loading="lazy"
+      className={`w-full max-w-xl rounded-lg border-0 ${spec.height}`}
+    />
   )
 }
 

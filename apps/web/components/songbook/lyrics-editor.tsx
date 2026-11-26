@@ -18,10 +18,11 @@ import {
 
 import { LyricLineRow } from './lyric-line-row'
 import { columnAt, useChordDrag } from './use-chord-drag'
+import type { ChangeOptions } from './use-undo-history'
 
 interface LyricsEditorProps {
   sheet: LyricSheet
-  onChange: (sheet: LyricSheet) => void
+  onChange: (sheet: LyricSheet, change: ChangeOptions) => void
   /** Each line shows an editable pronunciation under its lyric. */
   showPronunciation: boolean
   /** Chords show as the guitar shapes for this capo; 0 as they sound. */
@@ -43,9 +44,21 @@ export function LyricsEditor({
   const [editingChordId, setEditingChordId] = useState<string | null>(null)
   const [newSectionLineId, setNewSectionLineId] = useState<string | null>(null)
 
+  // Chords are named in the change list as they're shown, capo and all.
+  const chordName = (chordId: string) => {
+    const chord = sheet.lines
+      .flatMap((line) => line.chords)
+      .find((c) => c.id === chordId)
+    return chord ? capoShape({ name: chord.name, capo }) : ''
+  }
+
   const { drag, startDrag } = useChordDrag({
     measureRef,
-    onDrop: (drop) => onChange(placeChord({ sheet, ...drop })),
+    onDrop: (drop) => {
+      onChange(placeChord({ sheet, ...drop }), {
+        label: `Moved chord ${chordName(drop.chordId)}`,
+      })
+    },
     onClick: setEditingChordId,
   })
   // While dragging, show the chord at its drop target.
@@ -73,13 +86,12 @@ export function LyricsEditor({
     input?.setSelectionRange(focus.caret, focus.caret)
   })
 
-  const commit = (next: {
-    sheet: LyricSheet
-    lineId: string
-    caret: number
-  }) => {
+  const commit = (
+    next: { sheet: LyricSheet; lineId: string; caret: number },
+    change: ChangeOptions,
+  ) => {
     pendingFocusRef.current = { lineId: next.lineId, caret: next.caret }
-    onChange(next.sheet)
+    onChange(next.sheet, change)
   }
 
   const handleKeyDown = (
@@ -95,18 +107,20 @@ export function LyricsEditor({
     if (event.key === 'Enter') {
       event.preventDefault()
       const split = splitLine({ sheet, lineId: line.id, at: caret })
-      commit({ ...split, caret: 0 })
+      commit({ ...split, caret: 0 }, { label: `Split line ${index + 1}` })
     } else if (event.key === 'Backspace' && caret === 0 && !hasSelection) {
       // Like a heading: the first Backspace drops the section label.
       if (line.section !== null) {
         event.preventDefault()
-        onChange(setSection({ sheet, lineId: line.id, section: null }))
+        onChange(setSection({ sheet, lineId: line.id, section: null }), {
+          label: `Removed section ${line.section}`,
+        })
         return
       }
       const merged = mergeWithPrevious({ sheet, lineId: line.id })
       if (!merged) return
       event.preventDefault()
-      commit(merged)
+      commit(merged, { label: `Joined line ${index + 1} to the one above` })
     } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
       const target = sheet.lines[index + (event.key === 'ArrowUp' ? -1 : 1)]
       if (!target) return
@@ -142,7 +156,10 @@ export function LyricsEditor({
             else inputsRef.current.delete(line.id)
           }}
           onTextChange={(text) => {
-            onChange(setLineText({ sheet, lineId: line.id, text }))
+            onChange(setLineText({ sheet, lineId: line.id, text }), {
+              label: `Edited line ${index + 1}`,
+              group: `text:${line.id}`,
+            })
           }}
           onKeyDown={(e) => handleKeyDown(e, index)}
           onPaste={(e) => {
@@ -158,6 +175,7 @@ export function LyricsEditor({
                 end: input.selectionEnd ?? 0,
                 text,
               }),
+              { label: `Pasted lyrics into line ${index + 1}` },
             )
           }}
           getColumn={({ clientX, row }) => {
@@ -167,29 +185,54 @@ export function LyricsEditor({
           }}
           onStripClick={(at) => {
             const added = addChord({ sheet, lineId: line.id, at })
-            onChange(added.sheet)
+            onChange(added.sheet, {
+              label: `Added a chord to line ${index + 1}`,
+              group: `chord:${added.chordId}`,
+            })
             setEditingChordId(added.chordId)
           }}
           onChordPointerDown={startDrag}
           onChordRename={(chordId, name) => {
             setEditingChordId(null)
+            const shape = name.trim()
+            const isNew = chordName(chordId) === ''
             // A shape typed with the capo on is stored as it sounds.
             onChange(
               renameChord({
                 sheet,
                 chordId,
-                name: concertChord({ name: name.trim(), capo }),
+                name: concertChord({ name: shape, capo }),
               }),
+              {
+                label: !shape
+                  ? `Removed chord ${chordName(chordId)}`
+                  : isNew
+                    ? `Added chord ${shape} to line ${index + 1}`
+                    : `Changed chord ${chordName(chordId)} to ${shape}`,
+                // Named once added, it's still the one step.
+                ...(isNew && { group: `chord:${chordId}`, merge: true }),
+              },
             )
           }}
           onPronunciationChange={(pronunciation) => {
             onChange(
               setPronunciation({ sheet, lineId: line.id, pronunciation }),
+              {
+                label: `Edited pronunciation of line ${index + 1}`,
+                group: `pronunciation:${line.id}`,
+              },
             )
           }}
           onSectionChange={(section) => {
             setNewSectionLineId(line.section === null ? line.id : null)
-            onChange(setSection({ sheet, lineId: line.id, section }))
+            onChange(setSection({ sheet, lineId: line.id, section }), {
+              label:
+                section === null
+                  ? `Removed section ${line.section}`
+                  : line.section === null
+                    ? `Added section ${section}`
+                    : `Renamed section ${line.section} to ${section}`,
+            })
           }}
         />
       ))}

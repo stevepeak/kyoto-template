@@ -10,7 +10,7 @@ import {
   setPronunciation,
   setSection,
   sheetToSave,
-  shiftChords,
+  shiftAnchors,
   splitLine,
 } from './lyrics'
 
@@ -19,17 +19,18 @@ function chord(args: { at: number; id?: string }): Chord {
     id: args.id ?? `c${args.at}`,
     name: 'G',
     at: args.at,
+    step: null,
   }
 }
 const ats = (chords: Chord[]) => chords.map((c) => c.at)
 
-describe('shiftChords', () => {
+describe('shiftAnchors', () => {
   // "Amazing grace" — chords over the "A" (0) and the "g" (8).
   const chords = [chord({ at: 0 }), chord({ at: 8 })]
 
   test('typing before a chord pushes it along with its letter', () => {
-    const after = shiftChords({
-      chords,
+    const after = shiftAnchors({
+      anchors: chords,
       before: 'Amazing grace',
       after: 'Amazing, grace',
     })
@@ -37,8 +38,8 @@ describe('shiftChords', () => {
   })
 
   test('typing at a chord’s letter keeps it on that letter', () => {
-    const after = shiftChords({
-      chords,
+    const after = shiftAnchors({
+      anchors: chords,
       before: 'Amazing grace',
       after: 'Amazing sweet grace',
     })
@@ -46,8 +47,8 @@ describe('shiftChords', () => {
   })
 
   test('typing after a chord leaves it alone', () => {
-    const after = shiftChords({
-      chords,
+    const after = shiftAnchors({
+      anchors: chords,
       before: 'Amazing grace',
       after: 'Amazing grace!',
     })
@@ -55,8 +56,8 @@ describe('shiftChords', () => {
   })
 
   test('deleting a chord’s letter moves it to the edit point', () => {
-    const after = shiftChords({
-      chords,
+    const after = shiftAnchors({
+      anchors: chords,
       before: 'Amazing grace',
       after: 'Amazinrace',
     })
@@ -64,8 +65,8 @@ describe('shiftChords', () => {
   })
 
   test('chords past the end of the text stay put', () => {
-    const after = shiftChords({
-      chords: [chord({ at: 20 })],
+    const after = shiftAnchors({
+      anchors: [chord({ at: 20 })],
       before: 'Amazing',
       after: 'Amazing grace',
     })
@@ -82,6 +83,8 @@ function sheet(): LyricSheet {
         chords: [chord({ at: 0 })],
         section: 'Verse',
         pronunciation: 'ah-MAY-zing',
+        splits: [],
+        timing: [],
       },
       {
         id: 'b',
@@ -89,6 +92,8 @@ function sheet(): LyricSheet {
         chords: [chord({ at: 4 })],
         section: null,
         pronunciation: null,
+        splits: [],
+        timing: [],
       },
     ],
   }

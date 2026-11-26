@@ -15,6 +15,7 @@ import type { LyricLine } from '@/lib/songbook/lyrics'
 import { ChordChip } from './chord-chip'
 import { SectionLabel } from './section-label'
 import { LINE_ATTR } from './use-chord-drag'
+import { UNDO_HISTORY_ATTR } from './use-undo-history'
 
 interface LyricLineRowProps {
   line: LyricLine
@@ -153,6 +154,7 @@ export function LyricLineRow({
             onChange={(e) => onTextChange(e.target.value)}
             onKeyDown={onKeyDown}
             onPaste={onPaste}
+            {...{ [UNDO_HISTORY_ATTR]: '' }}
             spellCheck
             aria-label="Lyric line"
             placeholder={isOnlyLine ? 'Start typing lyrics…' : undefined}
@@ -164,6 +166,7 @@ export function LyricLineRow({
         <input
           value={line.pronunciation ?? ''}
           onChange={(e) => onPronunciationChange(e.target.value)}
+          {...{ [UNDO_HISTORY_ATTR]: '' }}
           spellCheck={false}
           aria-label="Pronunciation"
           placeholder="Pronunciation"

@@ -3,11 +3,14 @@
 import { Tag, X } from 'lucide-react'
 import { type KeyboardEvent, useState } from 'react'
 
+import { UNDO_HISTORY_ATTR } from './use-undo-history'
+
 const TAG_MAX = 40
 
 interface TagInputProps {
   tags: string[]
-  onChange: (tags: string[]) => void
+  /** `label` names the edit in the song's change list. */
+  onChange: (tags: string[], label: string) => void
 }
 
 /** Free-form tags as chips. Enter or comma adds one; Backspace on an empty
@@ -20,10 +23,13 @@ export function TagInput({ tags, onChange }: TagInputProps) {
     setDraft('')
     if (!tag) return
     const exists = tags.some((t) => t.toLowerCase() === tag.toLowerCase())
-    if (!exists) onChange([...tags, tag])
+    if (!exists) onChange([...tags, tag], `Added tag ${tag}`)
   }
   const remove = (args: { tag: string }) => {
-    onChange(tags.filter((t) => t !== args.tag))
+    onChange(
+      tags.filter((t) => t !== args.tag),
+      `Removed tag ${args.tag}`,
+    )
   }
 
   const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -32,7 +38,7 @@ export function TagInput({ tags, onChange }: TagInputProps) {
       e.preventDefault()
       add()
     } else if (e.key === 'Backspace' && !draft && tags.length > 0) {
-      onChange(tags.slice(0, -1))
+      onChange(tags.slice(0, -1), `Removed tag ${tags.at(-1)}`)
     }
   }
 
@@ -58,6 +64,8 @@ export function TagInput({ tags, onChange }: TagInputProps) {
       <input
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
+        // Cmd+Z undoes tag edits, not the half-typed tag.
+        {...{ [UNDO_HISTORY_ATTR]: '' }}
         onKeyDown={handleKeyDown}
         onBlur={add}
         maxLength={TAG_MAX}

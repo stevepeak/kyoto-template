@@ -13,8 +13,21 @@ import { user } from './auth-schema'
 export const SONG_TYPES = ['kirtan', 'song', 'native', 'mantra'] as const
 export type SongType = (typeof SONG_TYPES)[number]
 
-/** A chord over the lyric character at index `at` (see `apps/web/lib/songbook/lyrics.ts`). */
-export type Chord = { id: string; name: string; at: number }
+/**
+ * A chord over the lyric character at index `at` (see
+ * `apps/web/lib/songbook/lyrics.ts`). `step` is when it's played, in 16ths
+ * from the start of the line; `null` plays it with the syllable under it.
+ */
+export type Chord = {
+  id: string
+  name: string
+  at: number
+  step: number | null
+}
+
+/** When the syllable starting at character `at` is sung, in 16ths from the
+ * start of the line (see `apps/web/lib/songbook/rhythm.ts`). */
+export type SyllableTime = { at: number; step: number }
 
 export type LyricLine = {
   id: string
@@ -24,6 +37,11 @@ export type LyricLine = {
   section: string | null
   /** How to say the line, e.g. `shi-VAH-yah`; shown under it. */
   pronunciation: string | null
+  /** Where words break into syllables: the index of each later piece's first
+   * letter. Spaces always break, so only breaks inside words are listed. */
+  splits: number[]
+  /** Syllables placed in time; the rest are spread between them. */
+  timing: SyllableTime[]
 }
 
 /** A song's lyrics with chords, stored as JSON on `song.lyrics`. */

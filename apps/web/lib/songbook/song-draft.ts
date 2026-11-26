@@ -30,10 +30,19 @@ const draftSchema: z.ZodType<SongFormValues> = z.object({
           id: z.string(),
           text: z.string(),
           chords: z.array(
-            z.object({ id: z.string(), name: z.string(), at: z.number() }),
+            z.object({
+              id: z.string(),
+              name: z.string(),
+              at: z.number(),
+              step: z.number().nullable().default(null),
+            }),
           ),
           section: z.string().nullable(),
           pronunciation: z.string().nullable().default(null),
+          splits: z.array(z.number()).default([]),
+          timing: z
+            .array(z.object({ at: z.number(), step: z.number() }))
+            .default([]),
         }),
       ),
     })

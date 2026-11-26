@@ -1,0 +1,167 @@
+import { describe, expect, test } from 'bun:test'
+
+import { type LyricLine, type LyricSheet, setLineText } from './lyrics'
+import {
+  countAt,
+  joinSyllable,
+  lineRhythm,
+  moveChord,
+  moveSyllable,
+  splitSyllable,
+} from './rhythm'
+
+function line(args: Partial<LyricLine> & { text: string }): LyricLine {
+  return {
+    id: 'a',
+    chords: [],
+    section: null,
+    pronunciation: null,
+    splits: [],
+    timing: [],
+    ...args,
+  }
+}
+
+const sheetOf = (l: LyricLine): LyricSheet => ({ lines: [l] })
+function firstLine(sheet: LyricSheet): LyricLine {
+  const [l] = sheet.lines
+  if (!l) throw new Error('no line')
+  return l
+}
+const steps = (l: LyricLine) => lineRhythm(l).syllables.map((s) => s.step)
+const texts = (l: LyricLine) => lineRhythm(l).syllables.map((s) => s.text)
+
+test('countAt says the step the way you count it', () => {
+  expect(countAt(0)).toEqual({ count: '1', bar: 1 })
+  expect(countAt(6)).toEqual({ count: '2&', bar: 1 })
+  expect(countAt(19)).toEqual({ count: '1a', bar: 2 })
+})
+
+describe('lineRhythm', () => {
+  test('splits on spaces and at splits inside words', () => {
+    const l = line({ text: 'on the harbor', splits: [10] })
+    expect(texts(l)).toEqual(['on', 'the', 'har', 'bor'])
+    expect(lineRhythm(l).syllables[2]?.continues).toBe(true)
+  })
+
+  test('ignores splits that are not inside a word', () => {
+    expect(texts(line({ text: 'on the', splits: [0, 2, 3] }))).toEqual([
+      'on',
+      'the',
+    ])
+  })
+
+  test('spreads an untimed line over two bars', () => {
+    expect(steps(line({ text: 'a b c d' }))).toEqual([0, 8, 16, 24])
+  })
+
+  test('spreads untimed syllables between placed ones', () => {
+    const l = line({ text: 'a b c d', timing: [{ at: 6, step: 16 }] })
+    expect(steps(l)).toEqual([0, 5, 10, 16])
+  })
+
+  test('a chord plays with the syllable under it unless timed', () => {
+    const l = line({
+      text: 'a b',
+      chords: [
+        { id: 'G', name: 'G', at: 2, step: null },
+        { id: 'C', name: 'C', at: 0, step: 4 },
+      ],
+    })
+    expect(lineRhythm(l).chords).toEqual([
+      { id: 'C', name: 'C', step: 4 },
+      { id: 'G', name: 'G', step: 16 },
+    ])
+  })
+})
+
+describe('moveSyllable', () => {
+  const l = line({ text: 'a b c d' })
+
+  test('stops at its neighbours', () => {
+    const moved = moveSyllable({
+      sheet: sheetOf(l),
+      lineId: 'a',
+      start: 2,
+      step: 30,
+      ripple: false,
+    })
+    expect(steps(firstLine(moved))).toEqual([0, 16, 16, 24])
+  })
+
+  test('ripple moves the rest of the line, up to its end', () => {
+    const moved = moveSyllable({
+      sheet: sheetOf(l),
+      lineId: 'a',
+      start: 2,
+      step: 30,
+      ripple: true,
+    })
+    expect(steps(firstLine(moved))).toEqual([0, 15, 23, 31])
+  })
+})
+
+test('moveChord stays between its neighbours', () => {
+  const l = line({
+    text: 'a b',
+    chords: [
+      { id: 'G', name: 'G', at: 0, step: null },
+      { id: 'C', name: 'C', at: 2, step: null },
+    ],
+  })
+  const moved = moveChord({
+    sheet: sheetOf(l),
+    lineId: 'a',
+    chordId: 'G',
+    step: 20,
+  })
+  expect(lineRhythm(firstLine(moved)).chords[0]?.step).toBe(15)
+})
+
+describe('splitSyllable / joinSyllable', () => {
+  const l = line({ text: 'harbor wall' })
+
+  test('a split piece lands halfway to the next syllable', () => {
+    const split = firstLine(
+      splitSyllable({ sheet: sheetOf(l), lineId: 'a', at: 3 }),
+    )
+    expect(texts(split)).toEqual(['har', 'bor', 'wall'])
+    expect(steps(split)).toEqual([0, 8, 16])
+  })
+
+  test('splitting outside a word does nothing', () => {
+    const sheet = sheetOf(l)
+    expect(splitSyllable({ sheet, lineId: 'a', at: 6 })).toEqual(sheet)
+  })
+
+  test('joining undoes a split and keeps the first piece’s time', () => {
+    const split = splitSyllable({ sheet: sheetOf(l), lineId: 'a', at: 3 })
+    const joined = firstLine(
+      joinSyllable({ sheet: split, lineId: 'a', start: 3 }),
+    )
+    expect(texts(joined)).toEqual(['harbor', 'wall'])
+    expect(steps(joined)).toEqual([0, 16])
+  })
+
+  test('a word can’t be joined across a space', () => {
+    const sheet = sheetOf(l)
+    expect(joinSyllable({ sheet, lineId: 'a', start: 7 })).toEqual(sheet)
+  })
+})
+
+test('splits and timing follow text edits', () => {
+  const l = line({
+    text: 'harbor wall',
+    splits: [3],
+    timing: [
+      { at: 0, step: 0 },
+      { at: 3, step: 4 },
+      { at: 7, step: 12 },
+    ],
+  })
+  const edited = firstLine(
+    setLineText({ sheet: sheetOf(l), lineId: 'a', text: 'the harbor wall' }),
+  )
+  expect(texts(edited)).toEqual(['the', 'har', 'bor', 'wall'])
+  expect(steps(edited)).toEqual([0, 0, 4, 12])
+})

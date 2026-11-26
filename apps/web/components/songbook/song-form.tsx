@@ -4,7 +4,14 @@ import type { schema } from '@app/db'
 import { ArrowLeft, Check, Play, Plus } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { type FormEvent, useEffect, useRef, useState } from 'react'
+import {
+  type FormEvent,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { toast } from 'sonner'
 
 import { MarkdownEditor } from '@/components/markdown/markdown-editor'
@@ -16,13 +23,34 @@ import { emptySheet, type LyricSheet, sheetToSave } from '@/lib/songbook/lyrics'
 import { clearSongDraft, saveSongDraft } from '@/lib/songbook/song-draft'
 import { trpc } from '@/lib/trpc'
 
+import { ChangeList } from './change-list'
 import { ChordSummary } from './chord-summary'
-import { ListenLinks } from './listen-links'
+import { type LinkField, ListenLinks, ListenPlayer } from './listen-links'
 import { SongActionsMenu } from './song-actions-menu'
 import { SongChart } from './song-chart'
 import { TagInput } from './tag-input'
+import {
+  type ChangeOptions,
+  UNDO_HISTORY_ATTR,
+  useUndoHistory,
+} from './use-undo-history'
 
 const TITLE_MAX = 200
+
+const EMPTY_SONG: SongFormValues = {
+  title: '',
+  artist: null,
+  key: null,
+  capo: 0,
+  type: null,
+  youtubeUrl: null,
+  spotifyUrl: null,
+  recordingUrl: null,
+  isPublic: false,
+  meaning: null,
+  tags: [],
+  lyrics: null,
+}
 
 /** What gets saved, as a string, so the form can tell when it has changed. */
 function snapshot(args: {
@@ -59,38 +87,56 @@ interface SongFormProps {
 export function SongForm({ songId, initial }: SongFormProps) {
   const router = useRouter()
   const utils = trpc.useUtils()
-  const [values, setValues] = useState<SongFormValues>(
-    initial ?? {
-      title: '',
-      artist: null,
-      key: null,
-      capo: 0,
-      type: null,
-      youtubeUrl: null,
-      spotifyUrl: null,
-      recordingUrl: null,
-      isPublic: false,
-      meaning: null,
-      tags: [],
-      lyrics: null,
-    },
-  )
-  // The editor always needs a sheet; an empty one is saved as `null`.
-  const [lyrics, setLyrics] = useState<LyricSheet>(
-    () => initial?.lyrics ?? emptySheet(),
+  // Every edit on the page can be undone with Cmd+Z, as one history.
+  const {
+    state: doc,
+    change,
+    changes,
+    clear,
+  } = useUndoHistory({
+    initial: () => ({
+      values: initial ?? EMPTY_SONG,
+      // The editor always needs a sheet; an empty one is saved as `null`.
+      lyrics: initial?.lyrics ?? emptySheet(),
+    }),
+  })
+  const { lyrics } = doc
+  // About is rich text with its own undo, and it doesn't follow outside
+  // changes, so it stays out of the history.
+  const [meaning, setMeaning] = useState(doc.values.meaning)
+  const values = useMemo(
+    () => ({ ...doc.values, meaning }),
+    [doc.values, meaning],
   )
   // contentEditable is uncontrolled: React renders the starting title once and
   // the DOM owns the text after that.
   const [initialTitle] = useState(values.title)
   const titleRef = useRef<HTMLHeadingElement>(null)
-  const set = (patch: Partial<SongFormValues>) => {
-    setValues((current) => ({ ...current, ...patch }))
+  const set = (
+    patch: Partial<Omit<SongFormValues, 'meaning' | 'lyrics'>>,
+    options: ChangeOptions,
+  ) => {
+    change((d) => ({ ...d, values: { ...d.values, ...patch } }), options)
   }
+  // An undo or redo can change the title under the DOM; copy it back in.
+  useLayoutEffect(() => {
+    const title = titleRef.current
+    if (title && title.textContent !== values.title) {
+      title.textContent = values.title
+    }
+  }, [values.title])
   // The song as last saved; the page bar shows "Saved" while nothing differs.
   const [saved, setSaved] = useState(() => snapshot({ values, lyrics }))
   const current = snapshot({ values, lyrics })
   const isDirty = current !== saved
   const savingRef = useRef(current)
+  // About stays out of the undo history, so the change list notes it here.
+  const [savedMeaning, setSavedMeaning] = useState(meaning)
+  const savingMeaningRef = useRef(meaning)
+  const unsaved =
+    (meaning ?? '') === (savedMeaning ?? '')
+      ? changes
+      : [...changes, 'Edited About this song']
   // "About this song" (`meaning`) shows as a pill until it has text or is opened.
   const hasAbout = Boolean(values.meaning?.trim())
   const [isAboutOpen, setIsAboutOpen] = useState(hasAbout)
@@ -98,6 +144,8 @@ export function SongForm({ songId, initial }: SongFormProps) {
   const [shouldFocusAbout, setShouldFocusAbout] = useState(false)
   // View only, not saved: the chart shows the guitar shapes for this capo.
   const [viewCapo, setViewCapo] = useState(0)
+  // The listen link playing in the embedded player, above the chords.
+  const [playing, setPlaying] = useState<LinkField | null>(null)
 
   // A new song is kept as a draft in this browser until it's saved or
   // cancelled, so leaving the page doesn't lose it.
@@ -118,6 +166,9 @@ export function SongForm({ songId, initial }: SongFormProps) {
   const update = trpc.songs.update.useMutation({
     onSuccess: async () => {
       setSaved(savingRef.current)
+      setSavedMeaning(savingMeaningRef.current)
+      // Saved edits leave the change list, and undo starts from here.
+      clear()
       await utils.songs.invalidate()
       await utils.events.invalidate()
     },
@@ -140,6 +191,7 @@ export function SongForm({ songId, initial }: SongFormProps) {
     }
     const song = { ...values, lyrics: sheetToSave(lyrics) }
     savingRef.current = current
+    savingMeaningRef.current = meaning
     if (songId) update.mutate({ ...song, id: songId })
     else create.mutate(song)
   }
@@ -165,6 +217,7 @@ export function SongForm({ songId, initial }: SongFormProps) {
           {values.title.trim() || (songId ? 'Untitled song' : 'New song')}
         </span>
         <div className="flex items-center gap-2">
+          <ChangeList changes={unsaved} />
           {songId && !isDirty ? (
             <span className="inline-flex items-center gap-1.5 px-2 text-sm text-muted-foreground">
               <Check className="h-4 w-4" aria-hidden="true" />
@@ -204,9 +257,15 @@ export function SongForm({ songId, initial }: SongFormProps) {
           contentEditable="plaintext-only"
           suppressContentEditableWarning
           role="textbox"
+          {...{ [UNDO_HISTORY_ATTR]: '' }}
           aria-label="Title"
           data-placeholder="Untitled song"
-          onInput={(e) => set({ title: e.currentTarget.textContent ?? '' })}
+          onInput={(e) => {
+            set(
+              { title: e.currentTarget.textContent ?? '' },
+              { label: 'Edited the title', group: 'title' },
+            )
+          }}
           onKeyDown={(e) => {
             // Single line: Enter saves instead of adding a line break.
             if (e.key === 'Enter') {
@@ -237,7 +296,12 @@ export function SongForm({ songId, initial }: SongFormProps) {
           <span className="rounded-full bg-muted px-2.5 py-0.5 font-mono text-xs text-muted-foreground">
             Key <span className="text-foreground">{values.key ?? '—'}</span>
           </span>
-          <ListenLinks values={values} onChange={set} />
+          <ListenLinks
+            values={values}
+            onChange={(patch, label) => set(patch, { label })}
+            playing={playing}
+            onPlayingChange={setPlaying}
+          />
           {isAboutOpen ? null : (
             <button
               type="button"
@@ -252,7 +316,10 @@ export function SongForm({ songId, initial }: SongFormProps) {
             </button>
           )}
         </div>
-        <TagInput tags={values.tags} onChange={(tags) => set({ tags })} />
+        <TagInput
+          tags={values.tags}
+          onChange={(tags, label) => set({ tags }, { label })}
+        />
       </header>
 
       {isAboutOpen ? (
@@ -261,13 +328,13 @@ export function SongForm({ songId, initial }: SongFormProps) {
           <MarkdownEditor
             label="About this song"
             value={values.meaning ?? ''}
-            onChange={(meaning) => set({ meaning })}
+            onChange={setMeaning}
             autoFocus={shouldFocusAbout}
             // Left empty, it folds back into the About pill.
             onBlur={({ isEmpty }) => {
               if (!isEmpty) return
               // Back to "no about", so an untouched song still reads as saved.
-              set({ meaning: null })
+              setMeaning(null)
               setIsAboutOpen(false)
             }}
             className="border-0! bg-transparent! p-0! text-muted-foreground dark:prose-invert [&_.ProseMirror]:min-h-6!"
@@ -275,9 +342,17 @@ export function SongForm({ songId, initial }: SongFormProps) {
         </section>
       ) : null}
 
+      <ListenPlayer values={values} playing={playing} />
+
       <ChordSummary sheet={lyrics} capo={viewCapo} onCapoChange={setViewCapo} />
 
-      <SongChart sheet={lyrics} onChange={setLyrics} capo={viewCapo} />
+      <SongChart
+        sheet={lyrics}
+        onChange={(sheet, options) => {
+          change((d) => ({ ...d, lyrics: sheet }), options)
+        }}
+        capo={viewCapo}
+      />
     </form>
   )
 }

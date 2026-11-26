@@ -56,9 +56,11 @@ test('sheetChords lists each chord once, in playing order', () => {
         text: 'Om namah',
         section: null,
         pronunciation: null,
+        splits: [],
+        timing: [],
         chords: [
-          { id: '2', name: 'Fm', at: 4 },
-          { id: '1', name: 'Eb', at: 0 },
+          { id: '2', name: 'Fm', at: 4, step: null },
+          { id: '1', name: 'Eb', at: 0, step: null },
         ],
       },
       {
@@ -66,9 +68,11 @@ test('sheetChords lists each chord once, in playing order', () => {
         text: 'shivaya',
         section: null,
         pronunciation: null,
+        splits: [],
+        timing: [],
         chords: [
-          { id: '3', name: 'Eb', at: 0 },
-          { id: '4', name: 'G', at: 3 },
+          { id: '3', name: 'Eb', at: 0, step: null },
+          { id: '4', name: 'G', at: 3, step: null },
         ],
       },
     ],

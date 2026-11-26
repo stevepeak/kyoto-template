@@ -9,7 +9,9 @@
 // A line with a `section` (e.g. "Chorus") starts that section; it runs until
 // the next line with one. A line's `pronunciation` is shown under its lyric.
 //
-// TODO: the Beats view will map chords to beats; add that alignment here.
+// A line's `splits` and `timing` are anchored to characters the same way, and
+// follow text edits like chords do; `rhythm.ts` turns them into syllables
+// placed in time for the Rhythm view.
 
 import type { Chord, LyricLine, LyricSheet } from '@app/db'
 
@@ -29,13 +31,19 @@ export const SECTION_PRESETS = [
 
 const newId = () => crypto.randomUUID()
 
-function newLine(args: { text: string; chords?: Chord[] }): LyricLine {
+function newLine(args: {
+  text: string
+  chords?: Chord[]
+  splits?: number[]
+}): LyricLine {
   return {
     id: newId(),
     text: args.text,
     chords: args.chords ?? [],
     section: null,
     pronunciation: null,
+    splits: args.splits ?? [],
+    timing: [],
   }
 }
 
@@ -49,6 +57,8 @@ export function emptySheet(): LyricSheet {
         chords: [],
         section: null,
         pronunciation: null,
+        splits: [],
+        timing: [],
       },
     ],
   }
@@ -76,13 +86,14 @@ export function sheetToSave(sheet: LyricSheet): LyricSheet | null {
   return isEmpty ? null : { lines }
 }
 
-/** Moves chord anchors to follow a text edit from `before` to `after`. */
-export function shiftChords(args: {
-  chords: Chord[]
+/** Moves character anchors (chords, splits, timing) to follow a text edit
+ * from `before` to `after`. */
+export function shiftAnchors<T extends { at: number }>(args: {
+  anchors: T[]
   before: string
   after: string
-}): Chord[] {
-  const { chords, before, after } = args
+}): T[] {
+  const { anchors, before, after } = args
   const max = Math.min(before.length, after.length)
   let prefix = 0
   while (prefix < max && before[prefix] === after[prefix]) prefix++
@@ -96,13 +107,13 @@ export function shiftChords(args: {
   const removedEnd = before.length - suffix
   const delta = after.length - before.length
 
-  return chords.map((chord) => {
+  return anchors.map((anchor) => {
     // Before the edit, or floating past the end of the text: stays put.
-    if (chord.at < prefix || chord.at >= before.length) return chord
+    if (anchor.at < prefix || anchor.at >= before.length) return anchor
     // After the edit: moves with its character.
-    if (chord.at >= removedEnd) return { ...chord, at: chord.at + delta }
+    if (anchor.at >= removedEnd) return { ...anchor, at: anchor.at + delta }
     // Its character was deleted: lands where the edit happened.
-    return { ...chord, at: prefix }
+    return { ...anchor, at: prefix }
   })
 }
 
@@ -126,19 +137,24 @@ export function setLineText(args: {
   return updateLine({
     sheet: args.sheet,
     lineId: args.lineId,
-    update: (line) => ({
-      ...line,
-      text: args.text,
-      chords: shiftChords({
-        chords: line.chords,
-        before: line.text,
-        after: args.text,
-      }),
-    }),
+    update: (line) => {
+      const edit = { before: line.text, after: args.text }
+      return {
+        ...line,
+        text: args.text,
+        chords: shiftAnchors({ anchors: line.chords, ...edit }),
+        splits: shiftAnchors({
+          anchors: line.splits.map((at) => ({ at })),
+          ...edit,
+        }).map(({ at }) => at),
+        timing: shiftAnchors({ anchors: line.timing, ...edit }),
+      }
+    },
   })
 }
 
-/** Splits a line at `at`; chords from `at` on move to the new line. */
+/** Splits a line at `at`; chords and syllable splits from `at` on move to the
+ * new line. The new line's timing starts over, so it's spread evenly. */
 export function splitLine(args: {
   sheet: LyricSheet
   lineId: string
@@ -152,19 +168,23 @@ export function splitLine(args: {
     ...line,
     text: line.text.slice(0, args.at),
     chords: line.chords.filter((c) => c.at < args.at),
+    splits: line.splits.filter((at) => at < args.at),
+    timing: line.timing.filter((t) => t.at < args.at),
   }
   const tail = newLine({
     text: line.text.slice(args.at),
     chords: line.chords
       .filter((c) => c.at >= args.at)
-      .map((c) => ({ ...c, at: c.at - args.at })),
+      .map((c) => ({ ...c, at: c.at - args.at, step: null })),
+    splits: line.splits.filter((at) => at > args.at).map((at) => at - args.at),
   })
   const lines = [...args.sheet.lines]
   lines.splice(index, 1, head, tail)
   return { sheet: { lines }, lineId: tail.id }
 }
 
-/** Joins a line onto the end of the one before it. */
+/** Joins a line onto the end of the one before it. The joined part's timing
+ * starts over, so it's spread after the first part's. */
 export function mergeWithPrevious(args: {
   sheet: LyricSheet
   lineId: string
@@ -183,8 +203,9 @@ export function mergeWithPrevious(args: {
       null,
     chords: [
       ...previous.chords,
-      ...line.chords.map((c) => ({ ...c, at: c.at + caret })),
+      ...line.chords.map((c) => ({ ...c, at: c.at + caret, step: null })),
     ],
+    splits: [...previous.splits, ...line.splits.map((at) => at + caret)],
   }
   const lines = [...args.sheet.lines]
   lines.splice(index - 1, 2, merged)
@@ -256,7 +277,7 @@ export function addChord(args: {
   lineId: string
   at: number
 }): { sheet: LyricSheet; chordId: string } {
-  const chord: Chord = { id: newId(), name: '', at: args.at }
+  const chord: Chord = { id: newId(), name: '', at: args.at, step: null }
   return {
     sheet: updateLine({
       sheet: args.sheet,
@@ -284,7 +305,8 @@ export function renameChord(args: {
   }
 }
 
-/** Moves a chord to `at` on any line. */
+/** Moves a chord to `at` on any line; it's then played with the syllable
+ * under it. */
 export function placeChord(args: {
   sheet: LyricSheet
   chordId: string
@@ -299,7 +321,9 @@ export function placeChord(args: {
   return {
     lines: args.sheet.lines.map((line) => {
       const chords = line.chords.filter((c) => c.id !== args.chordId)
-      if (line.id === args.lineId) chords.push({ ...chord, at: args.at })
+      if (line.id === args.lineId) {
+        chords.push({ ...chord, at: args.at, step: null })
+      }
       return { ...line, chords }
     }),
   }
