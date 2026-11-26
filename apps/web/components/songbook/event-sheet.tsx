@@ -69,28 +69,10 @@ export function EventSheet({ eventId }: EventSheetProps) {
             <h2 className="text-2xl font-bold tracking-tight">{song.title}</h2>
             {song.artist ? <p className="text-[#555]">{song.artist}</p> : null}
             {/* TODO: the song's lyrics, once the chart editor exists. */}
-            {song.meaning || song.pronunciation ? (
-              <div className="mt-2 grid grid-cols-2 gap-8 text-[15px]">
-                {song.meaning ? (
-                  <div>
-                    <h3 className={headingClass}>Meaning</h3>
-                    <MarkdownEditor
-                      readOnly
-                      value={song.meaning}
-                      className=""
-                    />
-                  </div>
-                ) : null}
-                {song.pronunciation ? (
-                  <div>
-                    <h3 className={headingClass}>Pronunciation</h3>
-                    <MarkdownEditor
-                      readOnly
-                      value={song.pronunciation}
-                      className=""
-                    />
-                  </div>
-                ) : null}
+            {song.meaning ? (
+              <div className="mt-2 text-[15px]">
+                <h3 className={headingClass}>About this song</h3>
+                <MarkdownEditor readOnly value={song.meaning} className="" />
               </div>
             ) : null}
           </section>

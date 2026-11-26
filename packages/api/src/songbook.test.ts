@@ -34,7 +34,6 @@ function songInput(title: string) {
     key: 'G',
     capo: 2,
     meaning: null,
-    pronunciation: null,
   }
 }
 

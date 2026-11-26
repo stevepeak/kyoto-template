@@ -31,13 +31,15 @@ describe('contentSecurityPolicy', () => {
     expect(script).toContain('https://us-assets.i.posthog.com')
   })
 
-  test('allows Turnstile to load and frame its challenge', () => {
+  test('allows Turnstile and the song players to be framed', () => {
     const csp = contentSecurityPolicy({ ...base, dev: false })
     expect(directive(csp, 'script-src')).toContain(
       'https://challenges.cloudflare.com',
     )
     expect(directive(csp, 'frame-src')).toEqual([
       'https://challenges.cloudflare.com',
+      'https://www.youtube-nocookie.com',
+      'https://open.spotify.com',
     ])
   })
 

@@ -22,7 +22,6 @@ const draftSchema: z.ZodType<SongFormValues> = z.object({
   recordingUrl: z.string().nullable(),
   isPublic: z.boolean(),
   meaning: z.string().nullable(),
-  pronunciation: z.string().nullable(),
   tags: z.array(z.string()),
   lyrics: z
     .object({
@@ -34,6 +33,7 @@ const draftSchema: z.ZodType<SongFormValues> = z.object({
             z.object({ id: z.string(), name: z.string(), at: z.number() }),
           ),
           section: z.string().nullable(),
+          pronunciation: z.string().nullable().default(null),
         }),
       ),
     })

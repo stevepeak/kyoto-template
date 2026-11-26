@@ -16,6 +16,8 @@ const lyricLineSchema = z.object({
   text: z.string().max(500),
   chords: z.array(chordSchema).max(100),
   section: z.string().trim().max(50).nullable(),
+  // Lines saved before per-line pronunciation have none.
+  pronunciation: z.string().trim().max(500).nullable().default(null),
 })
 
 /** Validates lyrics both from the client and when read back from D1. */
@@ -34,9 +36,8 @@ const songFields = z.object({
   recordingUrl: optionalUrl.default(null),
   /** Listed on the public home page. */
   isPublic: z.boolean().default(false),
-  /** Markdown, as is `pronunciation`. */
+  /** Markdown: "About this song". */
   meaning: optionalText(5_000),
-  pronunciation: optionalText(5_000),
   tags: z
     .array(z.string().trim().min(1).max(40))
     .max(30)

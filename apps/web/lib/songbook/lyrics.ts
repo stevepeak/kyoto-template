@@ -7,7 +7,7 @@
 // horizontal position in `ch`.
 //
 // A line with a `section` (e.g. "Chorus") starts that section; it runs until
-// the next line with one.
+// the next line with one. A line's `pronunciation` is shown under its lyric.
 //
 // TODO: the Beats view will map chords to beats; add that alignment here.
 
@@ -35,25 +35,43 @@ function newLine(args: { text: string; chords?: Chord[] }): LyricLine {
     text: args.text,
     chords: args.chords ?? [],
     section: null,
+    pronunciation: null,
   }
 }
 
 /** A fixed first id keeps server and client renders identical. */
 export function emptySheet(): LyricSheet {
-  return { lines: [{ id: 'line-0', text: '', chords: [], section: null }] }
+  return {
+    lines: [
+      {
+        id: 'line-0',
+        text: '',
+        chords: [],
+        section: null,
+        pronunciation: null,
+      },
+    ],
+  }
 }
 
 /**
  * The sheet as it should be stored: chords still waiting for a name are
- * dropped, and a sheet with no text, chords or sections is `null`.
+ * dropped, blank pronunciations become `null`, and a sheet with no text,
+ * chords, sections or pronunciations is `null`.
  */
 export function sheetToSave(sheet: LyricSheet): LyricSheet | null {
   const lines = sheet.lines.map((line) => ({
     ...line,
     chords: line.chords.filter((chord) => chord.name.trim()),
+    pronunciation: line.pronunciation?.trim() || null,
   }))
   const isEmpty = lines.every((line) => {
-    return !line.text.trim() && line.chords.length === 0 && !line.section
+    return (
+      !line.text.trim() &&
+      line.chords.length === 0 &&
+      !line.section &&
+      !line.pronunciation
+    )
   })
   return isEmpty ? null : { lines }
 }
@@ -160,6 +178,9 @@ export function mergeWithPrevious(args: {
   const merged: LyricLine = {
     ...previous,
     text: previous.text + line.text,
+    pronunciation:
+      [previous.pronunciation, line.pronunciation].filter(Boolean).join(' ') ||
+      null,
     chords: [
       ...previous.chords,
       ...line.chords.map((c) => ({ ...c, at: c.at + caret })),
@@ -201,6 +222,19 @@ export function insertText(args: {
     caret = part.length
   }
   return { sheet, lineId, caret }
+}
+
+/** Sets how a line is said; a blank one is kept until save trims it. */
+export function setPronunciation(args: {
+  sheet: LyricSheet
+  lineId: string
+  pronunciation: string
+}): LyricSheet {
+  return updateLine({
+    sheet: args.sheet,
+    lineId: args.lineId,
+    update: (line) => ({ ...line, pronunciation: args.pronunciation }),
+  })
 }
 
 /** Starts a section at a line; a blank label removes it. */

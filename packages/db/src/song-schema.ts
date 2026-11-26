@@ -22,6 +22,8 @@ export type LyricLine = {
   chords: Chord[]
   /** The label of the section this line starts, or null. */
   section: string | null
+  /** How to say the line, e.g. `shi-VAH-yah`; shown under it. */
+  pronunciation: string | null
 }
 
 /** A song's lyrics with chords, stored as JSON on `song.lyrics`. */
@@ -55,10 +57,8 @@ export const song = sqliteTable(
       .default(sql`'[]'`),
     /** Lyrics with chords; `null` until any are written. */
     lyrics: text('lyrics', { mode: 'json' }).$type<LyricSheet>(),
-    /** Markdown. */
+    /** Markdown: "About this song". */
     meaning: text('meaning'),
-    /** Markdown. */
-    pronunciation: text('pronunciation'),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
     updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
   },

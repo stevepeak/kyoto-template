@@ -2,6 +2,7 @@
 
 import { type KeyboardEvent, useLayoutEffect, useRef, useState } from 'react'
 
+import { capoShape, concertChord } from '@/lib/songbook/chords'
 import {
   addChord,
   insertText,
@@ -10,6 +11,7 @@ import {
   placeChord,
   renameChord,
   setLineText,
+  setPronunciation,
   setSection,
   splitLine,
 } from '@/lib/songbook/lyrics'
@@ -20,12 +22,21 @@ import { columnAt, useChordDrag } from './use-chord-drag'
 interface LyricsEditorProps {
   sheet: LyricSheet
   onChange: (sheet: LyricSheet) => void
+  /** Each line shows an editable pronunciation under its lyric. */
+  showPronunciation: boolean
+  /** Chords show as the guitar shapes for this capo; 0 as they sound. */
+  capo: number
 }
 
 /** Chords over lyrics, where chords are dragged into place rather than
  * spaced out by hand. Lines behave like one text area: Enter splits, Backspace
  * at the start joins, arrows move between lines. */
-export function LyricsEditor({ sheet, onChange }: LyricsEditorProps) {
+export function LyricsEditor({
+  sheet,
+  onChange,
+  showPronunciation,
+  capo,
+}: LyricsEditorProps) {
   const measureRef = useRef<HTMLSpanElement>(null)
   const inputsRef = useRef(new Map<string, HTMLInputElement>())
   const pendingFocusRef = useRef<{ lineId: string; caret: number } | null>(null)
@@ -38,7 +49,19 @@ export function LyricsEditor({ sheet, onChange }: LyricsEditorProps) {
     onClick: setEditingChordId,
   })
   // While dragging, show the chord at its drop target.
-  const shown = drag ? placeChord({ sheet, ...drag }) : sheet
+  const placed = drag ? placeChord({ sheet, ...drag }) : sheet
+  // The sheet stores chords as they sound; with a capo, show the shapes.
+  const shown: LyricSheet = capo
+    ? {
+        lines: placed.lines.map((line) => ({
+          ...line,
+          chords: line.chords.map((c) => ({
+            ...c,
+            name: capoShape({ name: c.name, capo }),
+          })),
+        })),
+      }
+    : placed
 
   // Focus moves after the lines it targets have rendered.
   useLayoutEffect(() => {
@@ -113,6 +136,7 @@ export function LyricsEditor({ sheet, onChange }: LyricsEditorProps) {
           editingChordId={editingChordId}
           draggingChordId={drag?.chordId ?? null}
           isNewSection={line.id === newSectionLineId}
+          showPronunciation={showPronunciation}
           inputRef={(input) => {
             if (input) inputsRef.current.set(line.id, input)
             else inputsRef.current.delete(line.id)
@@ -149,7 +173,19 @@ export function LyricsEditor({ sheet, onChange }: LyricsEditorProps) {
           onChordPointerDown={startDrag}
           onChordRename={(chordId, name) => {
             setEditingChordId(null)
-            onChange(renameChord({ sheet, chordId, name }))
+            // A shape typed with the capo on is stored as it sounds.
+            onChange(
+              renameChord({
+                sheet,
+                chordId,
+                name: concertChord({ name: name.trim(), capo }),
+              }),
+            )
+          }}
+          onPronunciationChange={(pronunciation) => {
+            onChange(
+              setPronunciation({ sheet, lineId: line.id, pronunciation }),
+            )
           }}
           onSectionChange={(section) => {
             setNewSectionLineId(line.section === null ? line.id : null)

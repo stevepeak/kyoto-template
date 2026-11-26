@@ -10,6 +10,8 @@ import {
 } from 'react'
 
 import { SpotifyLogo, YouTubeLogo } from '@/components/settings/brand-logos'
+import { Tooltip } from '@/components/tooltip'
+import { spotifyEmbedUrl, youtubeEmbedUrl } from '@/lib/songbook/embed'
 
 type ListenLinksValues = {
   youtubeUrl: string | null
@@ -29,6 +31,10 @@ type LinkSpec = {
   placeholder: string
   Logo: ComponentType<SVGProps<SVGSVGElement>>
   color: string
+  /** The in-app player URL, or `null` when the link can't be embedded. */
+  embedUrl: (args: { url: string }) => string | null
+  /** Player height — Spotify's compact track player is 152px. */
+  height: string
 }
 
 const LINKS: LinkSpec[] = [
@@ -38,6 +44,8 @@ const LINKS: LinkSpec[] = [
     placeholder: 'https://youtube.com/watch?v=…',
     Logo: YouTubeLogo,
     color: 'text-[#FF0000]',
+    embedUrl: youtubeEmbedUrl,
+    height: 'aspect-video',
   },
   {
     field: 'spotifyUrl',
@@ -45,24 +53,35 @@ const LINKS: LinkSpec[] = [
     placeholder: 'https://open.spotify.com/track/…',
     Logo: SpotifyLogo,
     color: 'text-[#1DB954]',
+    embedUrl: spotifyEmbedUrl,
+    height: 'h-[152px]',
   },
 ]
 
 const pill =
   'inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs'
 
+// One label for both platforms — sniffing the OS would mismatch on hydration.
+const EDIT_HINT = '⌘/Ctrl-click to edit'
+
 /**
- * Where to hear the song. Set links show as pills; a ghost link icon opens a
+ * Where to hear the song. Set links show as pills — click plays the song in
+ * an embedded player, ⌘/Ctrl-click edits the link; a ghost link icon opens a
  * menu of the link types not added yet.
  */
 export function ListenLinks({ values, onChange }: ListenLinksProps) {
   // The link type being edited — set or not yet added.
   const [editing, setEditing] = useState<LinkField | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [playing, setPlaying] = useState<LinkField | null>(null)
   const links = LINKS.map((spec) => ({ spec, url: values[spec.field] }))
   const shown = links.filter(
     ({ spec, url }) => url !== null || editing === spec.field,
   )
+  const player = links.find(({ spec }) => spec.field === playing)
+  const playerSrc = player?.url
+    ? player.spec.embedUrl({ url: player.url })
+    : null
   const options = links
     .filter(({ spec, url }) => url === null && editing !== spec.field)
     .map(({ spec }) => spec)
@@ -75,9 +94,16 @@ export function ListenLinks({ values, onChange }: ListenLinksProps) {
           spec={spec}
           url={url}
           editing={editing === spec.field}
+          isPlaying={playing === spec.field}
+          onPlay={() => {
+            return setPlaying((current) => {
+              return current === spec.field ? null : spec.field
+            })
+          }}
           onEdit={() => setEditing(spec.field)}
           onDone={(next) => {
             if (next !== undefined) onChange({ [spec.field]: next })
+            if (next === null && playing === spec.field) setPlaying(null)
             setEditing(null)
           }}
         />
@@ -91,6 +117,18 @@ export function ListenLinks({ values, onChange }: ListenLinksProps) {
             setMenuOpen(false)
             setEditing(field)
           }}
+        />
+      )}
+      {player && playerSrc && (
+        // `basis-full` breaks onto its own row of the parent's flex-wrap.
+        <iframe
+          key={playerSrc}
+          src={playerSrc}
+          title={`${player.spec.name} player`}
+          allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
+          allowFullScreen
+          loading="lazy"
+          className={`basis-full rounded-lg border-0 ${player.spec.height} max-w-xl`}
         />
       )}
     </>
@@ -169,15 +207,19 @@ function AddLinkMenu({
 }
 
 function LinkPill({
-  spec: { name, placeholder, Logo, color },
+  spec: { name, placeholder, Logo, color, embedUrl },
   url,
   editing,
+  isPlaying,
+  onPlay,
   onEdit,
   onDone,
 }: {
   spec: LinkSpec
   url: string | null
   editing: boolean
+  isPlaying: boolean
+  onPlay: () => void
   onEdit: () => void
   /** `undefined` cancels; `null` removes the link. */
   onDone: (url?: string | null) => void
@@ -216,18 +258,36 @@ function LinkPill({
     )
   }
 
+  const canEmbed = url !== null && embedUrl({ url }) !== null
+  const action = canEmbed ? (isPlaying ? 'Close' : 'Play') : 'Open'
+
   return (
-    <button
-      type="button"
-      onClick={() => {
-        setDraft(url ?? '')
-        onEdit()
-      }}
-      title={url ?? undefined}
-      className={`${pill} bg-muted text-foreground hover:bg-muted/70`}
+    <Tooltip
+      content={
+        <>
+          {action} on {name}
+          <span className="opacity-60"> · {EDIT_HINT}</span>
+        </>
+      }
     >
-      {logo}
-      {name}
-    </button>
+      <button
+        type="button"
+        onClick={(e) => {
+          if (e.metaKey || e.ctrlKey) {
+            setDraft(url ?? '')
+            onEdit()
+          } else if (canEmbed) {
+            onPlay()
+          } else if (url) {
+            window.open(url, '_blank', 'noopener,noreferrer')
+          }
+        }}
+        aria-label={`${action} on ${name}`}
+        aria-pressed={canEmbed ? isPlaying : undefined}
+        className={`${pill} text-foreground ${isPlaying ? 'bg-muted ring-1 ring-ring' : 'bg-muted hover:bg-muted/70'}`}
+      >
+        {logo}
+      </button>
+    </Tooltip>
   )
 }

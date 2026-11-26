@@ -86,7 +86,6 @@ export const eventsRouter = router({
         key: schema.song.key,
         capo: schema.song.capo,
         meaning: schema.song.meaning,
-        pronunciation: schema.song.pronunciation,
       })
       .from(schema.eventSong)
       .innerJoin(schema.song, eq(schema.eventSong.songId, schema.song.id))

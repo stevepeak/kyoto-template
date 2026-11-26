@@ -23,6 +23,7 @@ interface LyricLineRowProps {
   draggingChordId: string | null
   /** The section label was just added, so it takes focus. */
   isNewSection: boolean
+  showPronunciation: boolean
   inputRef: (input: HTMLInputElement | null) => void
   onTextChange: (text: string) => void
   onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void
@@ -36,6 +37,7 @@ interface LyricLineRowProps {
     chordId: string,
   ) => void
   onChordRename: (chordId: string, name: string) => void
+  onPronunciationChange: (pronunciation: string) => void
   /** Starts, renames or (with null) removes a section at this line. */
   onSectionChange: (section: string | null) => void
 }
@@ -48,6 +50,7 @@ export function LyricLineRow({
   editingChordId,
   draggingChordId,
   isNewSection,
+  showPronunciation,
   inputRef,
   onTextChange,
   onKeyDown,
@@ -56,6 +59,7 @@ export function LyricLineRow({
   onStripClick,
   onChordPointerDown,
   onChordRename,
+  onPronunciationChange,
   onSectionChange,
 }: LyricLineRowProps) {
   const lyricRef = useRef<HTMLInputElement | null>(null)
@@ -156,6 +160,16 @@ export function LyricLineRow({
           />
         </div>
       </div>
+      {showPronunciation && (
+        <input
+          value={line.pronunciation ?? ''}
+          onChange={(e) => onPronunciationChange(e.target.value)}
+          spellCheck={false}
+          aria-label="Pronunciation"
+          placeholder="Pronunciation"
+          className="block w-full bg-transparent pb-1 text-xs text-muted-foreground italic outline-none placeholder:text-muted-foreground/40"
+        />
+      )}
     </div>
   )
 }

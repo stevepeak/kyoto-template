@@ -61,7 +61,12 @@ export function contentSecurityPolicy({ dev, workflowsUrl, posthogHost }) {
       // Next's dev server pushes HMR over a WebSocket.
       ...(dev ? ['ws:'] : []),
     ],
-    'frame-src': [TURNSTILE_ORIGIN],
+    // The songbook's in-app player (`lib/songbook/embed.ts`).
+    'frame-src': [
+      TURNSTILE_ORIGIN,
+      'https://www.youtube-nocookie.com',
+      'https://open.spotify.com',
+    ],
     // Sentry Replay compresses in a blob: worker.
     'worker-src': ["'self'", 'blob:'],
     'object-src': ["'none'"],

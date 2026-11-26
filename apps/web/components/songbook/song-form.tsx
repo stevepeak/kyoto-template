@@ -1,7 +1,7 @@
 'use client'
 
 import type { schema } from '@app/db'
-import { Guitar } from 'lucide-react'
+import { ArrowLeft, Check, Play, Plus } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
@@ -9,7 +9,6 @@ import { toast } from 'sonner'
 
 import { MarkdownEditor } from '@/components/markdown/markdown-editor'
 import {
-  labelClass,
   primaryButtonClass,
   secondaryButtonClass,
 } from '@/components/settings/styles'
@@ -17,12 +16,21 @@ import { emptySheet, type LyricSheet, sheetToSave } from '@/lib/songbook/lyrics'
 import { clearSongDraft, saveSongDraft } from '@/lib/songbook/song-draft'
 import { trpc } from '@/lib/trpc'
 
-import { DeleteSongButton } from './delete-song-button'
+import { ChordSummary } from './chord-summary'
 import { ListenLinks } from './listen-links'
+import { SongActionsMenu } from './song-actions-menu'
 import { SongChart } from './song-chart'
 import { TagInput } from './tag-input'
 
 const TITLE_MAX = 200
+
+/** What gets saved, as a string, so the form can tell when it has changed. */
+function snapshot(args: {
+  values: SongFormValues
+  lyrics: LyricSheet
+}): string {
+  return JSON.stringify({ ...args.values, lyrics: sheetToSave(args.lyrics) })
+}
 
 /** A song as stored; fields the form doesn't edit are kept as they were. */
 export type SongFormValues = {
@@ -36,7 +44,6 @@ export type SongFormValues = {
   recordingUrl: string | null
   isPublic: boolean
   meaning: string | null
-  pronunciation: string | null
   tags: string[]
   /** `null` when the song has no lyrics yet. */
   lyrics: LyricSheet | null
@@ -64,7 +71,6 @@ export function SongForm({ songId, initial }: SongFormProps) {
       recordingUrl: null,
       isPublic: false,
       meaning: null,
-      pronunciation: null,
       tags: [],
       lyrics: null,
     },
@@ -80,6 +86,18 @@ export function SongForm({ songId, initial }: SongFormProps) {
   const set = (patch: Partial<SongFormValues>) => {
     setValues((current) => ({ ...current, ...patch }))
   }
+  // The song as last saved; the page bar shows "Saved" while nothing differs.
+  const [saved, setSaved] = useState(() => snapshot({ values, lyrics }))
+  const current = snapshot({ values, lyrics })
+  const isDirty = current !== saved
+  const savingRef = useRef(current)
+  // "About this song" (`meaning`) shows as a pill until it has text or is opened.
+  const hasAbout = Boolean(values.meaning?.trim())
+  const [isAboutOpen, setIsAboutOpen] = useState(hasAbout)
+  // Set when the About pill opens an empty editor, so the cursor lands in it.
+  const [shouldFocusAbout, setShouldFocusAbout] = useState(false)
+  // View only, not saved: the chart shows the guitar shapes for this capo.
+  const [viewCapo, setViewCapo] = useState(0)
 
   // A new song is kept as a draft in this browser until it's saved or
   // cancelled, so leaving the page doesn't lose it.
@@ -99,9 +117,9 @@ export function SongForm({ songId, initial }: SongFormProps) {
   // Editing stays on the song's page.
   const update = trpc.songs.update.useMutation({
     onSuccess: async () => {
+      setSaved(savingRef.current)
       await utils.songs.invalidate()
       await utils.events.invalidate()
-      toast.success('Saved')
     },
     onError,
   })
@@ -121,12 +139,65 @@ export function SongForm({ songId, initial }: SongFormProps) {
       return
     }
     const song = { ...values, lyrics: sheetToSave(lyrics) }
+    savingRef.current = current
     if (songId) update.mutate({ ...song, id: songId })
     else create.mutate(song)
   }
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-5">
+      {/* Page bar: back on the left, save + actions on the right. Sticks to
+          the top of the scrolling pane; the negative margins cancel `main`'s
+          padding so it spans the column edge to edge. */}
+      <div className="sticky top-0 z-10 -mx-6 -mt-10 flex flex-wrap items-center gap-2 border-b border-border bg-background px-6 py-3 md:-mx-8 md:px-8">
+        <Link
+          href="/songs"
+          onClick={songId ? undefined : clearSongDraft}
+          className="inline-flex items-center gap-1.5 rounded-md px-1 py-1.5 text-sm text-muted-foreground hover:text-foreground"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          Songs
+        </Link>
+        <span className="text-muted-foreground/50" aria-hidden="true">
+          /
+        </span>
+        <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">
+          {values.title.trim() || (songId ? 'Untitled song' : 'New song')}
+        </span>
+        <div className="flex items-center gap-2">
+          {songId && !isDirty ? (
+            <span className="inline-flex items-center gap-1.5 px-2 text-sm text-muted-foreground">
+              <Check className="h-4 w-4" aria-hidden="true" />
+              Saved
+            </span>
+          ) : (
+            <button
+              type="submit"
+              disabled={isSaving}
+              className={songId ? secondaryButtonClass : primaryButtonClass}
+            >
+              {songId ? 'Save changes' : 'Add song'}
+            </button>
+          )}
+          {songId ? (
+            <>
+              {/* TODO: Play along — play the YouTube/Spotify recording while
+                  the chart follows along (see the Song Page Layout canvas). */}
+              <button
+                type="button"
+                disabled
+                title="Coming soon"
+                className={primaryButtonClass}
+              >
+                <Play className="h-4 w-4" aria-hidden="true" />
+                Play along
+              </button>
+              <SongActionsMenu songId={songId} />
+            </>
+          ) : null}
+        </div>
+      </div>
+
       <header className="flex flex-col gap-3">
         <h1
           ref={titleRef}
@@ -164,60 +235,49 @@ export function SongForm({ songId, initial }: SongFormProps) {
         <div className="flex flex-wrap items-center gap-2">
           {/* TODO: the key is detected from the song's chart once it exists. */}
           <span className="rounded-full bg-muted px-2.5 py-0.5 font-mono text-xs text-muted-foreground">
-            Key {values.key ?? '—'}
-          </span>
-          {/* TODO: the capo is worked out from the song's chords. */}
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-0.5 font-mono text-xs text-muted-foreground">
-            <Guitar className="h-3.5 w-3.5" aria-hidden="true" />
-            {values.capo ? `Capo ${values.capo}` : 'No capo'}
+            Key <span className="text-foreground">{values.key ?? '—'}</span>
           </span>
           <ListenLinks values={values} onChange={set} />
+          {isAboutOpen ? null : (
+            <button
+              type="button"
+              onClick={() => {
+                setIsAboutOpen(true)
+                setShouldFocusAbout(true)
+              }}
+              className="inline-flex items-center gap-1 rounded-full border border-dashed border-muted-foreground/30 px-2 py-0.5 text-xs text-muted-foreground hover:border-muted-foreground/60 hover:text-foreground"
+            >
+              <Plus className="h-3 w-3" aria-hidden="true" />
+              About
+            </button>
+          )}
         </div>
         <TagInput tags={values.tags} onChange={(tags) => set({ tags })} />
       </header>
 
-      <SongChart sheet={lyrics} onChange={setLyrics} />
-
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div>
-          <span className={labelClass}>Meaning</span>
+      {isAboutOpen ? (
+        <section className="flex flex-col gap-1 rounded-lg bg-muted px-4 py-3">
+          {/* Borderless on the grey panel; `!` beats the editor's own box. */}
           <MarkdownEditor
-            label="Meaning"
+            label="About this song"
             value={values.meaning ?? ''}
             onChange={(meaning) => set({ meaning })}
+            autoFocus={shouldFocusAbout}
+            // Left empty, it folds back into the About pill.
+            onBlur={({ isEmpty }) => {
+              if (!isEmpty) return
+              // Back to "no about", so an untouched song still reads as saved.
+              set({ meaning: null })
+              setIsAboutOpen(false)
+            }}
+            className="border-0! bg-transparent! p-0! text-muted-foreground dark:prose-invert [&_.ProseMirror]:min-h-6!"
           />
-        </div>
-        <div>
-          <span className={labelClass}>Pronunciation</span>
-          <MarkdownEditor
-            label="Pronunciation"
-            value={values.pronunciation ?? ''}
-            onChange={(pronunciation) => set({ pronunciation })}
-          />
-        </div>
-      </div>
+        </section>
+      ) : null}
 
-      <div className="flex gap-2">
-        <button
-          type="submit"
-          disabled={isSaving}
-          className={primaryButtonClass}
-        >
-          {songId ? 'Save changes' : 'Add song'}
-        </button>
-        <Link
-          href="/songs"
-          onClick={songId ? undefined : clearSongDraft}
-          className={secondaryButtonClass}
-        >
-          {songId ? 'Back' : 'Cancel'}
-        </Link>
-        {songId ? (
-          <div className="ml-auto">
-            <DeleteSongButton songId={songId} />
-          </div>
-        ) : null}
-      </div>
+      <ChordSummary sheet={lyrics} capo={viewCapo} onCapoChange={setViewCapo} />
+
+      <SongChart sheet={lyrics} onChange={setLyrics} capo={viewCapo} />
     </form>
   )
 }

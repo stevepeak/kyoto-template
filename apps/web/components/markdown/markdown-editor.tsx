@@ -33,6 +33,10 @@ interface MarkdownEditorProps {
   label?: string
   /** Extra classes on the typography root, e.g. `dark:prose-invert`. */
   className?: string
+  /** Puts the cursor at the end of the text once the editor mounts. */
+  autoFocus?: boolean
+  /** Called when the editor loses focus. */
+  onBlur?: (args: { isEmpty: boolean }) => void
 }
 
 /**
@@ -46,9 +50,13 @@ export function MarkdownEditor({
   readOnly = false,
   label,
   className = 'dark:prose-invert',
+  autoFocus = false,
+  onBlur,
 }: MarkdownEditorProps) {
   const onChangeRef = useRef(onChange)
   onChangeRef.current = onChange
+  const onBlurRef = useRef(onBlur)
+  onBlurRef.current = onBlur
 
   const editor = useEditor({
     // Next.js renders this on the server first; wait for the browser.
@@ -57,6 +65,7 @@ export function MarkdownEditor({
     extensions: EXTENSIONS,
     content: value,
     contentType: 'markdown',
+    autofocus: autoFocus ? 'end' : false,
     editorProps: {
       attributes: {
         class: 'outline-none',
@@ -65,6 +74,9 @@ export function MarkdownEditor({
     },
     onUpdate: ({ editor: current }) => {
       onChangeRef.current?.(current.isEmpty ? '' : current.getMarkdown())
+    },
+    onBlur: ({ editor: current }) => {
+      onBlurRef.current?.({ isEmpty: current.isEmpty })
     },
   })
 

@@ -31,7 +31,7 @@ export function SongsTable() {
       <EmptyState
         icon={Music}
         title="No songs yet"
-        description="Add your first song — its key, capo, meaning and pronunciation."
+        description="Add your first song — its key, capo, chords and lyrics."
       />
     )
   }

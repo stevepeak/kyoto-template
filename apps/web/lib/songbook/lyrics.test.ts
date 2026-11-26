@@ -7,7 +7,9 @@ import {
   mergeWithPrevious,
   placeChord,
   renameChord,
+  setPronunciation,
   setSection,
+  sheetToSave,
   shiftChords,
   splitLine,
 } from './lyrics'
@@ -79,12 +81,14 @@ function sheet(): LyricSheet {
         text: 'Amazing grace',
         chords: [chord({ at: 0 })],
         section: 'Verse',
+        pronunciation: 'ah-MAY-zing',
       },
       {
         id: 'b',
         text: 'how sweet',
         chords: [chord({ at: 4 })],
         section: null,
+        pronunciation: null,
       },
     ],
   }
@@ -169,5 +173,37 @@ describe('sections', () => {
   test('a blank label removes the section', () => {
     const cleared = setSection({ sheet: sheet(), lineId: 'a', section: '  ' })
     expect(cleared.lines[0]?.section).toBeNull()
+  })
+})
+
+describe('pronunciation', () => {
+  test('a split leaves the new line without one', () => {
+    const { sheet: split, lineId } = splitLine({
+      sheet: sheet(),
+      lineId: 'a',
+      at: 8,
+    })
+    const tail = split.lines.find((l) => l.id === lineId)
+    expect(tail?.pronunciation).toBeNull()
+    expect(split.lines[0]?.pronunciation).toBe('ah-MAY-zing')
+  })
+
+  test('merging joins both lines', () => {
+    const withB = setPronunciation({
+      sheet: sheet(),
+      lineId: 'b',
+      pronunciation: 'how sweet',
+    })
+    const merged = mergeWithPrevious({ sheet: withB, lineId: 'b' })
+    expect(merged?.sheet.lines[0]?.pronunciation).toBe('ah-MAY-zing how sweet')
+  })
+
+  test('save trims it and stores a blank one as null', () => {
+    const blank = setPronunciation({
+      sheet: sheet(),
+      lineId: 'a',
+      pronunciation: '   ',
+    })
+    expect(sheetToSave(blank)?.lines[0]?.pronunciation).toBeNull()
   })
 })
