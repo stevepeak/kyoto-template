@@ -118,7 +118,8 @@ export function LyricLineRow({
           onDone={() => lyricRef.current?.focus()}
         />
       )}
-      <div className="overflow-x-auto">
+      {/* -ml-1 pl-1: room for a column-0 chip (-ml-1) so its ring isn't clipped */}
+      <div className="-ml-1 overflow-x-auto pl-1">
         <div
           {...{ [LINE_ATTR]: line.id }}
           className="relative w-full font-mono text-sm"
