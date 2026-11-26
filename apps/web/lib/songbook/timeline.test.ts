@@ -1,9 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 
 import type { LyricLine } from './lyrics'
-import { LINE_STEPS } from './rhythm'
+import { STEPS_PER_BAR } from './rhythm'
 import {
   ballAt,
+  beatRows,
   ballHits,
   lineAt,
   lineStart,
@@ -23,6 +24,7 @@ function line(
     splits: [],
     timing: [],
     strokes: [],
+    bars: 2,
     ...args,
   }
 }
@@ -31,7 +33,7 @@ describe('songTimeline', () => {
   test('lines follow each other and blank lines take no time', () => {
     const timeline = songTimeline({
       lines: [
-        line({ id: 'a', text: 'one two' }),
+        line({ id: 'a', text: 'one two', bars: 3 }),
         line({ id: 'gap', text: '' }),
         line({
           id: 'b',
@@ -42,15 +44,17 @@ describe('songTimeline', () => {
     })
     expect(timeline.lines.map((t) => [t.line.id, t.start])).toEqual([
       ['a', 0],
-      ['b', LINE_STEPS],
+      ['b', STEPS_PER_BAR * 3],
     ])
-    expect(timeline.length).toBe(LINE_STEPS * 2)
+    expect(timeline.length).toBe(STEPS_PER_BAR * 5)
     expect(lineStart({ timeline, lineId: 'gap' })).toBeNull()
-    expect(lineAt({ timeline, position: LINE_STEPS + 3.5 })).toMatchObject({
+    expect(
+      lineAt({ timeline, position: STEPS_PER_BAR * 3 + 3.5 }),
+    ).toMatchObject({
       timed: { line: { id: 'b' } },
       step: 3.5,
     })
-    expect(lineAt({ timeline, position: LINE_STEPS * 2 })).toBeNull()
+    expect(lineAt({ timeline, position: STEPS_PER_BAR * 5 })).toBeNull()
   })
 })
 
@@ -134,5 +138,43 @@ describe('ballHits', () => {
     expect(ballAt({ hits, position: 0 })?.from.key).toBe('a')
     expect(ballAt({ hits, position: 20 })).toMatchObject({ t: 0 })
     expect(ballAt({ hits: [], position: 0 })).toBeNull()
+  })
+})
+
+describe('beatRows', () => {
+  const sheet = {
+    lines: [
+      line({ id: 'a', text: 'one two', bars: 3 }),
+      line({ id: 'gap', text: '' }),
+      line({ id: 'b', text: 'three' }),
+    ],
+  }
+  const rowsOf = (barsPerRow: number) => {
+    return beatRows({ timeline: songTimeline(sheet), barsPerRow }).map(
+      (row) => {
+        return row.map((s) => [s.timed.line.id, s.from, s.steps])
+      },
+    )
+  }
+
+  test('wraps the bars into rows, a long line running into the next', () => {
+    expect(rowsOf(2)).toEqual([
+      [['a', 0, 32]],
+      [
+        ['a', 32, 16],
+        ['b', 0, 16],
+      ],
+      [['b', 16, 16]],
+    ])
+  })
+
+  test('takes the bars per row', () => {
+    expect(rowsOf(4)).toEqual([
+      [
+        ['a', 0, 48],
+        ['b', 0, 16],
+      ],
+      [['b', 16, 16]],
+    ])
   })
 })

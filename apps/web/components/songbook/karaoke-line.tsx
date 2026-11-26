@@ -1,7 +1,6 @@
 'use client'
 
 import { capoShape } from '@/lib/songbook/chords'
-import { LINE_STEPS } from '@/lib/songbook/rhythm'
 import { syllableKey, type TimedLine } from '@/lib/songbook/timeline'
 
 import { usePlayback } from './use-playback'
@@ -20,19 +19,20 @@ interface KaraokeLineProps {
  * sung. The line being sung stands out; the rest stay quiet. */
 export function KaraokeLine({ timed, capo, syllableRef }: KaraokeLineProps) {
   const { line, start, rhythm } = timed
+  const lineSteps = rhythm.steps
   // The 16th being played in this line, or whether it's been sung already.
   const now = usePlayback(({ state, position }) => {
     if (!state.isStarted) return 'ahead'
     const at = Math.floor(position - start)
     if (at < 0) return 'ahead'
-    return at < LINE_STEPS ? at : 'sung'
+    return at < lineSteps ? at : 'sung'
   })
   const isInLoop = usePlayback(({ state }) => {
     const { loop } = state
-    return loop !== null && loop.from < start + LINE_STEPS && loop.to > start
+    return loop !== null && loop.from < start + lineSteps && loop.to > start
   })
   const isActive = typeof now === 'number'
-  const step = isActive ? now : now === 'sung' ? LINE_STEPS : -1
+  const step = isActive ? now : now === 'sung' ? lineSteps : -1
 
   // Each chord sits over the syllable it's written over.
   const chordAt = new Map(line.chords.map((c) => [c.id, c.at]))
@@ -54,7 +54,7 @@ export function KaraokeLine({ timed, capo, syllableRef }: KaraokeLineProps) {
           className={
             isActive && chord.id === currentChord?.id
               ? 'rounded bg-primary px-1 text-primary-foreground'
-              : 'px-1 text-blue-700 dark:text-blue-400'
+              : 'px-1 text-chord'
           }
         >
           {capoShape({ name: chord.name, capo })}

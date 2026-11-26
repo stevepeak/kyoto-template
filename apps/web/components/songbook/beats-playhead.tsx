@@ -1,15 +1,15 @@
 'use client'
 
-import { LINE_STEPS, STEPS_PER_BAR } from '@/lib/songbook/rhythm'
+import { STEPS_PER_BAR } from '@/lib/songbook/rhythm'
 
 import { usePlayback } from './use-playback'
 
 interface BeatsPlayheadProps {
   /** Where the line starts in the song. */
   start: number
+  /** How many 16ths the line lasts. */
+  steps: number
 }
-
-const percent = (step: number) => `${(step / LINE_STEPS) * 100}%`
 
 /** How long a loop is, e.g. `3 beats` or `2 bars`. */
 function loopLength(steps: number): string {
@@ -24,23 +24,24 @@ function loopLength(steps: number): string {
 /** Over one line of the Beats view: the loop shaded, a loop being dragged
  * out outlined, and while playing, a line sweeping through the 16ths with the
  * one being played lit. */
-export function BeatsPlayhead({ start }: BeatsPlayheadProps) {
+export function BeatsPlayhead({ start, steps }: BeatsPlayheadProps) {
+  const percent = (step: number) => `${(step / steps) * 100}%`
   const step = usePlayback(({ state, position }) => {
     if (!state.isStarted) return null
     const at = position - start
-    return at >= 0 && at < LINE_STEPS ? at : null
+    return at >= 0 && at < steps ? at : null
   })
   const loop = usePlayback(({ state }) => state.loop)
   const loopFrom = loop ? Math.max(0, loop.from - start) : 0
-  const loopTo = loop ? Math.min(LINE_STEPS, loop.to - start) : 0
+  const loopTo = loop ? Math.min(steps, loop.to - start) : 0
   const selecting = usePlayback(({ state }) => state.selecting)
   const selectFrom = selecting ? Math.max(0, selecting.from - start) : 0
-  const selectTo = selecting ? Math.min(LINE_STEPS, selecting.to - start) : 0
+  const selectTo = selecting ? Math.min(steps, selecting.to - start) : 0
   // The length is labelled once, on the line the selection starts in.
   const isSelectStart =
     selecting !== null &&
     selecting.from >= start &&
-    selecting.from < start + LINE_STEPS
+    selecting.from < start + steps
 
   return (
     <div aria-hidden="true" className="pointer-events-none absolute inset-0">
@@ -58,7 +59,7 @@ export function BeatsPlayhead({ start }: BeatsPlayheadProps) {
           }}
           className={`absolute inset-y-0 z-10 border-y-2 border-amber-500 bg-amber-400/25 dark:bg-amber-400/20 ${
             selecting.from >= start ? 'rounded-l border-l-2' : ''
-          } ${selecting.to <= start + LINE_STEPS ? 'rounded-r border-r-2' : ''}`}
+          } ${selecting.to <= start + steps ? 'rounded-r border-r-2' : ''}`}
         >
           {isSelectStart ? (
             <span className="absolute bottom-0.5 left-0.5 rounded bg-amber-500 px-1.5 text-[11px] leading-5 font-semibold whitespace-nowrap text-white">

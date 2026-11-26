@@ -1,9 +1,12 @@
 'use client'
 
 import { Guitar } from 'lucide-react'
+import { useState } from 'react'
 
 import { capoShape, sheetChords, suggestCapo } from '@/lib/songbook/chords'
 import type { LyricSheet } from '@/lib/songbook/lyrics'
+
+import { CapoDialog } from './capo-dialog'
 
 interface ChordSummaryProps {
   sheet: LyricSheet
@@ -13,38 +16,54 @@ interface ChordSummaryProps {
 }
 
 /** The song's chords at a glance, with the guitar shapes for a capo. The
- * capo is suggested from the chords; clicking it plays the chart with it. */
+ * capo is suggested from the chords; clicking it plays the chart with it,
+ * and "Change" picks another. */
 export function ChordSummary({ sheet, capo, onCapoChange }: ChordSummaryProps) {
+  // A capo picked in the dialog stays in the row when switched off; picking
+  // "No capo" (0) drops the shapes row. `null` falls back to the suggestion.
+  const [pickedCapo, setPickedCapo] = useState<number | null>(null)
+  const [isPicking, setIsPicking] = useState(false)
   const chords = sheetChords(sheet)
   if (chords.length === 0) return null
 
+  const suggested = suggestCapo({ chords })
   const isCapoOn = capo > 0
-  const shownCapo = isCapoOn ? capo : suggestCapo({ chords })
+  const shownCapo = isCapoOn ? capo : (pickedCapo ?? suggested)
+  const changeButton = (
+    <button
+      type="button"
+      onClick={() => setIsPicking(true)}
+      className="rounded-md px-2 py-0.5 font-sans text-xs text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:bg-muted hover:text-foreground focus-visible:opacity-100 pointer-coarse:opacity-100"
+    >
+      {shownCapo ? 'Change' : 'Add Capo'}
+    </button>
+  )
 
   return (
     <div className="overflow-x-auto">
       <div
         className="grid items-center gap-x-4 gap-y-1.5 font-mono text-sm"
         style={{
-          gridTemplateColumns: `max-content repeat(${chords.length}, max-content)`,
+          gridTemplateColumns: `max-content repeat(${chords.length}, max-content) max-content`,
         }}
       >
-        <span className="text-xs text-muted-foreground">Chords</span>
-        {chords.map((name) => (
-          <span
-            key={name}
-            className={`font-bold ${
-              isCapoOn
-                ? 'text-muted-foreground'
-                : 'text-blue-700 dark:text-blue-400'
-            }`}
-          >
-            {name}
-          </span>
-        ))}
+        <div className="group col-span-full grid grid-cols-subgrid items-center">
+          <span className="text-xs text-muted-foreground">Chords</span>
+          {chords.map((name) => (
+            <span
+              key={name}
+              className={`font-bold ${
+                isCapoOn ? 'text-muted-foreground' : 'text-chord'
+              }`}
+            >
+              {name}
+            </span>
+          ))}
+          {shownCapo ? <span /> : changeButton}
+        </div>
 
         {shownCapo ? (
-          <>
+          <div className="group col-span-full grid grid-cols-subgrid items-center">
             <button
               type="button"
               aria-pressed={isCapoOn}
@@ -67,17 +86,28 @@ export function ChordSummary({ sheet, capo, onCapoChange }: ChordSummaryProps) {
               <span
                 key={name}
                 className={`font-bold ${
-                  isCapoOn
-                    ? 'text-blue-700 dark:text-blue-400'
-                    : 'text-muted-foreground'
+                  isCapoOn ? 'text-chord' : 'text-muted-foreground'
                 }`}
               >
                 {capoShape({ name, capo: shownCapo })}
               </span>
             ))}
-          </>
+            {changeButton}
+          </div>
         ) : null}
       </div>
+      {isPicking ? (
+        <CapoDialog
+          chords={chords}
+          capo={isCapoOn ? capo : pickedCapo === 0 ? 0 : null}
+          suggested={suggested}
+          onPick={(fret) => {
+            setPickedCapo(fret)
+            onCapoChange(fret)
+          }}
+          onClose={() => setIsPicking(false)}
+        />
+      ) : null}
     </div>
   )
 }

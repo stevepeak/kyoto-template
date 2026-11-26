@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { useRef } from 'react'
 
+import { Tooltip } from '@/components/tooltip'
 import { barAt } from '@/lib/songbook/timeline'
 
 import { MetronomeReadout } from './metronome-readout'
@@ -110,14 +111,16 @@ export function MetronomeBar() {
         >
           <Plus className="h-3.5 w-3.5" aria-hidden="true" />
         </button>
-        <button
-          type="button"
-          onPointerDown={(e) => tap(e.timeStamp)}
-          title="Tap along to set the tempo"
-          className="ml-1 rounded-md px-2 py-0.5 text-xs text-muted-foreground ring-1 ring-border transition-colors ring-inset hover:bg-muted hover:text-foreground"
-        >
-          Tap
-        </button>
+        <Tooltip content="Tap along to the beat a few times to set the tempo">
+          <button
+            type="button"
+            onPointerDown={(e) => tap(e.timeStamp)}
+            aria-label="Tap tempo"
+            className="ml-1 rounded-md px-2 py-0.5 text-xs text-muted-foreground ring-1 ring-border transition-colors ring-inset hover:bg-muted hover:text-foreground"
+          >
+            Tap
+          </button>
+        </Tooltip>
       </div>
 
       <button

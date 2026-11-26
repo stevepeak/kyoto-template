@@ -1,18 +1,27 @@
 'use client'
 
+import { Plus } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
 
 import { capoShape } from '@/lib/songbook/chords'
 import type { LyricSheet } from '@/lib/songbook/lyrics'
-import { countAt, LINE_STEPS, lineRhythm } from '@/lib/songbook/rhythm'
-import { lineStart, type Timeline } from '@/lib/songbook/timeline'
+import {
+  addBar,
+  countAt,
+  lineRhythm,
+  MAX_BARS,
+  STEPS_PER_BAR,
+} from '@/lib/songbook/rhythm'
+import { beatRows, type Timeline } from '@/lib/songbook/timeline'
 
 import {
+  lineStepAt,
   PLAY_LINE_ATTR,
   RhythmLine,
   RULER_ATTR,
   type RhythmTarget,
 } from './rhythm-line'
+import { ToggleSwitch } from './toggle-switch'
 import { usePlayGesture } from './use-play-gesture'
 import type { ChangeOptions } from './use-undo-history'
 
@@ -22,7 +31,14 @@ interface RhythmEditorProps {
   /** Chords show as the guitar shapes for this capo; 0 as they sound. */
   capo: number
   timeline: Timeline
+  /** How many bars each row shows. */
+  barsPerRow: number
+  onBarsPerRowChange: (barsPerRow: number) => void
 }
+
+const BARS_PER_ROW_CHOICES = [1, 2, 3, 4, 6, 8]
+/** Wide enough per bar that a 16th fits a chip's first letter. */
+const REM_PER_BAR = 22
 
 /** Where the focused syllable or chord lands, e.g. `“air” on 2 · bar 1`. */
 function describe(args: {
@@ -54,8 +70,11 @@ export function RhythmEditor({
   onChange,
   capo,
   timeline,
+  barsPerRow,
+  onBarsPerRowChange,
 }: RhythmEditorProps) {
   const [selected, setSelected] = useState<RhythmTarget | null>(null)
+  const [isShowingStrums, setIsShowingStrums] = useState(true)
   const [splitting, setSplitting] = useState<{
     lineId: string
     start: number
@@ -84,45 +103,141 @@ export function RhythmEditor({
       const grid = target.closest(`[${CSS.escape(PLAY_LINE_ATTR)}]`)
       const lineId = grid?.getAttribute(PLAY_LINE_ATTR)
       if (!grid || !lineId) return null
-      const start = lineStart({ timeline, lineId })
-      if (start === null) return null
+      const timed = timeline.lines.find((t) => t.line.id === lineId)
+      if (!timed) return null
       const rect = grid.getBoundingClientRect()
-      const step = Math.floor(((clientX - rect.left) / rect.width) * LINE_STEPS)
-      return start + Math.min(LINE_STEPS - 1, Math.max(0, step))
+      const y = rect.top + rect.height / 2
+      const step = lineStepAt({ lineId, x: clientX, y })
+      return step === null ? null : timed.start + step
     },
   })
 
+  const rows = beatRows({ timeline, barsPerRow })
+  const rowSteps = barsPerRow * STEPS_PER_BAR
+  // The song's last line grows from a placeholder after it, filling out the
+  // last row or starting a new one.
+  const lastLine = timeline.lines.at(-1)?.line
+  const usedSteps = timeline.length % rowSteps
+  const placeholderSteps = usedSteps === 0 ? rowSteps : rowSteps - usedSteps
+  const canAddBar = lastLine !== undefined && lastLine.bars < MAX_BARS
+  const placeholder =
+    lastLine && canAddBar ? (
+      <button
+        type="button"
+        style={{ width: `${(placeholderSteps / rowSteps) * 100}%` }}
+        onClick={() => {
+          onChange(addBar({ sheet, lineId: lastLine.id }), {
+            label: `Added bar ${lastLine.bars + 1}`,
+          })
+        }}
+        className="ml-1 flex min-h-16 items-center justify-center gap-1 rounded-md border border-dashed border-border text-xs text-muted-foreground outline-none hover:border-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-blue-500"
+      >
+        <Plus className="size-3" aria-hidden="true" />
+        Click to add bar
+      </button>
+    ) : null
+
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-col gap-3" {...gesture}>
-        {sheet.lines.map((line) => (
-          <RhythmLine
-            key={line.id}
-            sheet={sheet}
-            line={line}
-            start={lineStart({ timeline, lineId: line.id })}
-            onChange={onChange}
-            capo={capo}
-            selected={selected}
-            onSelect={setSelected}
-            splittingStart={
-              splitting?.lineId === line.id ? splitting.start : null
-            }
-            onSplitting={(start) => {
-              setSplitting(start === null ? null : { lineId: line.id, start })
-            }}
-            chipRef={(key, chip) => {
-              if (chip) chipsRef.current.set(key, chip)
-              else chipsRef.current.delete(key)
-            }}
-            focusLater={(key) => {
-              pendingFocusRef.current = key
-            }}
+      <div className="flex flex-wrap items-center gap-4 self-start text-sm text-muted-foreground">
+        <label className="flex items-center gap-2">
+          Bars per row
+          <select
+            value={barsPerRow}
+            onChange={(event) => onBarsPerRowChange(Number(event.target.value))}
+            className="rounded-md border border-input bg-background px-2 py-1 text-sm text-foreground"
+          >
+            {BARS_PER_ROW_CHOICES.map((bars) => (
+              <option key={bars} value={bars}>
+                {bars}
+              </option>
+            ))}
+          </select>
+        </label>
+        {/* The switch fills its parent, so this sets its width. */}
+        <div className="w-28">
+          <ToggleSwitch
+            label="Strums"
+            isOn={isShowingStrums}
+            onChange={setIsShowingStrums}
           />
-        ))}
+        </div>
+      </div>
+      {rows.length === 0 ? (
+        <p className="rounded-lg border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">
+          Write some lyrics or chords in Chords to place them on the beat here.
+        </p>
+      ) : null}
+      <div className="flex flex-col gap-3" {...gesture}>
+        {rows.map((row, rowIndex) => {
+          const isLastRow = rowIndex === rows.length - 1
+          const hasLabels = row.some(
+            (s) => s.from === 0 && s.timed.line.section,
+          )
+          return (
+            <div
+              key={`${row[0]?.timed.line.id}:${row[0]?.from}`}
+              className="overflow-x-auto rounded-md bg-card px-1 pt-1 pb-1"
+            >
+              <div
+                style={{ minWidth: `${barsPerRow * REM_PER_BAR}rem` }}
+                className="flex"
+              >
+                {row.map((segment) => {
+                  const { line } = segment.timed
+                  return (
+                    <div
+                      key={`${line.id}:${segment.from}`}
+                      style={{ width: `${(segment.steps / rowSteps) * 100}%` }}
+                    >
+                      <RhythmLine
+                        sheet={sheet}
+                        segment={segment}
+                        hasLabels={hasLabels}
+                        isShowingStrums={isShowingStrums}
+                        isLastLine={line.id === lastLine?.id}
+                        onChange={onChange}
+                        capo={capo}
+                        selected={selected}
+                        onSelect={setSelected}
+                        splittingStart={
+                          splitting?.lineId === line.id ? splitting.start : null
+                        }
+                        onSplitting={(start) => {
+                          setSplitting(
+                            start === null ? null : { lineId: line.id, start },
+                          )
+                        }}
+                        chipRef={(key, chip) => {
+                          if (chip) chipsRef.current.set(key, chip)
+                          else chipsRef.current.delete(key)
+                        }}
+                        focusLater={(key) => {
+                          pendingFocusRef.current = key
+                        }}
+                      />
+                    </div>
+                  )
+                })}
+                {isLastRow && usedSteps !== 0 ? placeholder : null}
+              </div>
+            </div>
+          )
+        })}
+        {rows.length > 0 && usedSteps === 0 && placeholder ? (
+          <div className="overflow-x-auto rounded-md bg-card px-1 pt-1 pb-1">
+            <div
+              style={{ minWidth: `${barsPerRow * REM_PER_BAR}rem` }}
+              className="flex"
+            >
+              {placeholder}
+            </div>
+          </div>
+        ) : null}
       </div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
         <span>Drag to move · Shift moves the rest of the line</span>
+        <span>Add bar between lines grows the line before; drag into it</span>
         <span>Click under a chord to strum ↓ then ↑</span>
         <span>Double-click or Enter to split a word</span>
         <span>Backspace joins it back</span>

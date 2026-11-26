@@ -1,6 +1,5 @@
 'use client'
 
-import { LINE_STEPS } from '@/lib/songbook/rhythm'
 import type { TimedLine } from '@/lib/songbook/timeline'
 
 import { usePlayback } from './use-playback'
@@ -14,14 +13,15 @@ interface ChordsPlayMarkerProps {
  * pointer, so the line stays editable underneath. */
 export function ChordsPlayMarker({ timed }: ChordsPlayMarkerProps) {
   const { start, rhythm } = timed
+  const lineSteps = rhythm.steps
   const step = usePlayback(({ state, position }) => {
     if (!state.isStarted) return null
     const at = Math.floor(position - start)
-    return at >= 0 && at < LINE_STEPS ? at : null
+    return at >= 0 && at < lineSteps ? at : null
   })
   const isInLoop = usePlayback(({ state }) => {
     const { loop } = state
-    return loop !== null && loop.from < start + LINE_STEPS && loop.to > start
+    return loop !== null && loop.from < start + lineSteps && loop.to > start
   })
   if (step === null && !isInLoop) return null
 

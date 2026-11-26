@@ -1,0 +1,1 @@
+ALTER TABLE `song` ADD `bars_per_row` integer DEFAULT 2 NOT NULL;

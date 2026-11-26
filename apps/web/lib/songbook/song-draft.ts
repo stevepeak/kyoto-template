@@ -15,6 +15,8 @@ const draftSchema: z.ZodType<SongFormValues> = z.object({
   capo: z.number(),
   // Drafts kept before tempo was saved have none.
   bpm: z.number().nullable().default(null),
+  // Drafts kept before the Beats view's rows were set have two bars a row.
+  barsPerRow: z.number().default(2),
   // The server checks the enum on save.
   type: z
     .custom<schema.SongType>((value) => typeof value === 'string')
@@ -53,10 +55,14 @@ const draftSchema: z.ZodType<SongFormValues> = z.object({
               }),
             )
             .default([]),
+          // Drafts kept before per-line bars were all two bars long.
+          bars: z.number().default(2),
         }),
       ),
     })
     .nullable(),
+  // Drafts kept before piano voicings have none.
+  pianoVoicings: z.record(z.string(), z.array(z.number())).default({}),
 })
 
 /** The raw stored draft, or `null`. Read only in the browser. */

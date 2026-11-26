@@ -12,6 +12,8 @@ export type {
   Chord,
   LyricLine,
   LyricSheet,
+  PianoVoicings,
+  SongMediaKind,
   Stroke,
   StrokeDirection,
   SyllableTime,

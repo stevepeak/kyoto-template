@@ -69,6 +69,24 @@ describe('songs', () => {
     })
   })
 
+  test('stores piano voicings, none by default', async () => {
+    const { asAda } = await setup()
+    const { id } = await asAda.songs.create(songInput('Mahamantra'))
+    expect((await asAda.songs.get({ id })).pianoVoicings).toEqual({})
+
+    const pianoVoicings = { F: [57, 60, 65] }
+    await asAda.songs.update({ ...songInput('Mahamantra'), id, pianoVoicings })
+    expect((await asAda.songs.get({ id })).pianoVoicings).toEqual(pianoVoicings)
+
+    await expect(
+      asAda.songs.update({
+        ...songInput('Mahamantra'),
+        id,
+        pianoVoicings: { F: [200] },
+      }),
+    ).rejects.toThrow()
+  })
+
   test('create, list A–Z, update and delete', async () => {
     const { asAda } = await setup()
     const { id } = await asAda.songs.create(songInput('Om Namah Shivaya'))
@@ -206,5 +224,36 @@ describe('site', () => {
       'fan@test.com',
     ])
     await expect(anon.site.subscribers()).rejects.toThrow('UNAUTHORIZED')
+  })
+})
+
+describe('songMedia', () => {
+  test('lists and renames only the owner’s files', async () => {
+    const { db, asAda, asBob } = await setup()
+    const { id: songId } = await asAda.songs.create(songInput('Jaya Ma'))
+    await db.insert(schema.songMedia).values({
+      id: 'm1',
+      userId: ada.id,
+      songId,
+      kind: 'audio',
+      name: 'Take 1.m4a',
+      r2Key: `${ada.id}/k1`,
+      contentType: 'audio/mp4',
+      sizeBytes: 1234,
+      createdAt: new Date(),
+    })
+
+    expect(await asAda.songMedia.list({ songId })).toMatchObject([
+      { id: 'm1', kind: 'audio', name: 'Take 1.m4a' },
+    ])
+    expect(await asBob.songMedia.list({ songId })).toEqual([])
+    await expect(
+      asBob.songMedia.rename({ id: 'm1', name: 'Mine' }),
+    ).rejects.toThrow('NOT_FOUND')
+
+    await asAda.songMedia.rename({ id: 'm1', name: 'Best take' })
+    expect(await asAda.songMedia.list({ songId })).toMatchObject([
+      { name: 'Best take' },
+    ])
   })
 })

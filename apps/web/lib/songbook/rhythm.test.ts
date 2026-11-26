@@ -2,12 +2,14 @@ import { describe, expect, test } from 'bun:test'
 
 import { type LyricLine, type LyricSheet, setLineText } from './lyrics'
 import {
+  addBar,
   countAt,
   joinSyllable,
   lineRhythm,
   moveChord,
   moveSyllable,
   nextStroke,
+  removeBar,
   setStroke,
   splitSyllable,
 } from './rhythm'
@@ -21,6 +23,7 @@ function line(args: Partial<LyricLine> & { text: string }): LyricLine {
     splits: [],
     timing: [],
     strokes: [],
+    bars: 2,
     ...args,
   }
 }
@@ -194,5 +197,53 @@ describe('strokes', () => {
     expect(setStroke({ sheet, lineId: 'a', step: 99, direction: 'down' })).toBe(
       sheet,
     )
+  })
+})
+
+describe('bars', () => {
+  test('adding a bar lengthens the line and leaves the words in place', () => {
+    const sheet = sheetOf(line({ text: 'one two three four' }))
+    const before = lineRhythm(firstLine(sheet)).syllables.map((s) => s.step)
+    const longer = firstLine(addBar({ sheet, lineId: 'a' }))
+    expect(longer.bars).toBe(3)
+    expect(lineRhythm(longer).steps).toBe(48)
+    expect(lineRhythm(longer).syllables.map((s) => s.step)).toEqual(before)
+    // The new bar takes moves.
+    const moved = moveSyllable({
+      sheet: { lines: [longer] },
+      lineId: 'a',
+      start: 14,
+      step: 40,
+      ripple: false,
+    })
+    expect(lineRhythm(firstLine(moved)).syllables.at(-1)?.step).toBe(40)
+  })
+
+  test('removing the last bar pulls its contents back and drops its strums', () => {
+    const sheet = sheetOf(
+      line({
+        text: 'one two',
+        bars: 3,
+        timing: [
+          { at: 0, step: 0 },
+          { at: 4, step: 40 },
+        ],
+        chords: [{ id: 'c', name: 'G', at: 4, step: 44 }],
+        strokes: [
+          { step: 0, direction: 'down' },
+          { step: 36, direction: 'up' },
+        ],
+      }),
+    )
+    const shorter = firstLine(removeBar({ sheet, lineId: 'a' }))
+    expect(shorter.bars).toBe(2)
+    expect(lineRhythm(shorter).syllables.map((s) => s.step)).toEqual([0, 31])
+    expect(shorter.chords[0]?.step).toBe(31)
+    expect(shorter.strokes).toEqual([{ step: 0, direction: 'down' }])
+  })
+
+  test('a line keeps at least one bar', () => {
+    const sheet = sheetOf(line({ text: 'one', bars: 1 }))
+    expect(firstLine(removeBar({ sheet, lineId: 'a' })).bars).toBe(1)
   })
 })

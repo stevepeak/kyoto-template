@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import {
   normalizeChord,
+  capoOptions,
   capoShape,
   concertChord,
   sheetChords,
@@ -49,6 +50,19 @@ describe('suggestCapo', () => {
   })
 })
 
+describe('capoOptions', () => {
+  test('lists every capo with its shapes and how hard they are', () => {
+    const options = capoOptions({ chords: ['Eb', 'Fm', 'G'] })
+    expect(options.map((o) => o.capo)).toEqual([0, 1, 2, 3, 4, 5, 6, 7])
+    expect(options[3]?.shapes).toEqual([
+      { name: 'C', difficulty: 'easy' },
+      { name: 'Dm', difficulty: 'easy' },
+      { name: 'E', difficulty: 'easy' },
+    ])
+    expect(options[0]?.shapes[1]).toEqual({ name: 'Fm', difficulty: 'hard' })
+  })
+})
+
 test('sheetChords lists each chord once, in playing order', () => {
   const sheet: LyricSheet = {
     lines: [
@@ -60,6 +74,7 @@ test('sheetChords lists each chord once, in playing order', () => {
         splits: [],
         timing: [],
         strokes: [],
+        bars: 2,
         chords: [
           { id: '2', name: 'Fm', at: 4, step: null },
           { id: '1', name: 'Eb', at: 0, step: null },
@@ -73,6 +88,7 @@ test('sheetChords lists each chord once, in playing order', () => {
         splits: [],
         timing: [],
         strokes: [],
+        bars: 2,
         chords: [
           { id: '3', name: 'Eb', at: 0, step: null },
           { id: '4', name: 'G', at: 3, step: null },

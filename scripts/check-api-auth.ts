@@ -65,6 +65,17 @@ const UNWRAPPED_API_ROUTES: {
     reason: 'checks readSessionUser inline; 404s unless the caller owns it',
   },
   {
+    route: '/api/songs/[songId]/media',
+    methods: ['POST'],
+    reason:
+      'checks readSessionUser inline; 404s unless the caller owns the song',
+  },
+  {
+    route: '/api/media/[userId]/[id]',
+    methods: ['GET', 'DELETE'],
+    reason: 'checks readSessionUser inline; 404s unless the caller owns it',
+  },
+  {
     route: '/api/health',
     methods: ['GET'],
     reason: 'uptime probe; returns probe status only',

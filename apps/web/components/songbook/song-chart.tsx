@@ -1,36 +1,65 @@
 'use client'
 
-import { Drum, type LucideIcon, MicVocal, Music, Speech } from 'lucide-react'
+import {
+  Drum,
+  Images,
+  KeyboardMusic,
+  type LucideIcon,
+  MicVocal,
+  Music,
+} from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 
 import type { LyricSheet } from '@/lib/songbook/lyrics'
+import type { PianoVoicings } from '@/lib/songbook/piano'
 import { songTimeline } from '@/lib/songbook/timeline'
 
 import { KaraokeView } from './karaoke-view'
 import { LyricsEditor } from './lyrics-editor'
 import { MetronomeBar } from './metronome-bar'
+import { PianoView } from './piano-view'
 import { RhythmEditor } from './rhythm-editor'
+import { SongMedia } from './song-media'
 import { usePlaybackStore } from './use-playback'
 import type { ChangeOptions } from './use-undo-history'
 
-type ChartView = 'chords' | 'beats' | 'karaoke'
+type ChartView = 'chords' | 'beats' | 'karaoke' | 'piano' | 'media'
 
 const VIEWS: { id: ChartView; label: string; icon: LucideIcon }[] = [
   { id: 'chords', label: 'Chords', icon: Music },
   { id: 'beats', label: 'Beats', icon: Drum },
   { id: 'karaoke', label: 'Karaoke', icon: MicVocal },
+  { id: 'piano', label: 'Piano', icon: KeyboardMusic },
+  { id: 'media', label: 'Media', icon: Images },
 ]
 
 interface SongChartProps {
+  /** The saved song's id; Media shows only once there is one. */
+  songId: string | null
   sheet: LyricSheet
   onChange: (sheet: LyricSheet, change: ChangeOptions) => void
   /** Chords show as the guitar shapes for this capo; 0 as they sound. */
   capo: number
+  /** How many bars each row of the Beats view shows. */
+  barsPerRow: number
+  onBarsPerRowChange: (barsPerRow: number) => void
+  pianoVoicings: PianoVoicings
+  /** A voicing was chosen or reset; `label` is the change, for undo. */
+  onPianoVoicingsChange: (voicings: PianoVoicings, label: string) => void
 }
 
 /** The song's chart: lyrics with chords, syllables and chords in time, or
  * big lyrics to sing along to. The metronome plays along in every view. */
-export function SongChart({ sheet, onChange, capo }: SongChartProps) {
+export function SongChart({
+  songId,
+  sheet,
+  onChange,
+  capo,
+  barsPerRow,
+  onBarsPerRowChange,
+  pianoVoicings,
+  onPianoVoicingsChange,
+}: SongChartProps) {
   const [view, setView] = useState<ChartView>('chords')
   const playback = usePlaybackStore()
   const timeline = useMemo(() => songTimeline(sheet), [sheet])
@@ -41,10 +70,8 @@ export function SongChart({ sheet, onChange, capo }: SongChartProps) {
   const [showPronunciation, setShowPronunciation] = useState(() => {
     return sheet.lines.some((line) => line.pronunciation)
   })
-  const index = VIEWS.findIndex((v) => v.id === view)
-  // Only Chords has room for pronunciation, so the switch rests elsewhere.
-  const canShowPronunciation = view === 'chords'
-  const isPronunciationOn = canShowPronunciation && showPronunciation
+  const views = songId ? VIEWS : VIEWS.filter((v) => v.id !== 'media')
+  const index = views.findIndex((v) => v.id === view)
 
   return (
     <section className="flex flex-col gap-3">
@@ -55,15 +82,21 @@ export function SongChart({ sheet, onChange, capo }: SongChartProps) {
         <div
           role="radiogroup"
           aria-labelledby="chart-view-label"
-          className="relative grid grid-cols-3 rounded-lg bg-muted p-0.5"
+          style={{
+            gridTemplateColumns: `repeat(${views.length}, minmax(0, 1fr))`,
+          }}
+          className="relative grid rounded-lg bg-muted p-0.5"
         >
           {/* The pill slides under whichever view is picked. */}
           <span
             aria-hidden="true"
-            style={{ transform: `translateX(${index * 100}%)` }}
-            className="absolute inset-y-0.5 left-0.5 w-[calc((100%-0.25rem)/3)] rounded-md bg-background shadow-sm transition-transform duration-200"
+            style={{
+              transform: `translateX(${index * 100}%)`,
+              width: `calc((100% - 0.25rem) / ${views.length})`,
+            }}
+            className="absolute inset-y-0.5 left-0.5 rounded-md bg-background shadow-sm transition-transform duration-200"
           />
-          {VIEWS.map(({ id, label, icon: Icon }) => (
+          {views.map(({ id, label, icon: Icon }) => (
             <button
               key={id}
               type="button"
@@ -81,33 +114,19 @@ export function SongChart({ sheet, onChange, capo }: SongChartProps) {
             </button>
           ))}
         </div>
-        <button
-          type="button"
-          aria-pressed={isPronunciationOn}
-          aria-label="Show pronunciation"
-          disabled={!canShowPronunciation}
-          onClick={() => setShowPronunciation((isShown) => !isShown)}
-          className={`group/tip relative rounded-md p-1.5 transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
-            isPronunciationOn
-              ? 'bg-primary text-primary-foreground shadow-sm'
-              : 'text-muted-foreground enabled:hover:bg-muted/60 enabled:hover:text-foreground'
-          }`}
-        >
-          <Speech className="h-4 w-4" aria-hidden="true" />
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute top-full left-1/2 z-20 mt-1.5 -translate-x-1/2 rounded-md bg-foreground px-2 py-1 text-xs whitespace-nowrap text-background opacity-0 shadow-sm transition-opacity group-hover/tip:opacity-100 group-focus-visible/tip:opacity-100"
-          >
-            {canShowPronunciation
-              ? `${showPronunciation ? 'Hide' : 'Show'} pronunciation`
-              : `Pronunciation isn’t shown in ${VIEWS[index]?.label ?? 'this view'}`}
-          </span>
-        </button>
       </div>
 
-      <MetronomeBar />
+      {view === 'media' ? null : <MetronomeBar />}
 
-      {view === 'karaoke' ? (
+      {view === 'media' && songId ? (
+        <SongMedia songId={songId} />
+      ) : view === 'piano' ? (
+        <PianoView
+          timeline={timeline}
+          voicings={pianoVoicings}
+          onVoicingsChange={onPianoVoicingsChange}
+        />
+      ) : view === 'karaoke' ? (
         <KaraokeView timeline={timeline} capo={capo} />
       ) : view === 'beats' ? (
         <RhythmEditor
@@ -115,12 +134,15 @@ export function SongChart({ sheet, onChange, capo }: SongChartProps) {
           onChange={onChange}
           capo={capo}
           timeline={timeline}
+          barsPerRow={barsPerRow}
+          onBarsPerRowChange={onBarsPerRowChange}
         />
       ) : (
         <LyricsEditor
           sheet={sheet}
           onChange={onChange}
           showPronunciation={showPronunciation}
+          onShowPronunciationChange={setShowPronunciation}
           capo={capo}
           timeline={timeline}
         />

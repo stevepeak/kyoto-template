@@ -71,7 +71,13 @@ const EASY_SHAPES = new Set([
 /** Common barre chords — playable, but harder than an open shape. */
 const OK_SHAPES = new Set(['F', 'Bm', 'F#m', 'Bm7', 'F#m7', 'B'])
 
-type ParsedChord = { root: number; quality: string; bass: number | null }
+/** A chord name split up: pitch classes (C = 0) for the root and any slash
+ * bass, and the quality between them (`m7`, `sus4`, …). */
+export type ParsedChord = {
+  root: number
+  quality: string
+  bass: number | null
+}
 
 function parseNote(note: string): number | null {
   const match = /^([A-G])([#b]?)$/.exec(note)
@@ -81,7 +87,8 @@ function parseNote(note: string): number | null {
   return (base + shift + 12) % 12
 }
 
-function parseChord(name: string): ParsedChord | null {
+/** The parts of a chord name, or null when it isn't one (e.g. `N.C.`). */
+export function parseChord(name: string): ParsedChord | null {
   const match = /^([A-G][#b]?)([^/]*)(?:\/([A-G][#b]?))?$/.exec(name.trim())
   if (!match?.[1]) return null
   const root = parseNote(match[1])
@@ -148,22 +155,46 @@ function shapeCost(name: string): number {
   return 3
 }
 
+/** How hard a shape is to play: an open shape, a barre, or worse. */
+export type ShapeDifficulty = 'easy' | 'barre' | 'hard'
+
+/** One capo position and the shapes a guitarist plays with it. */
+export type CapoOption = {
+  capo: number
+  shapes: { name: string; difficulty: ShapeDifficulty }[]
+  /** Lower is easier; a little per fret, so ties go to the lower capo. */
+  cost: number
+}
+
+/** Every capo from none up to `MAX_CAPO`, with its shapes for these chords. */
+export function capoOptions(args: { chords: string[] }): CapoOption[] {
+  return Array.from({ length: MAX_CAPO + 1 }, (_, capo) => {
+    const shapes = args.chords.map((chord) => {
+      const name = capoShape({ name: chord, capo })
+      const cost = shapeCost(name)
+      const difficulty: ShapeDifficulty =
+        cost === 0 ? 'easy' : cost === 1 ? 'barre' : 'hard'
+      return { name, cost, difficulty }
+    })
+    const cost =
+      shapes
+        .filter((_, i) => parseChord(args.chords[i] ?? ''))
+        .reduce((sum, shape) => sum + shape.cost, 0) +
+      capo * 0.1
+    return {
+      capo,
+      shapes: shapes.map(({ name, difficulty }) => ({ name, difficulty })),
+      cost,
+    }
+  })
+}
+
 /**
  * The capo (1–7) whose shapes are easiest for these chords, or `null` when
  * they're already easiest without one (or there's nothing to judge).
  */
 export function suggestCapo(args: { chords: string[] }): number | null {
-  const chords = args.chords.filter((name) => parseChord(name))
-  if (chords.length === 0) return null
-
-  const costAt = (capo: number) => {
-    const shapes = chords.map((name) => shapeCost(capoShape({ name, capo })))
-    // A little per fret, so ties go to the lower capo.
-    return shapes.reduce((sum, cost) => sum + cost, 0) + capo * 0.1
-  }
-  let best = 0
-  for (let capo = 1; capo <= MAX_CAPO; capo++) {
-    if (costAt(capo) < costAt(best)) best = capo
-  }
-  return best === 0 ? null : best
+  if (!args.chords.some((name) => parseChord(name))) return null
+  const best = capoOptions(args).reduce((a, b) => (b.cost < a.cost ? b : a))
+  return best.capo === 0 ? null : best.capo
 }

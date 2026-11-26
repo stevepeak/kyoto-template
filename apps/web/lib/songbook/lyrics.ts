@@ -35,6 +35,9 @@ export const SECTION_PRESETS = [
   'Outro',
 ] as const
 
+/** Lines start two bars long; the Beats view adds or removes bars. */
+const DEFAULT_BARS = 2
+
 const newId = () => crypto.randomUUID()
 
 function newLine(args: {
@@ -51,6 +54,7 @@ function newLine(args: {
     splits: args.splits ?? [],
     timing: [],
     strokes: [],
+    bars: DEFAULT_BARS,
   }
 }
 
@@ -67,6 +71,7 @@ export function emptySheet(): LyricSheet {
         splits: [],
         timing: [],
         strokes: [],
+        bars: DEFAULT_BARS,
       },
     ],
   }

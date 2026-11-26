@@ -61,7 +61,7 @@ export function SongActionsMenu({ songId }: SongActionsMenuProps) {
           setIsOpen(!isOpen)
           setIsArmed(false)
         }}
-        className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-border text-muted-foreground hover:bg-muted hover:text-foreground"
+        className="inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
       >
         <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
       </button>
@@ -70,7 +70,7 @@ export function SongActionsMenu({ songId }: SongActionsMenuProps) {
           role="menu"
           className="absolute top-full right-0 z-20 mt-1 flex min-w-48 flex-col rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
         >
-          {/* TODO: Make public, Add to event, Print chart, Duplicate. */}
+          {/* TODO: Make public, Add to event, Duplicate. */}
           <button
             type="button"
             role="menuitem"

@@ -28,6 +28,8 @@ declare global {
     UPLOADS: R2Bucket
     // R2: songbook samples (WAV), served back through /api/samples.
     SAMPLES: R2Bucket
+    // R2: files attached to songs (audio, video, images), served through /api/media.
+    MEDIA: R2Bucket
 
     // Workers AI + Browser Rendering — extract_text's toMarkdown and OCR.
     AI: Ai

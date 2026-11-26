@@ -1,7 +1,7 @@
 'use client'
 
 import type { schema } from '@app/db'
-import { ArrowLeft, Check, Loader2, Pause, Play, Plus } from 'lucide-react'
+import { ArrowLeft, Check, Loader2, Plus, Printer } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
@@ -11,7 +11,6 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
 } from 'react'
 import { toast } from 'sonner'
 
@@ -21,6 +20,7 @@ import {
   secondaryButtonClass,
 } from '@/components/settings/styles'
 import { emptySheet, type LyricSheet, sheetToSave } from '@/lib/songbook/lyrics'
+import type { PianoVoicings } from '@/lib/songbook/piano'
 import { clearSongDraft, saveSongDraft } from '@/lib/songbook/song-draft'
 import { trpc } from '@/lib/trpc'
 
@@ -28,6 +28,7 @@ import { ChangeList } from './change-list'
 import { ChordSummary } from './chord-summary'
 import { type LinkField, ListenLinks, ListenPlayer } from './listen-links'
 import { createPlaybackStore } from './playback-store'
+import { PrintSongDialog } from './print-song-dialog'
 import { SongActionsMenu } from './song-actions-menu'
 import { SongChart } from './song-chart'
 import { TagInput } from './tag-input'
@@ -50,6 +51,7 @@ const EMPTY_SONG: SongFormValues = {
   key: null,
   capo: 0,
   bpm: null,
+  barsPerRow: 2,
   type: null,
   youtubeUrl: null,
   spotifyUrl: null,
@@ -58,6 +60,7 @@ const EMPTY_SONG: SongFormValues = {
   meaning: null,
   tags: [],
   lyrics: null,
+  pianoVoicings: {},
 }
 
 /** Whether a key press is going into a text field. */
@@ -97,6 +100,8 @@ export type SongFormValues = {
   capo: number
   /** Tempo for the metronome; `null` until set. */
   bpm: number | null
+  /** How many bars each row of the Beats view shows. */
+  barsPerRow: number
   type: schema.SongType | null
   youtubeUrl: string | null
   spotifyUrl: string | null
@@ -106,6 +111,8 @@ export type SongFormValues = {
   tags: string[]
   /** `null` when the song has no lyrics yet. */
   lyrics: LyricSheet | null
+  /** Where each chord is played on the piano, where the user chose. */
+  pianoVoicings: PianoVoicings
 }
 
 interface SongFormProps {
@@ -174,10 +181,9 @@ export function SongForm({ songId, initial }: SongFormProps) {
   const [isAboutOpen, setIsAboutOpen] = useState(hasAbout)
   // Set when the About pill opens an empty editor, so the cursor lands in it.
   const [shouldFocusAbout, setShouldFocusAbout] = useState(false)
-  // View only, not saved: the chart shows the guitar shapes for this capo.
-  const [viewCapo, setViewCapo] = useState(0)
   // The listen link playing in the embedded player, above the chords.
   const [playing, setPlaying] = useState<LinkField | null>(null)
+  const [isPrinting, setIsPrinting] = useState(false)
   // The metronome every view of the chart plays along with.
   // Its tempo is saved with the song, so a change is an edit like any other.
   const [playback] = useState(() => {
@@ -207,11 +213,6 @@ export function SongForm({ songId, initial }: SongFormProps) {
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
   }, [playback])
-  const isPlayingAlong = useSyncExternalStore(
-    playback.subscribe,
-    () => playback.getState().isPlaying,
-    () => false,
-  )
 
   // A new song is kept as a draft in this browser until it's saved or
   // cancelled, so leaving the page doesn't lose it.
@@ -298,7 +299,11 @@ export function SongForm({ songId, initial }: SongFormProps) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-5">
+    <form
+      onSubmit={handleSubmit}
+      data-capo={values.capo > 0 ? '' : undefined}
+      className="flex flex-col gap-5"
+    >
       {/* Page bar: back on the left, save + actions on the right. Sticks to
           the top of the scrolling pane; the negative margins cancel `main`'s
           padding so it spans the column edge to edge. */}
@@ -340,18 +345,12 @@ export function SongForm({ songId, initial }: SongFormProps) {
                   metronome (see the Song Page Layout canvas). */}
               <button
                 type="button"
-                onClick={() => {
-                  if (isPlayingAlong) playback.pause()
-                  else playback.play()
-                }}
-                className={primaryButtonClass}
+                aria-label="Print"
+                title="Print"
+                onClick={() => setIsPrinting(true)}
+                className="inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
               >
-                {isPlayingAlong ? (
-                  <Pause className="h-4 w-4" aria-hidden="true" />
-                ) : (
-                  <Play className="h-4 w-4" aria-hidden="true" />
-                )}
-                {isPlayingAlong ? 'Pause' : 'Play along'}
+                <Printer className="h-4 w-4" aria-hidden="true" />
               </button>
               <SongActionsMenu songId={songId} />
             </>
@@ -424,11 +423,11 @@ export function SongForm({ songId, initial }: SongFormProps) {
               About
             </button>
           )}
+          <TagInput
+            tags={values.tags}
+            onChange={(tags, label) => set({ tags }, { label })}
+          />
         </div>
-        <TagInput
-          tags={values.tags}
-          onChange={(tags, label) => set({ tags }, { label })}
-        />
       </header>
 
       {isAboutOpen ? (
@@ -453,17 +452,46 @@ export function SongForm({ songId, initial }: SongFormProps) {
 
       <ListenPlayer values={values} playing={playing} />
 
-      <ChordSummary sheet={lyrics} capo={viewCapo} onCapoChange={setViewCapo} />
+      <ChordSummary
+        sheet={lyrics}
+        capo={values.capo}
+        onCapoChange={(capo) => {
+          set({ capo }, { label: capo ? `Set capo ${capo}` : 'Removed capo' })
+        }}
+      />
 
       <PlaybackContext value={playback}>
         <SongChart
+          songId={songId ?? null}
           sheet={lyrics}
           onChange={(sheet, options) => {
             change((d) => ({ ...d, lyrics: sheet }), options)
           }}
-          capo={viewCapo}
+          capo={values.capo}
+          barsPerRow={values.barsPerRow}
+          onBarsPerRowChange={(barsPerRow) => {
+            set(
+              { barsPerRow },
+              {
+                label: `Set ${barsPerRow} ${barsPerRow === 1 ? 'bar' : 'bars'} a row`,
+              },
+            )
+          }}
+          pianoVoicings={values.pianoVoicings}
+          onPianoVoicingsChange={(pianoVoicings, label) => {
+            set({ pianoVoicings }, { label })
+          }}
         />
       </PlaybackContext>
+
+      {songId && isPrinting ? (
+        <PrintSongDialog
+          songId={songId}
+          song={{ ...values, lyrics }}
+          capo={values.capo}
+          onClose={() => setIsPrinting(false)}
+        />
+      ) : null}
     </form>
   )
 }

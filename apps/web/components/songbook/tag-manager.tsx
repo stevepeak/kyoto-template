@@ -83,9 +83,9 @@ export function TagManager() {
                 >
                   <input
                     value={editing.name}
-                    onChange={(e) =>
-                      setEditing({ id: tag.id, name: e.target.value })
-                    }
+                    onChange={(e) => {
+                      return setEditing({ id: tag.id, name: e.target.value })
+                    }}
                     onKeyDown={(e) => {
                       if (e.key === 'Escape') setEditing(null)
                     }}

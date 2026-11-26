@@ -86,6 +86,7 @@ function sheet(): LyricSheet {
         splits: [],
         timing: [],
         strokes: [],
+        bars: 2,
       },
       {
         id: 'b',
@@ -96,6 +97,7 @@ function sheet(): LyricSheet {
         splits: [],
         timing: [],
         strokes: [],
+        bars: 2,
       },
     ],
   }

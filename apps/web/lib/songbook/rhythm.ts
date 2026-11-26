@@ -12,13 +12,19 @@
 // Strokes (guitar strums, down or up) sit on steps of their own and don't
 // follow the words.
 //
-// TODO: lines are a fixed 2 bars of 4/4. A per-song time signature and
-// per-line length would change `STEPS_PER_BAR` and `LINE_STEPS`.
+// A line lasts its own number of `bars` of 4/4.
+//
+// TODO: a per-song time signature would change `STEPS_PER_BAR`.
 
 import type { LyricLine, LyricSheet, StrokeDirection } from './lyrics'
 
 export const STEPS_PER_BAR = 16
-export const LINE_STEPS = STEPS_PER_BAR * 2
+export const MAX_BARS = 16
+
+/** How many 16ths a line lasts. */
+function lineSteps(line: Pick<LyricLine, 'bars'>): number {
+  return line.bars * STEPS_PER_BAR
+}
 
 const COUNTS = ['', 'e', '&', 'a']
 
@@ -35,7 +41,12 @@ type Syllable = {
 
 type TimedChord = { id: string; name: string; step: number }
 
-export type LineRhythm = { syllables: Syllable[]; chords: TimedChord[] }
+export type LineRhythm = {
+  syllables: Syllable[]
+  chords: TimedChord[]
+  /** How many 16ths the line lasts. */
+  steps: number
+}
 
 function clamp(args: { value: number; min: number; max: number }) {
   return Math.min(args.max, Math.max(args.min, args.value))
@@ -103,6 +114,7 @@ function spread(args: {
 
 /** The line's syllables and chords, each placed in time. */
 export function lineRhythm(line: LyricLine): LineRhythm {
+  const length = lineSteps(line)
   const pieces = syllablePieces(line)
   const placed = new Map(line.timing.map((t) => [t.at, t.step]))
   const steps: (number | null)[] = pieces.map(
@@ -119,7 +131,7 @@ export function lineRhythm(line: LyricLine): LineRhythm {
     let j = i
     while (j < steps.length && steps[j] === null) j++
     const from = i > 0 ? (steps[i - 1] ?? null) : null
-    const to = j < steps.length ? (steps[j] ?? LINE_STEPS) : LINE_STEPS
+    const to = j < steps.length ? (steps[j] ?? length) : length
     for (const [k, step] of spread({ count: j - i, from, to }).entries()) {
       steps[i + k] = step
     }
@@ -132,7 +144,7 @@ export function lineRhythm(line: LyricLine): LineRhythm {
     const step = clamp({
       value: steps[index] ?? 0,
       min: last,
-      max: LINE_STEPS - 1,
+      max: length - 1,
     })
     last = step
     const next = pieces[index + 1]
@@ -150,11 +162,11 @@ export function lineRhythm(line: LyricLine): LineRhythm {
         step: clamp({
           value: chord.step ?? under?.step ?? 0,
           min: 0,
-          max: LINE_STEPS - 1,
+          max: length - 1,
         }),
       }
     })
-  return { syllables, chords }
+  return { syllables, chords, steps: length }
 }
 
 function updateLine(args: {
@@ -190,7 +202,7 @@ export function moveSyllable(args: {
     sheet: args.sheet,
     lineId: args.lineId,
     update: (line) => {
-      const { syllables } = lineRhythm(line)
+      const { syllables, steps } = lineRhythm(line)
       const index = syllables.findIndex((s) => s.start === args.start)
       const syllable = syllables[index]
       if (!syllable) return line
@@ -202,13 +214,13 @@ export function moveSyllable(args: {
         const delta = clamp({
           value: args.step - syllable.step,
           min: min - syllable.step,
-          max: LINE_STEPS - 1 - lastStep,
+          max: steps - 1 - lastStep,
         })
         moved = syllables.map((s, i) => {
           return i >= index ? { ...s, step: s.step + delta } : s
         })
       } else {
-        const max = syllables[index + 1]?.step ?? LINE_STEPS - 1
+        const max = syllables[index + 1]?.step ?? steps - 1
         const step = clamp({ value: args.step, min, max })
         moved = syllables.map((s, i) => (i === index ? { ...s, step } : s))
       }
@@ -228,11 +240,11 @@ export function moveChord(args: {
     sheet: args.sheet,
     lineId: args.lineId,
     update: (line) => {
-      const { chords } = lineRhythm(line)
+      const { chords, steps } = lineRhythm(line)
       const index = chords.findIndex((c) => c.id === args.chordId)
       if (index === -1) return line
       const min = (chords[index - 1]?.step ?? -1) + 1
-      const max = (chords[index + 1]?.step ?? LINE_STEPS) - 1
+      const max = (chords[index + 1]?.step ?? steps) - 1
       const step = clamp({ value: args.step, min, max: Math.max(min, max) })
       return {
         ...line,
@@ -259,13 +271,13 @@ export function splitSyllable(args: {
     update: (line) => {
       if (!isInsideWord({ text: line.text, at: args.at })) return line
       if (line.splits.includes(args.at)) return line
-      const { syllables } = lineRhythm(line)
+      const { syllables, steps } = lineRhythm(line)
       const index = syllables.findLastIndex((s) => s.start < args.at)
       const syllable = syllables[index]
       if (!syllable) return line
-      const next = syllables[index + 1]?.step ?? LINE_STEPS
+      const next = syllables[index + 1]?.step ?? steps
       const step = Math.min(
-        LINE_STEPS - 1,
+        steps - 1,
         syllable.step + Math.max(1, Math.floor((next - syllable.step) / 2)),
       )
       const timing = pinnedTiming(syllables)
@@ -318,7 +330,8 @@ export function setStroke(args: {
   direction: StrokeDirection | null
 }): LyricSheet {
   const { step, direction } = args
-  if (step < 0 || step >= LINE_STEPS) return args.sheet
+  const line = args.sheet.lines.find((l) => l.id === args.lineId)
+  if (!line || step < 0 || step >= lineSteps(line)) return args.sheet
   return updateLine({
     sheet: args.sheet,
     lineId: args.lineId,
@@ -326,6 +339,56 @@ export function setStroke(args: {
       const strokes = line.strokes.filter((s) => s.step !== step)
       if (direction) strokes.push({ step, direction })
       return { ...line, strokes: strokes.sort((a, b) => a.step - b.step) }
+    },
+  })
+}
+
+/** Adds an empty bar to the end of the line, to move things into. The rest
+ * of the song moves along a bar. */
+export function addBar(args: {
+  sheet: LyricSheet
+  lineId: string
+}): LyricSheet {
+  return updateLine({
+    sheet: args.sheet,
+    lineId: args.lineId,
+    update: (line) => {
+      if (line.bars >= MAX_BARS) return line
+      // Pin the syllables first, so the spread ones stay where they are
+      // rather than stretching into the new bar.
+      return {
+        ...line,
+        timing: pinnedTiming(lineRhythm(line).syllables),
+        bars: line.bars + 1,
+      }
+    },
+  })
+}
+
+/** Removes the line's last bar. Its strums go; syllables and chords in it
+ * move back onto the line's last 16th. */
+export function removeBar(args: {
+  sheet: LyricSheet
+  lineId: string
+}): LyricSheet {
+  return updateLine({
+    sheet: args.sheet,
+    lineId: args.lineId,
+    update: (line) => {
+      if (line.bars <= 1) return line
+      const shorter = { ...line, bars: line.bars - 1 }
+      const { syllables, chords } = lineRhythm(shorter)
+      const stepOf = new Map(chords.map((c) => [c.id, c.step]))
+      const steps = lineSteps(shorter)
+      return {
+        ...shorter,
+        timing: pinnedTiming(syllables),
+        // Chords played with their syllable keep doing so.
+        chords: line.chords.map((c) => {
+          return c.step === null ? c : { ...c, step: stepOf.get(c.id) ?? null }
+        }),
+        strokes: line.strokes.filter((s) => s.step < steps),
+      }
     },
   })
 }

@@ -40,12 +40,14 @@
 
   // AVATARS: user-uploaded profile pictures, served back through /api/avatar.
   // SAMPLES: recorded sounds (WAV) for the songbook, served via /api/samples.
+  // MEDIA: files attached to songs (audio, video, images), via /api/media.
   // UPLOADS: documents for 007's `extract_text` / `create_document` — bound
   // here too because the console's tool and agent previews run in this Worker.
   "r2_buckets": [
     { "binding": "AVATARS", "bucket_name": "template-avatars" },
     { "binding": "UPLOADS", "bucket_name": "template-uploads" },
     { "binding": "SAMPLES", "bucket_name": "template-samples" },
+    { "binding": "MEDIA", "bucket_name": "template-media" },
   ],
 
   // Workers AI + Browser Rendering for `extract_text` (same as apps/workflows).
@@ -116,6 +118,7 @@
         { "binding": "AVATARS", "bucket_name": "template-avatars-staging" },
         { "binding": "UPLOADS", "bucket_name": "template-uploads-staging" },
         { "binding": "SAMPLES", "bucket_name": "template-samples-staging" },
+        { "binding": "MEDIA", "bucket_name": "template-media-staging" },
       ],
       "ai": { "binding": "AI" },
       "browser": { "binding": "BROWSER" },

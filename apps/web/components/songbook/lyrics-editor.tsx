@@ -1,5 +1,6 @@
 'use client'
 
+import { Speech } from 'lucide-react'
 import { type KeyboardEvent, useLayoutEffect, useRef, useState } from 'react'
 
 import { capoShape, concertChord } from '@/lib/songbook/chords'
@@ -27,6 +28,7 @@ interface LyricsEditorProps {
   onChange: (sheet: LyricSheet, change: ChangeOptions) => void
   /** Each line shows an editable pronunciation under its lyric. */
   showPronunciation: boolean
+  onShowPronunciationChange: (isShown: boolean) => void
   /** Chords show as the guitar shapes for this capo; 0 as they sound. */
   capo: number
   timeline: Timeline
@@ -39,6 +41,7 @@ export function LyricsEditor({
   sheet,
   onChange,
   showPronunciation,
+  onShowPronunciationChange,
   capo,
   timeline,
 }: LyricsEditorProps) {
@@ -162,6 +165,15 @@ export function LyricsEditor({
       >
         0
       </span>
+      <button
+        type="button"
+        aria-pressed={showPronunciation}
+        onClick={() => onShowPronunciationChange(!showPronunciation)}
+        className="inline-flex items-center gap-1 self-end text-xs text-muted-foreground/70 transition-colors hover:text-foreground"
+      >
+        <Speech className="h-3.5 w-3.5" aria-hidden="true" />
+        {showPronunciation ? 'Hide' : 'Show'} pronunciation
+      </button>
       {shown.lines.map((line, index) => (
         <LyricLineRow
           key={line.id}

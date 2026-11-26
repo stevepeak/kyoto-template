@@ -36,12 +36,24 @@ const lyricLineSchema = z.object({
   timing: z.array(syllableTimeSchema).max(500).default([]),
   // Lines saved before strumming have no strokes.
   strokes: z.array(strokeSchema).max(500).default([]),
+  // Lines saved before per-line bars were all two bars long.
+  bars: z.number().int().min(1).max(8).default(2),
 })
 
 /** Validates lyrics both from the client and when read back from D1. */
 const lyricSheetSchema = z.object({
   lines: z.array(lyricLineSchema).max(1_000),
 })
+
+/** Piano voicings by chord name: MIDI notes, low to high (A0–C8). */
+const pianoVoicingsSchema = z
+  .record(
+    z.string().trim().min(1).max(20),
+    z.array(z.number().int().min(21).max(108)).min(1).max(8),
+  )
+  .refine((voicings) => Object.keys(voicings).length <= 200, {
+    message: 'Too many piano voicings',
+  })
 
 const songFields = z.object({
   title: z.string().trim().min(1).max(200),
@@ -50,6 +62,7 @@ const songFields = z.object({
   capo: z.number().int().min(0).max(11),
   // The metronome's range (`apps/web/components/songbook/playback-store.ts`).
   bpm: z.number().int().min(30).max(240).nullable().default(null),
+  barsPerRow: z.number().int().min(1).max(8).default(2),
   type: z.enum(schema.SONG_TYPES).nullable().default(null),
   youtubeUrl: optionalUrl.default(null),
   spotifyUrl: optionalUrl.default(null),
@@ -65,6 +78,7 @@ const songFields = z.object({
     .default([]),
   /** `null` when the song has no lyrics yet. */
   lyrics: lyricSheetSchema.nullable().default(null),
+  pianoVoicings: pianoVoicingsSchema.default({}),
 })
 
 const songIdInput = z.object({ id: z.string() })
@@ -101,6 +115,7 @@ export const songsRouter = router({
       ...song,
       tags: z.array(z.string()).parse(song.tags),
       lyrics: lyricSheetSchema.nullable().parse(song.lyrics),
+      pianoVoicings: pianoVoicingsSchema.parse(song.pianoVoicings),
     }
   }),
 
@@ -138,6 +153,8 @@ export const songsRouter = router({
   delete: protectedProcedure
     .input(songIdInput)
     .mutation(async ({ ctx, input }) => {
+      // TODO: `song_media` rows cascade, but their R2 objects are left behind;
+      // move this to a `DELETE /api/songs/<id>` route that clears MEDIA too.
       await ctx.db
         .delete(schema.song)
         .where(

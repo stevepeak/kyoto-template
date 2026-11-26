@@ -2,8 +2,7 @@
 
 import { useEffect, useMemo, useRef } from 'react'
 
-import { LINE_STEPS } from '@/lib/songbook/rhythm'
-import { ballHits, type Timeline } from '@/lib/songbook/timeline'
+import { ballHits, lineAt, type Timeline } from '@/lib/songbook/timeline'
 
 import { KaraokeBall } from './karaoke-ball'
 import { KaraokeLine, POSITION_ATTR } from './karaoke-line'
@@ -36,7 +35,9 @@ export function KaraokeView({ timeline, capo }: KaraokeViewProps) {
 
   // Keep the line being sung in view while playing.
   const activeLine = usePlayback(({ state, position }) => {
-    return state.isPlaying ? Math.floor(position / LINE_STEPS) : null
+    if (!state.isPlaying) return null
+    const timed = lineAt({ timeline, position })?.timed
+    return timed ? timeline.lines.indexOf(timed) : null
   })
   useEffect(() => {
     if (activeLine === null) return

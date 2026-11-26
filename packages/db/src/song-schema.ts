@@ -52,10 +52,21 @@ export type LyricLine = {
   /** Strums, one per step at most, sorted by step. Not anchored to the text,
    * so they stay put as the words are edited. */
   strokes: Stroke[]
+  /** How many bars of 4/4 the line lasts. */
+  bars: number
 }
 
 /** A song's lyrics with chords, stored as JSON on `song.lyrics`. */
 export type LyricSheet = { lines: LyricLine[] }
+
+/**
+ * Where each chord is played on the piano, by chord name (as
+ * `normalizeChord` spells it): the MIDI notes low to high, e.g.
+ * `{ "F": [57, 60, 65] }` is A3 C4 F4. The notes say both where on the
+ * keyboard and the inversion (the lowest note); a chord without one uses the
+ * suggested voicing (`apps/web/lib/songbook/piano.ts`).
+ */
+export type PianoVoicings = Record<string, number[]>
 
 /** A song in a user's songbook; private unless `isPublic`. */
 export const song = sqliteTable(
@@ -72,6 +83,8 @@ export const song = sqliteTable(
     capo: integer('capo').notNull().default(0),
     /** Tempo in beats per minute, for the metronome; `null` until set. */
     bpm: integer('bpm'),
+    /** How many bars each row of the Beats view shows. */
+    barsPerRow: integer('bars_per_row').notNull().default(2),
     type: text('type', { enum: SONG_TYPES }),
     youtubeUrl: text('youtube_url'),
     spotifyUrl: text('spotify_url'),
@@ -87,6 +100,11 @@ export const song = sqliteTable(
       .default(sql`'[]'`),
     /** Lyrics with chords; `null` until any are written. */
     lyrics: text('lyrics', { mode: 'json' }).$type<LyricSheet>(),
+    /** Piano voicings the user chose; the rest are suggested. */
+    pianoVoicings: text('piano_voicings', { mode: 'json' })
+      .$type<PianoVoicings>()
+      .notNull()
+      .default(sql`'{}'`),
     /** Markdown: "About this song". */
     meaning: text('meaning'),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
@@ -253,4 +271,33 @@ export const songTag = sqliteTable(
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
   },
   (t) => [uniqueIndex('song_tag_user_name_idx').on(t.userId, t.name)],
+)
+
+export const SONG_MEDIA_KINDS = ['audio', 'video', 'image'] as const
+export type SongMediaKind = (typeof SONG_MEDIA_KINDS)[number]
+
+/**
+ * A file attached to a song — a recording, a video, a photo of a chord
+ * sheet. Stored in the MEDIA R2 bucket under `<userId>/<uuid>` (`r2Key`) and
+ * served to its owner by `/api/media/<r2Key>`. `name` starts as the uploaded
+ * file's name and can be renamed.
+ */
+export const songMedia = sqliteTable(
+  'song_media',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    songId: text('song_id')
+      .notNull()
+      .references(() => song.id, { onDelete: 'cascade' }),
+    kind: text('kind', { enum: SONG_MEDIA_KINDS }).notNull(),
+    name: text('name').notNull(),
+    r2Key: text('r2_key').notNull(),
+    contentType: text('content_type').notNull(),
+    sizeBytes: integer('size_bytes').notNull(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (t) => [index('song_media_song_idx').on(t.songId, t.createdAt)],
 )

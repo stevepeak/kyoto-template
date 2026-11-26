@@ -24,6 +24,7 @@
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary-hover: var(--primary-hover);
+  --color-chord: var(--chord);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
@@ -181,6 +182,21 @@
   }
 }
 
+/* Chord names on the song page: blue as they sound, red as capo shapes
+ * (the song form sets `data-capo` while a capo is on). */
+:root {
+  --chord: var(--color-blue-700);
+}
+.dark {
+  --chord: var(--color-blue-400);
+}
+[data-capo] {
+  --chord: var(--color-red-700);
+}
+.dark [data-capo] {
+  --chord: var(--color-red-400);
+}
+
 /* Frosted-glass backdrop shared by every dialog/overlay. Tune it here. */
 :root {
   --frosted-backdrop-bg: rgb(255 255 255 / 0.25);
@@ -210,5 +226,31 @@
   body {
     position: relative;
     @apply bg-background text-foreground font-sans;
+  }
+}
+
+/* The song print dialog (`print-song-dialog.tsx`): while it's open, only its
+   paper is printed. A modal is in the top layer, where `position` can only be
+   fixed or absolute; absolute lets it run over several pages. */
+@media print {
+  body:has(> dialog.song-print-dialog[open]) > :not(dialog.song-print-dialog) {
+    display: none !important;
+  }
+  dialog.song-print-dialog {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+    max-width: none;
+    height: auto;
+    max-height: none;
+    margin: 0;
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: #fff;
+  }
+  dialog.song-print-dialog::backdrop {
+    display: none;
   }
 }

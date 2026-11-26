@@ -1,10 +1,10 @@
 // The whole song laid out in time, for playing along. Every line that has
-// syllables or chords takes LINE_STEPS 16ths, one after another; blank lines
+// syllables or chords takes its bars, one after another; blank lines
 // between verses take no time. A position is a count of 16ths from the start
 // of the song, and may be fractional between steps.
 
 import type { LyricLine, LyricSheet } from './lyrics'
-import { LINE_STEPS, type LineRhythm, lineRhythm } from './rhythm'
+import { type LineRhythm, lineRhythm, STEPS_PER_BAR } from './rhythm'
 
 /** A line as it's played: where it starts in the song and its rhythm. */
 export type TimedLine = {
@@ -28,12 +28,14 @@ const STEPS_PER_BEAT = 4
 
 export function songTimeline(sheet: LyricSheet): Timeline {
   const lines: TimedLine[] = []
+  let length = 0
   for (const line of sheet.lines) {
     const rhythm = lineRhythm(line)
     if (rhythm.syllables.length === 0 && rhythm.chords.length === 0) continue
-    lines.push({ line, start: lines.length * LINE_STEPS, rhythm })
+    lines.push({ line, start: length, rhythm })
+    length += rhythm.steps
   }
-  return { lines, length: lines.length * LINE_STEPS }
+  return { lines, length }
 }
 
 /** The line playing at `position`, and the step within it. */
@@ -41,9 +43,10 @@ export function lineAt(args: {
   timeline: Timeline
   position: number
 }): { timed: TimedLine; step: number } | null {
-  const index = Math.floor(args.position / LINE_STEPS)
-  const timed = args.timeline.lines[index]
-  if (!timed || args.position < 0) return null
+  const timed = args.timeline.lines.find((t) => {
+    return args.position >= t.start && args.position < t.start + t.rhythm.steps
+  })
+  if (!timed) return null
   return { timed, step: args.position - timed.start }
 }
 
@@ -55,6 +58,40 @@ export function lineStart(args: {
   return (
     args.timeline.lines.find((t) => t.line.id === args.lineId)?.start ?? null
   )
+}
+
+/** A stretch of one line's 16ths, `from` (within the line) for `steps`. */
+export type RowSegment = { timed: TimedLine; from: number; steps: number }
+
+/**
+ * The song's bars wrapped into rows of `barsPerRow`, for the Beats view. A
+ * row isn't a line: a long line runs on into the next row, and a row may
+ * hold the end of one line and the start of the next.
+ */
+export function beatRows(args: {
+  timeline: Timeline
+  barsPerRow: number
+}): RowSegment[][] {
+  const rowSteps = args.barsPerRow * STEPS_PER_BAR
+  const rows: RowSegment[][] = []
+  let row: RowSegment[] = []
+  let used = 0
+  for (const timed of args.timeline.lines) {
+    let from = 0
+    while (from < timed.rhythm.steps) {
+      const steps = Math.min(rowSteps - used, timed.rhythm.steps - from)
+      row.push({ timed, from, steps })
+      used += steps
+      from += steps
+      if (used === rowSteps) {
+        rows.push(row)
+        row = []
+        used = 0
+      }
+    }
+  }
+  if (row.length > 0) rows.push(row)
+  return rows
 }
 
 /** A position that has run past the end of the loop comes back round. */

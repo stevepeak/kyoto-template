@@ -30,9 +30,7 @@ export function KaraokeNowChord({ timeline, capo }: KaraokeNowChordProps) {
 
   return (
     <div className="flex items-baseline gap-3 font-mono">
-      <span className="text-3xl font-bold text-blue-700 dark:text-blue-400">
-        {name(now)}
-      </span>
+      <span className="text-3xl font-bold text-chord">{name(now)}</span>
       {next ? (
         <span className="text-sm text-muted-foreground">
           then <span className="font-bold">{name(next)}</span>

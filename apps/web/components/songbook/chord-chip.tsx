@@ -16,7 +16,7 @@ interface ChordChipProps {
 }
 
 const CHIP_CLASS =
-  'absolute top-0 -ml-1 rounded px-1 font-mono text-sm leading-6 font-bold text-blue-700 dark:text-blue-400'
+  'absolute top-0 -ml-1 rounded px-1 font-mono text-sm leading-6 font-bold text-chord'
 
 /** A chord over the lyrics, positioned by character. Drag it to move it;
  * click it to pick another chord (or clear it to remove it). */
@@ -41,7 +41,7 @@ export function ChordChip({
           placeholder="C"
           aria-label="Chord name"
           inputStyle={{ width: `${Math.max(chord.name.length, 3) + 3}ch` }}
-          className="rounded bg-background px-1 font-mono text-sm leading-6 font-bold text-blue-700 ring-1 ring-blue-500 outline-none ring-inset dark:text-blue-400"
+          className="rounded bg-background px-1 font-mono text-sm leading-6 font-bold text-chord ring-1 ring-chord outline-none ring-inset"
         />
       </span>
     )
@@ -53,10 +53,8 @@ export function ChordChip({
       onPointerDown={onPointerDown}
       aria-label={`Chord ${chord.name}`}
       style={{ left }}
-      className={`${CHIP_CLASS} cursor-grab touch-none ring-blue-500/60 ring-inset transition-shadow select-none hover:bg-blue-50 hover:ring-1 dark:hover:bg-blue-950/40 ${
-        isDragging
-          ? 'z-10 cursor-grabbing bg-blue-50 shadow-sm ring-1 dark:bg-blue-950/40'
-          : ''
+      className={`${CHIP_CLASS} cursor-grab touch-none ring-chord/60 ring-inset transition-shadow select-none hover:bg-chord/10 hover:ring-1 ${
+        isDragging ? 'z-10 cursor-grabbing bg-chord/10 shadow-sm ring-1' : ''
       }`}
     >
       {chord.name}
