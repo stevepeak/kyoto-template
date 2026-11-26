@@ -102,7 +102,8 @@ export function securityHeaders(opts) {
     { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
     {
       key: 'Permissions-Policy',
-      value: 'camera=(), microphone=(), geolocation=(), browsing-topics=()',
+      // Microphone for our own pages only: recording instrument samples.
+      value: 'camera=(), microphone=(self), geolocation=(), browsing-topics=()',
     },
   ]
 }

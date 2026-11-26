@@ -1,6 +1,6 @@
 'use client'
 
-import { Music, Search } from 'lucide-react'
+import { Music, Search, Tag } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
@@ -24,6 +24,7 @@ export function SongsTable() {
   const [query, setQuery] = useState('')
   const [key, setKey] = useState('')
   const [artist, setArtist] = useState('')
+  const [tag, setTag] = useState('')
 
   if (songs.isLoading) return <LoadingState variant="block" />
   if (!songs.data || songs.data.length === 0) {
@@ -41,11 +42,12 @@ export function SongsTable() {
     return (
       (!key || song.key === key) &&
       (!artist || song.artist === artist) &&
+      (!tag || song.tags.includes(tag)) &&
       (!needle ||
         `${song.title} ${song.artist ?? ''}`.toLowerCase().includes(needle))
     )
   })
-  const isFiltered = Boolean(needle || key || artist)
+  const isFiltered = Boolean(needle || key || artist || tag)
 
   return (
     <div className="flex flex-col gap-4">
@@ -90,13 +92,26 @@ export function SongsTable() {
             </option>
           ))}
         </select>
+        <select
+          value={tag}
+          onChange={(e) => setTag(e.target.value)}
+          aria-label="Filter by tag"
+          className={`${filterClass} sm:max-w-48`}
+        >
+          <option value="">All tags</option>
+          {distinct(songs.data.flatMap((song) => song.tags)).map((value) => (
+            <option key={value} value={value}>
+              {value}
+            </option>
+          ))}
+        </select>
       </div>
 
       {matches.length === 0 ? (
         <EmptyState
           icon={Search}
           title="No songs match"
-          description="Try a different search, key or artist."
+          description="Try a different search, key, artist or tag."
           action={
             <button
               type="button"
@@ -104,6 +119,7 @@ export function SongsTable() {
                 setQuery('')
                 setKey('')
                 setArtist('')
+                setTag('')
               }}
               className="text-sm text-primary hover:text-primary-hover"
             >
@@ -126,7 +142,7 @@ export function SongsTable() {
                   Key
                 </th>
                 <th scope="col" className="px-4 py-3 font-medium">
-                  Capo
+                  Tags
                 </th>
               </tr>
             </thead>
@@ -151,8 +167,28 @@ export function SongsTable() {
                   <td className="px-4 py-3.5 font-mono text-muted-foreground">
                     {song.key ?? '—'}
                   </td>
-                  <td className="px-4 py-3.5 text-muted-foreground tabular-nums">
-                    {song.capo || '—'}
+                  <td className="px-4 py-3.5">
+                    {song.tags.length === 0 ? (
+                      <span className="text-muted-foreground">—</span>
+                    ) : (
+                      <div className="flex flex-wrap gap-1">
+                        {song.tags.map((name) => (
+                          <button
+                            key={name}
+                            type="button"
+                            onClick={(e) => {
+                              // Filter by the tag rather than opening the song.
+                              e.stopPropagation()
+                              setTag(name)
+                            }}
+                            className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground hover:text-foreground"
+                          >
+                            <Tag className="h-3 w-3" aria-hidden="true" />
+                            {name}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </td>
                 </tr>
               ))}

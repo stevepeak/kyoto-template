@@ -3,6 +3,7 @@ import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
 import { optionalText, optionalUrl } from './fields'
+import { saveTags, tagName } from './tags'
 import { protectedProcedure, router } from './trpc'
 
 const chordSchema = z.object({
@@ -18,6 +19,11 @@ const syllableTimeSchema = z.object({
   step: z.number().int().min(0).max(1_000),
 })
 
+const strokeSchema = z.object({
+  step: z.number().int().min(0).max(1_000),
+  direction: z.enum(schema.STROKE_DIRECTIONS),
+})
+
 const lyricLineSchema = z.object({
   id: z.string().max(64),
   text: z.string().max(500),
@@ -28,6 +34,8 @@ const lyricLineSchema = z.object({
   // Lines saved before the Rhythm view have no syllables or timing.
   splits: z.array(z.number().int().min(0).max(1_000)).max(500).default([]),
   timing: z.array(syllableTimeSchema).max(500).default([]),
+  // Lines saved before strumming have no strokes.
+  strokes: z.array(strokeSchema).max(500).default([]),
 })
 
 /** Validates lyrics both from the client and when read back from D1. */
@@ -40,6 +48,8 @@ const songFields = z.object({
   artist: optionalText(200),
   key: optionalText(10),
   capo: z.number().int().min(0).max(11),
+  // The metronome's range (`apps/web/components/songbook/playback-store.ts`).
+  bpm: z.number().int().min(30).max(240).nullable().default(null),
   type: z.enum(schema.SONG_TYPES).nullable().default(null),
   youtubeUrl: optionalUrl.default(null),
   spotifyUrl: optionalUrl.default(null),
@@ -49,7 +59,7 @@ const songFields = z.object({
   /** Markdown: "About this song". */
   meaning: optionalText(5_000),
   tags: z
-    .array(z.string().trim().min(1).max(40))
+    .array(tagName)
     .max(30)
     .transform((tags) => [...new Set(tags)])
     .default([]),
@@ -68,9 +78,9 @@ export const songsRouter = router({
         title: schema.song.title,
         artist: schema.song.artist,
         key: schema.song.key,
-        capo: schema.song.capo,
         type: schema.song.type,
         isPublic: schema.song.isPublic,
+        tags: schema.song.tags,
       })
       .from(schema.song)
       .where(eq(schema.song.userId, ctx.user.id))
@@ -106,6 +116,7 @@ export const songsRouter = router({
         createdAt: now,
         updatedAt: now,
       })
+      await saveTags({ db: ctx.db, userId: ctx.user.id, names: input.tags })
       return { id }
     }),
 
@@ -119,6 +130,7 @@ export const songsRouter = router({
         .where(and(eq(schema.song.id, id), eq(schema.song.userId, ctx.user.id)))
         .returning({ id: schema.song.id })
       if (updated.length === 0) throw new TRPCError({ code: 'NOT_FOUND' })
+      await saveTags({ db: ctx.db, userId: ctx.user.id, names: fields.tags })
       return { id }
     }),
 

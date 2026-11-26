@@ -50,6 +50,21 @@ const UNWRAPPED_API_ROUTES: {
       'avatars are public by design (unguessable keys, <img> without credentials)',
   },
   {
+    route: '/api/instruments/[id]',
+    methods: ['DELETE'],
+    reason: 'checks readSessionUser inline; 404s unless the caller owns it',
+  },
+  {
+    route: '/api/samples',
+    methods: ['POST'],
+    reason: 'checks readSessionUser inline and 401s without one',
+  },
+  {
+    route: '/api/samples/[userId]/[id]',
+    methods: ['GET', 'DELETE'],
+    reason: 'checks readSessionUser inline; 404s unless the caller owns it',
+  },
+  {
     route: '/api/health',
     methods: ['GET'],
     reason: 'uptime probe; returns probe status only',

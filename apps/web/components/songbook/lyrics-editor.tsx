@@ -15,9 +15,11 @@ import {
   setSection,
   splitLine,
 } from '@/lib/songbook/lyrics'
+import { stepAtColumn, type Timeline } from '@/lib/songbook/timeline'
 
-import { LyricLineRow } from './lyric-line-row'
-import { columnAt, useChordDrag } from './use-chord-drag'
+import { LYRIC_TEXT_ATTR, LyricLineRow } from './lyric-line-row'
+import { columnAt, LINE_ATTR, useChordDrag } from './use-chord-drag'
+import { usePlayGesture } from './use-play-gesture'
 import type { ChangeOptions } from './use-undo-history'
 
 interface LyricsEditorProps {
@@ -27,6 +29,7 @@ interface LyricsEditorProps {
   showPronunciation: boolean
   /** Chords show as the guitar shapes for this capo; 0 as they sound. */
   capo: number
+  timeline: Timeline
 }
 
 /** Chords over lyrics, where chords are dragged into place rather than
@@ -37,6 +40,7 @@ export function LyricsEditor({
   onChange,
   showPronunciation,
   capo,
+  timeline,
 }: LyricsEditorProps) {
   const measureRef = useRef<HTMLSpanElement>(null)
   const inputsRef = useRef(new Map<string, HTMLInputElement>())
@@ -75,6 +79,22 @@ export function LyricsEditor({
         })),
       }
     : placed
+
+  // Double-click a lyric to play from that syllable (the word still selects);
+  // the chord strip keeps its clicks for adding chords.
+  const gesture = usePlayGesture({
+    canStart: (target) => target.hasAttribute(LYRIC_TEXT_ATTR),
+    positionAt: ({ clientX, target }) => {
+      const row = target.closest<HTMLElement>(`[${CSS.escape(LINE_ATTR)}]`)
+      const timed = timeline.lines.find((t) => {
+        return t.line.id === row?.getAttribute(LINE_ATTR)
+      })
+      const charWidth = measureRef.current?.getBoundingClientRect().width
+      if (!row || !timed || !charWidth) return null
+      const column = columnAt({ line: row, clientX, charWidth })
+      return timed.start + stepAtColumn({ ...timed, column })
+    },
+  })
 
   // Focus moves after the lines it targets have rendered.
   useLayoutEffect(() => {
@@ -133,7 +153,7 @@ export function LyricsEditor({
   }
 
   return (
-    <div className="relative flex flex-col gap-1">
+    <div className="relative flex flex-col gap-1" {...gesture}>
       {/* One monospace character, to convert pointer pixels to columns. */}
       <span
         ref={measureRef}
@@ -146,6 +166,7 @@ export function LyricsEditor({
         <LyricLineRow
           key={line.id}
           line={line}
+          timed={timeline.lines.find((t) => t.line.id === line.id) ?? null}
           isOnlyLine={shown.lines.length === 1}
           editingChordId={editingChordId}
           draggingChordId={drag?.chordId ?? null}

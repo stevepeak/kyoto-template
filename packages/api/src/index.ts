@@ -2,10 +2,13 @@ import { workflowInputs } from '@app/workflows-client'
 import { z } from 'zod'
 
 import { chatRouter } from './chat'
+import { chordsRouter } from './chords'
 import { eventsRouter } from './events'
 import { notificationsRouter } from './notifications'
+import { instrumentsRouter, samplesRouter } from './samples'
 import { siteRouter } from './site'
 import { songsRouter } from './songs'
+import { tagsRouter } from './tags'
 import {
   createCallerFactory,
   protectedProcedure,
@@ -14,6 +17,11 @@ import {
 } from './trpc'
 
 export type { Context, SessionUser } from './context'
+export {
+  type SampleLabel,
+  sampleLabelColumns,
+  sampleLabelSchema,
+} from './samples'
 export {
   isNotificationEnabled,
   NOTIFICATION_CATEGORIES,
@@ -62,6 +70,10 @@ export const appRouter = router({
   chat: chatRouter,
   songs: songsRouter,
   events: eventsRouter,
+  samples: samplesRouter,
+  instruments: instrumentsRouter,
+  chords: chordsRouter,
+  tags: tagsRouter,
   site: siteRouter,
 })
 

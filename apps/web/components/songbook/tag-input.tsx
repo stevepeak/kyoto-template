@@ -1,7 +1,9 @@
 'use client'
 
 import { Tag, X } from 'lucide-react'
-import { type KeyboardEvent, useState } from 'react'
+import { type KeyboardEvent, useId, useState } from 'react'
+
+import { trpc } from '@/lib/trpc'
 
 import { UNDO_HISTORY_ATTR } from './use-undo-history'
 
@@ -13,15 +15,25 @@ interface TagInputProps {
   onChange: (tags: string[], label: string) => void
 }
 
-/** Free-form tags as chips. Enter or comma adds one; Backspace on an empty
- * field removes the last. */
+/** Tags as chips, suggested from the user's saved tags (new ones are saved
+ * with the song). Enter or comma adds one; Backspace on an empty field
+ * removes the last. */
 export function TagInput({ tags, onChange }: TagInputProps) {
   const [draft, setDraft] = useState('')
+  const listId = useId()
+  const saved = trpc.tags.list.useQuery()
+  const suggestions = (saved.data ?? []).filter(
+    (s) => !tags.some((t) => t.toLowerCase() === s.name.toLowerCase()),
+  )
 
   const add = () => {
-    const tag = draft.trim().slice(0, TAG_MAX)
+    const typed = draft.trim().slice(0, TAG_MAX)
     setDraft('')
-    if (!tag) return
+    if (!typed) return
+    // Reuse a saved tag's spelling so "Morning" doesn't fork "morning".
+    const tag =
+      saved.data?.find((s) => s.name.toLowerCase() === typed.toLowerCase())
+        ?.name ?? typed
     const exists = tags.some((t) => t.toLowerCase() === tag.toLowerCase())
     if (!exists) onChange([...tags, tag], `Added tag ${tag}`)
   }
@@ -69,12 +81,18 @@ export function TagInput({ tags, onChange }: TagInputProps) {
         onKeyDown={handleKeyDown}
         onBlur={add}
         maxLength={TAG_MAX}
+        list={listId}
         placeholder={
           tags.length > 0 ? 'Add tag' : 'Add tags to organize your music'
         }
         aria-label="Add tag"
         className="min-w-32 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
       />
+      <datalist id={listId}>
+        {suggestions.map((s) => (
+          <option key={s.id} value={s.name} />
+        ))}
+      </datalist>
     </div>
   )
 }

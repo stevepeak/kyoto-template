@@ -6,6 +6,7 @@ import {
   Mail,
   MessagesSquare,
   Music,
+  Piano,
   Workflow,
 } from 'lucide-react'
 
@@ -18,6 +19,7 @@ export type NavItem = { href: string; label: string; icon: LucideIcon }
 export const NAV_ITEMS: NavItem[] = [
   { href: '/', label: 'Home', icon: House },
   { href: '/songs', label: 'Songs', icon: Music },
+  { href: '/instruments', label: 'Instruments', icon: Piano },
   { href: '/events', label: 'Events', icon: CalendarDays },
   { href: '/chats', label: 'Chats', icon: MessagesSquare },
 ]

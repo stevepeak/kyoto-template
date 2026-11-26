@@ -1,0 +1,138 @@
+import { describe, expect, test } from 'bun:test'
+
+import type { LyricLine } from './lyrics'
+import { LINE_STEPS } from './rhythm'
+import {
+  ballAt,
+  ballHits,
+  lineAt,
+  lineStart,
+  loopBetween,
+  songTimeline,
+  stepAtColumn,
+  wrapPosition,
+} from './timeline'
+
+function line(
+  args: Partial<LyricLine> & { id: string; text: string },
+): LyricLine {
+  return {
+    chords: [],
+    section: null,
+    pronunciation: null,
+    splits: [],
+    timing: [],
+    strokes: [],
+    ...args,
+  }
+}
+
+describe('songTimeline', () => {
+  test('lines follow each other and blank lines take no time', () => {
+    const timeline = songTimeline({
+      lines: [
+        line({ id: 'a', text: 'one two' }),
+        line({ id: 'gap', text: '' }),
+        line({
+          id: 'b',
+          text: '',
+          chords: [{ id: 'c', name: 'G', at: 0, step: 0 }],
+        }),
+      ],
+    })
+    expect(timeline.lines.map((t) => [t.line.id, t.start])).toEqual([
+      ['a', 0],
+      ['b', LINE_STEPS],
+    ])
+    expect(timeline.length).toBe(LINE_STEPS * 2)
+    expect(lineStart({ timeline, lineId: 'gap' })).toBeNull()
+    expect(lineAt({ timeline, position: LINE_STEPS + 3.5 })).toMatchObject({
+      timed: { line: { id: 'b' } },
+      step: 3.5,
+    })
+    expect(lineAt({ timeline, position: LINE_STEPS * 2 })).toBeNull()
+  })
+})
+
+describe('wrapPosition', () => {
+  test('comes back round the loop once past its end', () => {
+    const loop = { from: 16, to: 32 }
+    expect(wrapPosition({ position: 10, loop })).toBe(10)
+    expect(wrapPosition({ position: 31.5, loop })).toBe(31.5)
+    expect(wrapPosition({ position: 32, loop })).toBe(16)
+    expect(wrapPosition({ position: 52, loop })).toBe(20)
+    expect(wrapPosition({ position: 52, loop: null })).toBe(52)
+  })
+})
+
+describe('loopBetween', () => {
+  test('widens to whole beats, either way round', () => {
+    expect(loopBetween({ a: 5, b: 18 })).toEqual({ from: 4, to: 20 })
+    expect(loopBetween({ a: 18, b: 5 })).toEqual({ from: 4, to: 20 })
+    expect(loopBetween({ a: 8, b: 8 })).toEqual({ from: 8, to: 12 })
+  })
+})
+
+describe('stepAtColumn', () => {
+  test('lands on the syllable or chord at or before the column', () => {
+    const l = line({
+      id: 'a',
+      text: 'one two',
+      timing: [
+        { at: 0, step: 0 },
+        { at: 4, step: 8 },
+      ],
+      chords: [{ id: 'c', name: 'G', at: 6, step: 12 }],
+    })
+    const rhythm = songTimeline({ lines: [l] }).lines[0]?.rhythm
+    if (!rhythm) throw new Error('no rhythm')
+    expect(stepAtColumn({ rhythm, line: l, column: 2 })).toBe(0)
+    expect(stepAtColumn({ rhythm, line: l, column: 5 })).toBe(8)
+    expect(stepAtColumn({ rhythm, line: l, column: 6 })).toBe(12)
+  })
+})
+
+describe('ballHits', () => {
+  test('lands on each syllable, and on the beat through long rests', () => {
+    const timeline = songTimeline({
+      lines: [
+        line({
+          id: 'a',
+          text: 'la la',
+          timing: [
+            { at: 0, step: 8 },
+            { at: 3, step: 10 },
+          ],
+        }),
+      ],
+    })
+    expect(ballHits(timeline)).toEqual([
+      // Counting in on the first syllable.
+      { position: 0, key: 'a:0' },
+      { position: 4, key: 'a:0' },
+      { position: 8, key: 'a:0' },
+      { position: 10, key: 'a:3' },
+      // Then resting on the last one to the end of the line.
+      { position: 12, key: 'a:3' },
+      { position: 16, key: 'a:3' },
+      { position: 20, key: 'a:3' },
+      { position: 24, key: 'a:3' },
+      { position: 28, key: 'a:3' },
+    ])
+  })
+
+  test('ballAt is part-way between landings', () => {
+    const hits = [
+      { position: 4, key: 'a' },
+      { position: 8, key: 'b' },
+    ]
+    expect(ballAt({ hits, position: 6 })).toEqual({
+      from: { position: 4, key: 'a' },
+      to: { position: 8, key: 'b' },
+      t: 0.5,
+    })
+    expect(ballAt({ hits, position: 0 })?.from.key).toBe('a')
+    expect(ballAt({ hits, position: 20 })).toMatchObject({ t: 0 })
+    expect(ballAt({ hits: [], position: 0 })).toBeNull()
+  })
+})

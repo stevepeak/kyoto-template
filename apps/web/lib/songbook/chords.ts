@@ -20,8 +20,8 @@ const PITCH: Record<string, number> = {
   B: 11,
 }
 
-/** How a transposed chord is spelled: the usual guitar names. */
-const SPELLING = [
+/** How chord roots are spelled: the usual guitar names. */
+export const CHORD_ROOTS = [
   'C',
   'C#',
   'D',
@@ -91,7 +91,7 @@ function parseChord(name: string): ParsedChord | null {
 }
 
 function spell(pitch: number): string {
-  return SPELLING[(pitch + 120) % 12] ?? 'C'
+  return CHORD_ROOTS[(pitch + 120) % 12] ?? 'C'
 }
 
 /** A chord moved by `semitones`; unparseable names come back unchanged. */
@@ -104,6 +104,15 @@ export function transposeChord(args: {
   const bass =
     chord.bass === null ? '' : `/${spell(chord.bass + args.semitones)}`
   return `${spell(chord.root + args.semitones)}${chord.quality}${bass}`
+}
+
+/** One spelling per chord, so `A#m` and `Bbm` compare equal; unparseable
+ * names come back trimmed. */
+export function normalizeChord(name: string): string {
+  const chord = parseChord(name)
+  if (!chord) return name.trim()
+  const bass = chord.bass === null ? '' : `/${spell(chord.bass)}`
+  return `${spell(chord.root)}${chord.quality}${bass}`
 }
 
 /** The shape a guitarist plays for `name` with a capo on fret `capo`. */

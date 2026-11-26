@@ -9,10 +9,13 @@
 //
 // A chord is played at its own `step`, or with the syllable under it.
 //
+// Strokes (guitar strums, down or up) sit on steps of their own and don't
+// follow the words.
+//
 // TODO: lines are a fixed 2 bars of 4/4. A per-song time signature and
 // per-line length would change `STEPS_PER_BAR` and `LINE_STEPS`.
 
-import type { LyricLine, LyricSheet } from './lyrics'
+import type { LyricLine, LyricSheet, StrokeDirection } from './lyrics'
 
 export const STEPS_PER_BAR = 16
 export const LINE_STEPS = STEPS_PER_BAR * 2
@@ -294,6 +297,35 @@ export function joinSyllable(args: {
         splits: line.splits.filter((at) => at !== args.start),
         timing: pinnedTiming(syllables).filter((t) => t.at !== args.start),
       }
+    },
+  })
+}
+
+/** Down, then up, then none: what clicking a stroke's step turns it into. */
+export function nextStroke(
+  direction: StrokeDirection | null,
+): StrokeDirection | null {
+  if (direction === null) return 'down'
+  if (direction === 'down') return 'up'
+  return null
+}
+
+/** Strums the line at `step`, or with `null` clears that step. */
+export function setStroke(args: {
+  sheet: LyricSheet
+  lineId: string
+  step: number
+  direction: StrokeDirection | null
+}): LyricSheet {
+  const { step, direction } = args
+  if (step < 0 || step >= LINE_STEPS) return args.sheet
+  return updateLine({
+    sheet: args.sheet,
+    lineId: args.lineId,
+    update: (line) => {
+      const strokes = line.strokes.filter((s) => s.step !== step)
+      if (direction) strokes.push({ step, direction })
+      return { ...line, strokes: strokes.sort((a, b) => a.step - b.step) }
     },
   })
 }

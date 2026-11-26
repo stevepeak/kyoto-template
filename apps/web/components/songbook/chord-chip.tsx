@@ -1,8 +1,10 @@
 'use client'
 
-import { type PointerEvent, useState } from 'react'
+import type { PointerEvent } from 'react'
 
 import type { Chord } from '@/lib/songbook/lyrics'
+
+import { ChordInput } from './chord-input'
 
 interface ChordChipProps {
   chord: Chord
@@ -17,7 +19,7 @@ const CHIP_CLASS =
   'absolute top-0 -ml-1 rounded px-1 font-mono text-sm leading-6 font-bold text-blue-700 dark:text-blue-400'
 
 /** A chord over the lyrics, positioned by character. Drag it to move it;
- * click it to rename it. */
+ * click it to pick another chord (or clear it to remove it). */
 export function ChordChip({
   chord,
   isEditing,
@@ -25,30 +27,23 @@ export function ChordChip({
   onPointerDown,
   onRename,
 }: ChordChipProps) {
-  const [draft, setDraft] = useState(chord.name)
   const left = `${chord.at}ch`
 
   if (isEditing) {
     return (
-      <input
-        autoFocus
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={() => onRename(draft)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') {
-            e.preventDefault()
-            onRename(draft)
-          } else if (e.key === 'Escape') {
-            onRename(chord.name)
-          }
-        }}
-        maxLength={12}
-        placeholder="C"
-        aria-label="Chord name"
-        style={{ left, width: `${Math.max(draft.length, 2) + 2}ch` }}
-        className={`${CHIP_CLASS} z-10 bg-background ring-1 ring-blue-500 outline-none ring-inset`}
-      />
+      <span className="absolute top-0 z-10 -ml-1" style={{ left }}>
+        <ChordInput
+          autoFocus
+          initial={chord.name}
+          allowEmpty
+          onCommit={onRename}
+          onCancel={() => onRename(chord.name)}
+          placeholder="C"
+          aria-label="Chord name"
+          inputStyle={{ width: `${Math.max(chord.name.length, 3) + 3}ch` }}
+          className="rounded bg-background px-1 font-mono text-sm leading-6 font-bold text-blue-700 ring-1 ring-blue-500 outline-none ring-inset dark:text-blue-400"
+        />
+      </span>
     )
   }
 

@@ -85,6 +85,7 @@ function sheet(): LyricSheet {
         pronunciation: 'ah-MAY-zing',
         splits: [],
         timing: [],
+        strokes: [],
       },
       {
         id: 'b',
@@ -94,6 +95,7 @@ function sheet(): LyricSheet {
         pronunciation: null,
         splits: [],
         timing: [],
+        strokes: [],
       },
     ],
   }

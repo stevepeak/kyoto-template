@@ -1,0 +1,1 @@
+ALTER TABLE `sample` ADD `kind` text DEFAULT 'riff' NOT NULL;

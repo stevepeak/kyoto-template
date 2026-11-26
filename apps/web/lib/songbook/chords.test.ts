@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import {
+  normalizeChord,
   capoShape,
   concertChord,
   sheetChords,
@@ -58,6 +59,7 @@ test('sheetChords lists each chord once, in playing order', () => {
         pronunciation: null,
         splits: [],
         timing: [],
+        strokes: [],
         chords: [
           { id: '2', name: 'Fm', at: 4, step: null },
           { id: '1', name: 'Eb', at: 0, step: null },
@@ -70,6 +72,7 @@ test('sheetChords lists each chord once, in playing order', () => {
         pronunciation: null,
         splits: [],
         timing: [],
+        strokes: [],
         chords: [
           { id: '3', name: 'Eb', at: 0, step: null },
           { id: '4', name: 'G', at: 3, step: null },
@@ -78,4 +81,12 @@ test('sheetChords lists each chord once, in playing order', () => {
     ],
   }
   expect(sheetChords(sheet)).toEqual(['Eb', 'Fm', 'G'])
+})
+
+describe('normalizeChord', () => {
+  test('spells enharmonic chords the same way', () => {
+    expect(normalizeChord('A#m')).toBe(normalizeChord('Bbm'))
+    expect(normalizeChord(' D/F# ')).toBe('D/F#')
+    expect(normalizeChord('N.C.')).toBe('N.C.')
+  })
 })

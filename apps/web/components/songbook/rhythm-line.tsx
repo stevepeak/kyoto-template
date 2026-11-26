@@ -1,10 +1,14 @@
 'use client'
 
-import { Link2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Link2 } from 'lucide-react'
 import { type KeyboardEvent, useRef } from 'react'
 
 import { capoShape } from '@/lib/songbook/chords'
-import type { LyricLine, LyricSheet } from '@/lib/songbook/lyrics'
+import type {
+  LyricLine,
+  LyricSheet,
+  StrokeDirection,
+} from '@/lib/songbook/lyrics'
 import {
   countAt,
   joinSyllable,
@@ -12,13 +16,21 @@ import {
   lineRhythm,
   moveChord,
   moveSyllable,
+  nextStroke,
+  setStroke,
   splitSyllable,
   STEPS_PER_BAR,
 } from '@/lib/songbook/rhythm'
 
+import { BeatsPlayhead } from './beats-playhead'
 import { startStepDrag } from './step-drag'
 import { SyllableSplitter } from './syllable-splitter'
 import type { ChangeOptions } from './use-undo-history'
+
+/** Lines of the Beats view mark their grid with this, for seeking. */
+export const PLAY_LINE_ATTR = 'data-play-line'
+/** The count along the top of a line, where dragging selects a loop. */
+export const RULER_ATTR = 'data-beats-ruler'
 
 /** What's focused in the Rhythm view. */
 export type RhythmTarget =
@@ -51,6 +63,15 @@ function cellStyle(group: { step: number; span: number }) {
   }
 }
 
+/** The stroke a key sets on a focused step: ↓/D down, ↑/U up, Backspace
+ * clears. `undefined` for other keys. */
+function strokeKey(event: KeyboardEvent): StrokeDirection | null | undefined {
+  if (event.key === 'ArrowDown' || event.key === 'd') return 'down'
+  if (event.key === 'ArrowUp' || event.key === 'u') return 'up'
+  if (event.key === 'Backspace' || event.key === 'Delete') return null
+  return undefined
+}
+
 /** How far ←/→ moves a chip, in 16ths. */
 function nudge(event: KeyboardEvent): number | null {
   if (event.key === 'ArrowLeft') return -1
@@ -65,6 +86,8 @@ const CHIP_CLASS =
 interface RhythmLineProps {
   sheet: LyricSheet
   line: LyricLine
+  /** Where the line starts in the song, or null if it takes no time. */
+  start: number | null
   onChange: (sheet: LyricSheet, change: ChangeOptions) => void
   capo: number
   selected: RhythmTarget | null
@@ -83,6 +106,7 @@ interface RhythmLineProps {
 export function RhythmLine({
   sheet,
   line,
+  start,
   onChange,
   capo,
   selected,
@@ -95,7 +119,9 @@ export function RhythmLine({
   const gridRef = useRef<HTMLDivElement>(null)
   const { syllables, chords } = lineRhythm(line)
   const lineId = line.id
+  const strokeAt = new Map(line.strokes.map((s) => [s.step, s.direction]))
   const keyOf = (start: number) => `${lineId}:${start}`
+  const chordKeyOf = (chordId: string) => `${lineId}:chord:${chordId}`
 
   const selectedStep = (() => {
     if (selected?.lineId !== lineId) return null
@@ -104,6 +130,15 @@ export function RhythmLine({
     }
     return chords.find((c) => c.id === selected.chordId)?.step ?? null
   })()
+
+  const strum = (step: number, direction: StrokeDirection | null) => {
+    const { count, bar } = countAt(step)
+    onChange(setStroke({ sheet, lineId, step, direction }), {
+      label: direction
+        ? `Strummed ${direction} on ${count}, bar ${bar}`
+        : `Cleared the strum on ${count}, bar ${bar}`,
+    })
+  }
 
   const join = (start: number) => {
     const previous = syllables.findLast((s) => s.start < start)
@@ -126,9 +161,18 @@ export function RhythmLine({
           {line.section}
         </div>
       )}
-      <div className="overflow-x-auto">
-        <div ref={gridRef} className="min-w-[44rem] font-mono">
-          <div className={GRID_CLASS} aria-hidden="true">
+      <div className="overflow-x-auto rounded-md border border-border bg-card px-1 pb-1 shadow-xs">
+        <div
+          ref={gridRef}
+          {...{ [PLAY_LINE_ATTR]: line.id }}
+          className="relative min-w-[44rem] font-mono"
+        >
+          {start === null ? null : <BeatsPlayhead start={start} />}
+          <div
+            {...{ [RULER_ATTR]: '' }}
+            className={`${GRID_CLASS} cursor-ew-resize touch-none select-none`}
+            aria-hidden="true"
+          >
             {RULER.map((step) => {
               const isBeat = step % 4 === 0
               const isHere = step === selectedStep
@@ -163,6 +207,7 @@ export function RhythmLine({
                   return (
                     <button
                       key={chord.id}
+                      ref={(chip) => chipRef(chordKeyOf(chord.id), chip)}
                       type="button"
                       aria-label={`Chord ${name}, on ${count}, bar ${bar}`}
                       onFocus={() => {
@@ -186,6 +231,9 @@ export function RhythmLine({
                                 merge: true,
                               },
                             )
+                            // The move can land the chip in a new element;
+                            // keep focus on it.
+                            focusLater(chordKeyOf(chord.id))
                           },
                         })
                       }}
@@ -206,6 +254,7 @@ export function RhythmLine({
                             group: `nudge:${chord.id}`,
                           },
                         )
+                        focusLater(chordKeyOf(chord.id))
                       }}
                       className={`${CHIP_CLASS} font-bold text-blue-700 dark:text-blue-400`}
                     >
@@ -217,7 +266,43 @@ export function RhythmLine({
             ))}
           </div>
 
-          <div className={`${GRID_CLASS} border-b border-border`}>
+          <div className={GRID_CLASS}>
+            {RULER.map((step) => {
+              const direction = strokeAt.get(step) ?? null
+              const { count, bar } = countAt(step)
+              const Arrow = direction === 'up' ? ArrowUp : ArrowDown
+              return (
+                <button
+                  key={step}
+                  type="button"
+                  // Only strums are tab stops; empty steps are a click away.
+                  tabIndex={direction ? 0 : -1}
+                  aria-label={`${direction ? `Strum ${direction}` : 'No strum'} on ${count}, bar ${bar}`}
+                  onClick={() => strum(step, nextStroke(direction))}
+                  onKeyDown={(event) => {
+                    const next = strokeKey(event)
+                    if (next === undefined) return
+                    event.preventDefault()
+                    if (next !== direction) strum(step, next)
+                  }}
+                  className={`group/stroke flex h-6 items-center justify-center outline-none ring-inset hover:bg-muted focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                    direction === 'up'
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : 'text-foreground'
+                  }`}
+                >
+                  <Arrow
+                    aria-hidden="true"
+                    className={`size-3.5 ${
+                      direction ? '' : 'opacity-0 group-hover/stroke:opacity-30'
+                    }`}
+                  />
+                </button>
+              )
+            })}
+          </div>
+
+          <div className={GRID_CLASS}>
             {byStep(syllables).map((group) => (
               <div
                 key={group.step}
@@ -306,6 +391,7 @@ export function RhythmLine({
                                   merge: true,
                                 },
                               )
+                              focusLater(keyOf(syllable.start))
                             },
                           })
                         }}
@@ -326,6 +412,7 @@ export function RhythmLine({
                                 group: `nudge:${lineId}:${syllable.start}`,
                               },
                             )
+                            focusLater(keyOf(syllable.start))
                           } else if (
                             event.key === 'Enter' &&
                             syllable.text.length > 1

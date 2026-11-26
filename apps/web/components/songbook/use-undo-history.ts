@@ -62,8 +62,6 @@ export function useUndoHistory<T>(args: { initial: () => T }): {
   change: (update: (current: T) => T, options: ChangeOptions) => void
   /** What each step undo would take back, oldest first. */
   changes: string[]
-  /** Forgets every step, e.g. once the state is saved. */
-  clear: () => void
 } {
   const [history, setHistory] = useState<History<T>>(() => ({
     past: [],
@@ -140,19 +138,9 @@ export function useUndoHistory<T>(args: { initial: () => T }): {
     })
   }
 
-  const clear = () => {
-    setHistory((h) => ({
-      past: [],
-      present: h.present,
-      future: [],
-      last: null,
-    }))
-  }
-
   return {
     state: history.present,
     change,
     changes: history.past.map((step) => step.label),
-    clear,
   }
 }

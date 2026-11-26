@@ -8,7 +8,14 @@ import * as schema from './schema'
 // Export schema and all its contents
 export { schema }
 export type { AuditEventDetail, AuditEventType } from './audit-schema'
-export type { Chord, LyricLine, LyricSheet, SyllableTime } from './song-schema'
+export type {
+  Chord,
+  LyricLine,
+  LyricSheet,
+  Stroke,
+  StrokeDirection,
+  SyllableTime,
+} from './song-schema'
 
 export { D1_LIMITS } from './d1-limits'
 

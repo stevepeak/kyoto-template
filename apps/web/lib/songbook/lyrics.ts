@@ -13,10 +13,16 @@
 // follow text edits like chords do; `rhythm.ts` turns them into syllables
 // placed in time for the Rhythm view.
 
-import type { Chord, LyricLine, LyricSheet } from '@app/db'
+import type {
+  Chord,
+  LyricLine,
+  LyricSheet,
+  Stroke,
+  StrokeDirection,
+} from '@app/db'
 
 // The shape is stored as JSON on `song.lyrics`, so it is defined with the schema.
-export type { Chord, LyricLine, LyricSheet }
+export type { Chord, LyricLine, LyricSheet, Stroke, StrokeDirection }
 
 /** Suggested section labels. */
 export const SECTION_PRESETS = [
@@ -44,6 +50,7 @@ function newLine(args: {
     pronunciation: null,
     splits: args.splits ?? [],
     timing: [],
+    strokes: [],
   }
 }
 
@@ -59,6 +66,7 @@ export function emptySheet(): LyricSheet {
         pronunciation: null,
         splits: [],
         timing: [],
+        strokes: [],
       },
     ],
   }

@@ -26,6 +26,8 @@ declare global {
     AVATARS: R2Bucket
     // R2: documents for 007's extract_text / create_document (tool previews).
     UPLOADS: R2Bucket
+    // R2: songbook samples (WAV), served back through /api/samples.
+    SAMPLES: R2Bucket
 
     // Workers AI + Browser Rendering — extract_text's toMarkdown and OCR.
     AI: Ai

@@ -21,14 +21,15 @@ export function startStepDrag(args: {
   const cell = grid.getBoundingClientRect().width / LINE_STEPS
   if (!cell) return
 
-  const chip = event.currentTarget
   const startX = event.clientX
   const dragId = `${event.pointerId}:${event.timeStamp}`
   let isDragging = false
   let lastDelta: number | null = null
-  chip.setPointerCapture(event.pointerId)
 
+  // Moving re-renders the chip into another cell, which can replace its
+  // element, so the drag follows the pointer on the window instead.
   const move = (e: globalThis.PointerEvent) => {
+    if (e.pointerId !== event.pointerId) return
     const dx = e.clientX - startX
     if (!isDragging && Math.abs(dx) < DRAG_THRESHOLD) return
     isDragging = true
@@ -37,12 +38,13 @@ export function startStepDrag(args: {
     lastDelta = delta
     args.onMove({ delta, ripple: e.shiftKey, dragId })
   }
-  const up = () => {
-    chip.removeEventListener('pointermove', move)
-    chip.removeEventListener('pointerup', up)
-    chip.removeEventListener('pointercancel', up)
+  const up = (e: globalThis.PointerEvent) => {
+    if (e.pointerId !== event.pointerId) return
+    window.removeEventListener('pointermove', move)
+    window.removeEventListener('pointerup', up)
+    window.removeEventListener('pointercancel', up)
   }
-  chip.addEventListener('pointermove', move)
-  chip.addEventListener('pointerup', up)
-  chip.addEventListener('pointercancel', up)
+  window.addEventListener('pointermove', move)
+  window.addEventListener('pointerup', up)
+  window.addEventListener('pointercancel', up)
 }

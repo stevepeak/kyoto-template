@@ -4,6 +4,7 @@ import {
   primaryKey,
   sqliteTable,
   text,
+  uniqueIndex,
 } from 'drizzle-orm/sqlite-core'
 
 import { sql } from 'drizzle-orm'
@@ -29,6 +30,12 @@ export type Chord = {
  * start of the line (see `apps/web/lib/songbook/rhythm.ts`). */
 export type SyllableTime = { at: number; step: number }
 
+export const STROKE_DIRECTIONS = ['down', 'up'] as const
+export type StrokeDirection = (typeof STROKE_DIRECTIONS)[number]
+
+/** A strum of the guitar at `step`, in 16ths from the start of the line. */
+export type Stroke = { step: number; direction: StrokeDirection }
+
 export type LyricLine = {
   id: string
   text: string
@@ -42,6 +49,9 @@ export type LyricLine = {
   splits: number[]
   /** Syllables placed in time; the rest are spread between them. */
   timing: SyllableTime[]
+  /** Strums, one per step at most, sorted by step. Not anchored to the text,
+   * so they stay put as the words are edited. */
+  strokes: Stroke[]
 }
 
 /** A song's lyrics with chords, stored as JSON on `song.lyrics`. */
@@ -60,6 +70,8 @@ export const song = sqliteTable(
     /** The key the song is played in, e.g. `G` or `Am`. */
     key: text('key'),
     capo: integer('capo').notNull().default(0),
+    /** Tempo in beats per minute, for the metronome; `null` until set. */
+    bpm: integer('bpm'),
     type: text('type', { enum: SONG_TYPES }),
     youtubeUrl: text('youtube_url'),
     spotifyUrl: text('spotify_url'),
@@ -153,3 +165,92 @@ export const subscriber = sqliteTable('subscriber', {
   email: text('email').notNull().unique(),
   createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
 })
+
+/** A sound source samples are grouped under, e.g. "Harmonium" or "Guitar". */
+export const instrument = sqliteTable(
+  'instrument',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    /** The key it's tuned to, for fixed-pitch instruments like a flute or
+     * hang drum, e.g. `D minor`; `null` when it plays in any key. */
+    key: text('key'),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (t) => [index('instrument_user_idx').on(t.userId)],
+)
+
+export const SAMPLE_KINDS = ['note', 'chord', 'riff'] as const
+export type SampleKind = (typeof SAMPLE_KINDS)[number]
+
+/**
+ * A recorded sound on an instrument, stored as WAV in the SAMPLES R2 bucket
+ * under `<userId>/<uuid>` (`r2Key`). Its `kind` says what it is:
+ * - `note`: one pitch (`note`, e.g. `C4`), repitched across the keyboard by
+ *   `Tone.Sampler`; `name` is the pitch.
+ * - `chord`: one chord (`chord`, e.g. `Am`); `name` is the chord.
+ * - `riff`: a phrase, known by its `name`.
+ */
+export const sample = sqliteTable(
+  'sample',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    instrumentId: text('instrument_id')
+      .notNull()
+      .references(() => instrument.id, { onDelete: 'cascade' }),
+    kind: text('kind', { enum: SAMPLE_KINDS }).notNull().default('riff'),
+    name: text('name').notNull(),
+    r2Key: text('r2_key').notNull(),
+    durationMs: integer('duration_ms').notNull(),
+    /** Set only for a `note`. */
+    note: text('note'),
+    /** Set only for a `chord`. */
+    chord: text('chord'),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (t) => [
+    index('sample_user_idx').on(t.userId),
+    index('sample_instrument_idx').on(t.instrumentId),
+  ],
+)
+
+/**
+ * A chord a user added beyond the standard catalog
+ * (`apps/web/lib/songbook/chord-catalog.ts`), e.g. `D/F#` or `Gsus2/B`.
+ * Names are stored as `normalizeChord` spells them, so lookups match.
+ */
+export const customChord = sqliteTable(
+  'custom_chord',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (t) => [uniqueIndex('custom_chord_user_name_idx').on(t.userId, t.name)],
+)
+
+/**
+ * A tag a user has saved, applied to songs by name (`song.tags`). Songs
+ * saved with a new tag add it here; renaming or deleting one updates songs.
+ */
+export const songTag = sqliteTable(
+  'song_tag',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (t) => [uniqueIndex('song_tag_user_name_idx').on(t.userId, t.name)],
+)

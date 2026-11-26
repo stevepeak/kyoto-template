@@ -11,14 +11,21 @@ import {
 } from 'react'
 
 import type { LyricLine } from '@/lib/songbook/lyrics'
+import type { TimedLine } from '@/lib/songbook/timeline'
 
 import { ChordChip } from './chord-chip'
+import { ChordsPlayMarker } from './chords-play-marker'
 import { SectionLabel } from './section-label'
 import { LINE_ATTR } from './use-chord-drag'
 import { UNDO_HISTORY_ATTR } from './use-undo-history'
 
+/** The lyric text field of a line, where a double-click plays from. */
+export const LYRIC_TEXT_ATTR = 'data-lyric-text'
+
 interface LyricLineRowProps {
   line: LyricLine
+  /** The line as it's played, or null if it takes no time. */
+  timed: TimedLine | null
   isOnlyLine: boolean
   editingChordId: string | null
   draggingChordId: string | null
@@ -47,6 +54,7 @@ interface LyricLineRowProps {
  * the same monospace font, so a chord's `at` is its column in `ch`. */
 export function LyricLineRow({
   line,
+  timed,
   isOnlyLine,
   editingChordId,
   draggingChordId,
@@ -116,6 +124,7 @@ export function LyricLineRow({
           className="relative w-full font-mono text-sm"
           style={{ minWidth: `${widest + 4}ch` }}
         >
+          {timed ? <ChordsPlayMarker timed={timed} /> : null}
           <div
             onClick={(e) => {
               const at = columnUnder(e)
@@ -154,7 +163,7 @@ export function LyricLineRow({
             onChange={(e) => onTextChange(e.target.value)}
             onKeyDown={onKeyDown}
             onPaste={onPaste}
-            {...{ [UNDO_HISTORY_ATTR]: '' }}
+            {...{ [UNDO_HISTORY_ATTR]: '', [LYRIC_TEXT_ATTR]: '' }}
             spellCheck
             aria-label="Lyric line"
             placeholder={isOnlyLine ? 'Start typing lyrics…' : undefined}

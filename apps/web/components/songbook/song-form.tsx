@@ -1,7 +1,7 @@
 'use client'
 
 import type { schema } from '@app/db'
-import { ArrowLeft, Check, Play, Plus } from 'lucide-react'
+import { ArrowLeft, Check, Loader2, Pause, Play, Plus } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
@@ -11,6 +11,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react'
 import { toast } from 'sonner'
 
@@ -26,9 +27,11 @@ import { trpc } from '@/lib/trpc'
 import { ChangeList } from './change-list'
 import { ChordSummary } from './chord-summary'
 import { type LinkField, ListenLinks, ListenPlayer } from './listen-links'
+import { createPlaybackStore } from './playback-store'
 import { SongActionsMenu } from './song-actions-menu'
 import { SongChart } from './song-chart'
 import { TagInput } from './tag-input'
+import { PlaybackContext } from './use-playback'
 import {
   type ChangeOptions,
   UNDO_HISTORY_ATTR,
@@ -36,12 +39,17 @@ import {
 } from './use-undo-history'
 
 const TITLE_MAX = 200
+/** Edits are saved this long after the last one. */
+const AUTOSAVE_MS = 800
+/** The metronome's tempo for a song that hasn't set one. */
+const DEFAULT_BPM = 80
 
 const EMPTY_SONG: SongFormValues = {
   title: '',
   artist: null,
   key: null,
   capo: 0,
+  bpm: null,
   type: null,
   youtubeUrl: null,
   spotifyUrl: null,
@@ -50,6 +58,27 @@ const EMPTY_SONG: SongFormValues = {
   meaning: null,
   tags: [],
   lyrics: null,
+}
+
+/** Whether a key press is going into a text field. */
+function isTyping(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  return (
+    target.isContentEditable ||
+    target.tagName === 'INPUT' ||
+    target.tagName === 'TEXTAREA' ||
+    target.tagName === 'SELECT'
+  )
+}
+
+/** Why the title can't be saved, or null if it can. */
+function titleProblem(title: string): string | null {
+  const trimmed = title.trim()
+  if (!trimmed) return 'Give the song a title.'
+  if (trimmed.length > TITLE_MAX) {
+    return `Keep the title under ${TITLE_MAX} characters.`
+  }
+  return null
 }
 
 /** What gets saved, as a string, so the form can tell when it has changed. */
@@ -66,6 +95,8 @@ export type SongFormValues = {
   artist: string | null
   key: string | null
   capo: number
+  /** Tempo for the metronome; `null` until set. */
+  bpm: number | null
   type: schema.SongType | null
   youtubeUrl: string | null
   spotifyUrl: string | null
@@ -92,7 +123,6 @@ export function SongForm({ songId, initial }: SongFormProps) {
     state: doc,
     change,
     changes,
-    clear,
   } = useUndoHistory({
     initial: () => ({
       values: initial ?? EMPTY_SONG,
@@ -130,11 +160,13 @@ export function SongForm({ songId, initial }: SongFormProps) {
   const current = snapshot({ values, lyrics })
   const isDirty = current !== saved
   const savingRef = useRef(current)
+  // A save that failed isn't retried until the song changes again.
+  const [failed, setFailed] = useState<string | null>(null)
+  const problem = titleProblem(values.title)
   // About stays out of the undo history, so the change list notes it here.
-  const [savedMeaning, setSavedMeaning] = useState(meaning)
-  const savingMeaningRef = useRef(meaning)
-  const unsaved =
-    (meaning ?? '') === (savedMeaning ?? '')
+  const [initialMeaning] = useState(meaning)
+  const edits =
+    (meaning ?? '') === (initialMeaning ?? '')
       ? changes
       : [...changes, 'Edited About this song']
   // "About this song" (`meaning`) shows as a pill until it has text or is opened.
@@ -146,6 +178,40 @@ export function SongForm({ songId, initial }: SongFormProps) {
   const [viewCapo, setViewCapo] = useState(0)
   // The listen link playing in the embedded player, above the chords.
   const [playing, setPlaying] = useState<LinkField | null>(null)
+  // The metronome every view of the chart plays along with.
+  // Its tempo is saved with the song, so a change is an edit like any other.
+  const [playback] = useState(() => {
+    return createPlaybackStore({
+      bpm: values.bpm ?? DEFAULT_BPM,
+      onBpmChange: (bpm) => {
+        set({ bpm }, { label: `Set the tempo to ${bpm} bpm`, group: 'bpm' })
+      },
+    })
+  })
+  useEffect(() => () => playback.dispose(), [playback])
+  // Undo and redo change the tempo too.
+  useEffect(() => {
+    playback.setBpm(values.bpm ?? DEFAULT_BPM)
+  }, [playback, values.bpm])
+  // Space plays and pauses, unless it's typing a space.
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== ' ' || event.repeat || event.isComposing) return
+      if (event.metaKey || event.ctrlKey || event.altKey) return
+      if (isTyping(event.target)) return
+      // Not also pressing the focused button.
+      event.preventDefault()
+      if (playback.getState().isPlaying) playback.pause()
+      else playback.play()
+    }
+    document.addEventListener('keydown', handleKeyDown)
+    return () => document.removeEventListener('keydown', handleKeyDown)
+  }, [playback])
+  const isPlayingAlong = useSyncExternalStore(
+    playback.subscribe,
+    () => playback.getState().isPlaying,
+    () => false,
+  )
 
   // A new song is kept as a draft in this browser until it's saved or
   // cancelled, so leaving the page doesn't lose it.
@@ -162,38 +228,73 @@ export function SongForm({ songId, initial }: SongFormProps) {
     },
     onError,
   })
-  // Editing stays on the song's page.
+  // Editing stays on the song's page. The song's own query isn't refetched:
+  // this form already holds what was saved.
   const update = trpc.songs.update.useMutation({
     onSuccess: async () => {
       setSaved(savingRef.current)
-      setSavedMeaning(savingMeaningRef.current)
-      // Saved edits leave the change list, and undo starts from here.
-      clear()
-      await utils.songs.invalidate()
+      await utils.songs.list.invalidate()
       await utils.events.invalidate()
     },
-    onError,
+    onError: () => {
+      setFailed(savingRef.current)
+      onError()
+    },
   })
   const isSaving = create.isPending || update.isPending
 
+  // An existing song saves itself shortly after each edit.
+  const canAutosave =
+    Boolean(songId) &&
+    isDirty &&
+    problem === null &&
+    !update.isPending &&
+    current !== failed
+  const saveRef = useRef(() => {})
+  // Edits not yet saved, for saving on the way out of the page.
+  const pendingRef = useRef<{ id: string; song: SongFormValues } | null>(null)
+  useLayoutEffect(() => {
+    const song = { ...values, lyrics: sheetToSave(lyrics) }
+    saveRef.current = () => {
+      if (!songId) return
+      savingRef.current = current
+      update.mutate({ ...song, id: songId })
+    }
+    pendingRef.current =
+      songId && isDirty && problem === null ? { id: songId, song } : null
+  })
+  useEffect(() => {
+    if (!canAutosave) return
+    const timer = setTimeout(() => saveRef.current(), AUTOSAVE_MS)
+    return () => clearTimeout(timer)
+  }, [canAutosave, current])
+  // Leaving the page mid-edit still saves it.
+  useEffect(() => {
+    return () => {
+      const pending = pendingRef.current
+      if (!pending) return
+      void utils.client.songs.update
+        .mutate({ ...pending.song, id: pending.id })
+        .then(() => utils.songs.invalidate())
+    }
+  }, [utils])
+  // Closing the tab can't wait for a save, so the browser asks first.
+  useEffect(() => {
+    if (!songId || !isDirty) return
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [songId, isDirty])
+
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault()
-    const title = values.title.trim()
-    if (!title) {
-      toast.error('Give the song a title.')
+    if (problem) {
+      toast.error(problem)
       titleRef.current?.focus()
       return
     }
-    if (title.length > TITLE_MAX) {
-      toast.error(`Keep the title under ${TITLE_MAX} characters.`)
-      titleRef.current?.focus()
-      return
-    }
-    const song = { ...values, lyrics: sheetToSave(lyrics) }
-    savingRef.current = current
-    savingMeaningRef.current = meaning
-    if (songId) update.mutate({ ...song, id: songId })
-    else create.mutate(song)
+    if (songId) saveRef.current()
+    else create.mutate({ ...values, lyrics: sheetToSave(lyrics) })
   }
 
   return (
@@ -217,33 +318,40 @@ export function SongForm({ songId, initial }: SongFormProps) {
           {values.title.trim() || (songId ? 'Untitled song' : 'New song')}
         </span>
         <div className="flex items-center gap-2">
-          <ChangeList changes={unsaved} />
-          {songId && !isDirty ? (
-            <span className="inline-flex items-center gap-1.5 px-2 text-sm text-muted-foreground">
-              <Check className="h-4 w-4" aria-hidden="true" />
-              Saved
-            </span>
+          <ChangeList changes={edits} />
+          {songId ? (
+            <SaveStatus
+              isDirty={isDirty}
+              problem={problem}
+              hasFailed={failed === current && !update.isPending}
+            />
           ) : (
             <button
               type="submit"
               disabled={isSaving}
-              className={songId ? secondaryButtonClass : primaryButtonClass}
+              className={primaryButtonClass}
             >
-              {songId ? 'Save changes' : 'Add song'}
+              Add song
             </button>
           )}
           {songId ? (
             <>
-              {/* TODO: Play along — play the YouTube/Spotify recording while
-                  the chart follows along (see the Song Page Layout canvas). */}
+              {/* TODO: play the YouTube/Spotify recording in time with the
+                  metronome (see the Song Page Layout canvas). */}
               <button
                 type="button"
-                disabled
-                title="Coming soon"
+                onClick={() => {
+                  if (isPlayingAlong) playback.pause()
+                  else playback.play()
+                }}
                 className={primaryButtonClass}
               >
-                <Play className="h-4 w-4" aria-hidden="true" />
-                Play along
+                {isPlayingAlong ? (
+                  <Pause className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <Play className="h-4 w-4" aria-hidden="true" />
+                )}
+                {isPlayingAlong ? 'Pause' : 'Play along'}
               </button>
               <SongActionsMenu songId={songId} />
             </>
@@ -267,7 +375,8 @@ export function SongForm({ songId, initial }: SongFormProps) {
             )
           }}
           onKeyDown={(e) => {
-            // Single line: Enter saves instead of adding a line break.
+            // Single line: Enter adds a new song, or saves an existing one
+            // now, instead of adding a line break.
             if (e.key === 'Enter') {
               e.preventDefault()
               e.currentTarget.closest('form')?.requestSubmit()
@@ -346,13 +455,56 @@ export function SongForm({ songId, initial }: SongFormProps) {
 
       <ChordSummary sheet={lyrics} capo={viewCapo} onCapoChange={setViewCapo} />
 
-      <SongChart
-        sheet={lyrics}
-        onChange={(sheet, options) => {
-          change((d) => ({ ...d, lyrics: sheet }), options)
-        }}
-        capo={viewCapo}
-      />
+      <PlaybackContext value={playback}>
+        <SongChart
+          sheet={lyrics}
+          onChange={(sheet, options) => {
+            change((d) => ({ ...d, lyrics: sheet }), options)
+          }}
+          capo={viewCapo}
+        />
+      </PlaybackContext>
     </form>
+  )
+}
+
+interface SaveStatusProps {
+  isDirty: boolean
+  /** Why the song can't be saved yet, e.g. it has no title. */
+  problem: string | null
+  hasFailed: boolean
+}
+
+/** The page bar's autosave state; a failed save can be retried. */
+function SaveStatus({ isDirty, problem, hasFailed }: SaveStatusProps) {
+  const className =
+    'inline-flex items-center gap-1.5 px-2 text-sm text-muted-foreground'
+  if (problem) {
+    return (
+      <span className={`${className} text-amber-700 dark:text-amber-400`}>
+        Not saved · {problem}
+      </span>
+    )
+  }
+  if (hasFailed) {
+    return (
+      <button type="submit" className={secondaryButtonClass}>
+        Couldn’t save · Retry
+      </button>
+    )
+  }
+  if (isDirty) {
+    return (
+      <span className={className}>
+        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+        Saving…
+      </span>
+    )
+  }
+  return (
+    <span className={className}>
+      <Check className="h-4 w-4" aria-hidden="true" />
+      Saved
+    </span>
   )
 }

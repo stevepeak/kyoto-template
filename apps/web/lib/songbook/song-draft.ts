@@ -13,6 +13,8 @@ const draftSchema: z.ZodType<SongFormValues> = z.object({
   artist: z.string().nullable(),
   key: z.string().nullable(),
   capo: z.number(),
+  // Drafts kept before tempo was saved have none.
+  bpm: z.number().nullable().default(null),
   // The server checks the enum on save.
   type: z
     .custom<schema.SongType>((value) => typeof value === 'string')
@@ -42,6 +44,14 @@ const draftSchema: z.ZodType<SongFormValues> = z.object({
           splits: z.array(z.number()).default([]),
           timing: z
             .array(z.object({ at: z.number(), step: z.number() }))
+            .default([]),
+          strokes: z
+            .array(
+              z.object({
+                step: z.number(),
+                direction: z.enum(['down', 'up']),
+              }),
+            )
             .default([]),
         }),
       ),

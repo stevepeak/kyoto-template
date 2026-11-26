@@ -1,4 +1,4 @@
-import { Plus } from 'lucide-react'
+import { Plus, Tags } from 'lucide-react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 
@@ -16,16 +16,25 @@ export default function SongsPage() {
             Songs
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Your songbook: search it, or filter by key and artist.
+            Your songbook: search it, or filter by key, artist and tag.
           </p>
         </div>
-        <Link
-          href="/songs/new"
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary-hover"
-        >
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          New song
-        </Link>
+        <div className="flex shrink-0 items-center gap-2">
+          <Link
+            href="/songs/tags"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted"
+          >
+            <Tags className="h-4 w-4" aria-hidden="true" />
+            Manage tags
+          </Link>
+          <Link
+            href="/songs/new"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary-hover"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            New song
+          </Link>
+        </div>
       </header>
       <SongsTable />
     </main>

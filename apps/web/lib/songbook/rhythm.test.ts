@@ -7,6 +7,8 @@ import {
   lineRhythm,
   moveChord,
   moveSyllable,
+  nextStroke,
+  setStroke,
   splitSyllable,
 } from './rhythm'
 
@@ -18,6 +20,7 @@ function line(args: Partial<LyricLine> & { text: string }): LyricLine {
     pronunciation: null,
     splits: [],
     timing: [],
+    strokes: [],
     ...args,
   }
 }
@@ -164,4 +167,32 @@ test('splits and timing follow text edits', () => {
   )
   expect(texts(edited)).toEqual(['the', 'har', 'bor', 'wall'])
   expect(steps(edited)).toEqual([0, 0, 4, 12])
+})
+
+describe('strokes', () => {
+  test('cycle down, up, none', () => {
+    expect(nextStroke(null)).toBe('down')
+    expect(nextStroke('down')).toBe('up')
+    expect(nextStroke('up')).toBe(null)
+  })
+
+  test('set one per step, sorted, and clear', () => {
+    let sheet = sheetOf(line({ text: 'a b' }))
+    sheet = setStroke({ sheet, lineId: 'a', step: 6, direction: 'up' })
+    sheet = setStroke({ sheet, lineId: 'a', step: 0, direction: 'down' })
+    sheet = setStroke({ sheet, lineId: 'a', step: 6, direction: 'down' })
+    expect(sheet.lines[0]?.strokes).toEqual([
+      { step: 0, direction: 'down' },
+      { step: 6, direction: 'down' },
+    ])
+    sheet = setStroke({ sheet, lineId: 'a', step: 0, direction: null })
+    expect(sheet.lines[0]?.strokes).toEqual([{ step: 6, direction: 'down' }])
+  })
+
+  test('ignore steps off the line', () => {
+    const sheet = sheetOf(line({ text: 'a' }))
+    expect(setStroke({ sheet, lineId: 'a', step: 99, direction: 'down' })).toBe(
+      sheet,
+    )
+  })
 })
