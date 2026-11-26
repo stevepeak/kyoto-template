@@ -2,7 +2,7 @@ import { and, asc, eq, schema } from '@app/db'
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
-import { optionalText, optionalUrl } from './fields'
+import { optionalText, optionalUrl, patchShape } from './fields'
 import { saveTags, tagName } from './tags'
 import { protectedProcedure, router } from './trpc'
 
@@ -41,7 +41,7 @@ const lyricLineSchema = z.object({
 })
 
 /** Validates lyrics both from the client and when read back from D1. */
-const lyricSheetSchema = z.object({
+export const lyricSheetSchema = z.object({
   lines: z.array(lyricLineSchema).max(1_000),
 })
 
@@ -55,7 +55,7 @@ const pianoVoicingsSchema = z
     message: 'Too many piano voicings',
   })
 
-const songFields = z.object({
+export const songFields = z.object({
   title: z.string().trim().min(1).max(200),
   artist: optionalText(200),
   key: optionalText(10),
@@ -80,6 +80,9 @@ const songFields = z.object({
   lyrics: lyricSheetSchema.nullable().default(null),
   pianoVoicings: pianoVoicingsSchema.default({}),
 })
+
+/** A song's fields, each optional: the ones left out stay as they are. */
+export const songPatchFields = z.object(patchShape(songFields.shape))
 
 const songIdInput = z.object({ id: z.string() })
 
@@ -146,6 +149,23 @@ export const songsRouter = router({
         .returning({ id: schema.song.id })
       if (updated.length === 0) throw new TRPCError({ code: 'NOT_FOUND' })
       await saveTags({ db: ctx.db, userId: ctx.user.id, names: fields.tags })
+      return { id }
+    }),
+
+  /** Changes only the fields passed (the MCP's `update_song`). */
+  patch: protectedProcedure
+    .input(songPatchFields.extend({ id: z.string() }))
+    .mutation(async ({ ctx, input }) => {
+      const { id, ...fields } = input
+      const updated = await ctx.db
+        .update(schema.song)
+        .set({ ...fields, updatedAt: new Date() })
+        .where(and(eq(schema.song.id, id), eq(schema.song.userId, ctx.user.id)))
+        .returning({ id: schema.song.id })
+      if (updated.length === 0) throw new TRPCError({ code: 'NOT_FOUND' })
+      if (fields.tags) {
+        await saveTags({ db: ctx.db, userId: ctx.user.id, names: fields.tags })
+      }
       return { id }
     }),
 

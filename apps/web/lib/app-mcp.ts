@@ -1,4 +1,10 @@
-import { createCaller, type SessionUser } from '@app/api'
+import {
+  createCaller,
+  sampleLabelSchema,
+  type SessionUser,
+  songFields,
+  songPatchFields,
+} from '@app/api'
 import { and, eq, schema } from '@app/db'
 import { requireMcpAuth } from '@better-auth/mcp'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
@@ -15,7 +21,17 @@ import {
   grantedScopes,
   resourceUrl,
 } from './mcp-resources'
+import {
+  type SampleUpload,
+  SAMPLE_UPLOAD_TTL_MS,
+  signSampleUploadToken,
+} from './sample-upload-token'
+import { samples } from './samples'
 import { captureServerEvent } from './server-analytics'
+import { isCatalogChord, spellChord } from './songbook/chord-catalog'
+import { sheetChords } from './songbook/chords'
+import { chordProToSheet, sheetToChordPro } from './songbook/chordpro'
+import type { LyricSheet } from './songbook/lyrics'
 import { getWorkflowsClient } from './workflows'
 
 type Caller = ReturnType<typeof createCaller>
@@ -27,9 +43,25 @@ type AccessTokenClaims = {
   scp?: unknown
 }
 
-// TODO: describe the product to the model — what it is and when to use which
-// tool.
-const INSTRUCTIONS = `Tools for ${PRODUCT_NAME}, acting as the signed-in user. Call whoami first to learn who that is. Every tool takes an "intent" argument: say in one sentence why you are calling it.`
+const INSTRUCTIONS = `Tools for ${PRODUCT_NAME}, a songbook for kirtan and song circles, acting as the signed-in user. Call whoami first to learn who that is. Every tool takes an "intent" argument: say in one sentence why you are calling it.
+
+Songs: list_songs finds one, get_song reads it, update_song changes only the fields you pass. Lyrics are ChordPro-style text — "[G]Om namah [C]shivaya", "{section: Chorus}" on its own line before the line it starts, "{pron: ohm NAH-mah}" on its own line after the line it describes. Rewriting lyrics keeps the rhythm of lines whose words you didn't change, so change only the lines you mean to.
+
+Samples are recorded sounds on an instrument: a note (e.g. C4), a chord (e.g. Am) or a named riff. To add one, call create_sample, then upload a WAV file to the URL it returns, e.g. curl --fail -T sample.wav '<uploadUrl>'.`
+
+type ToolMeta = {
+  title: string
+  description: string
+  readOnly: boolean
+  /** Removes something for good; clients may ask before calling it. */
+  destructive?: boolean
+}
+
+const LYRICS_HELP =
+  'Lyrics as ChordPro-style text (see the server instructions). An empty string clears them.'
+
+const VOICINGS_HELP =
+  'Piano voicings by chord name: MIDI notes low to high (A0 = 21 … C8 = 108), e.g. {"F": [57, 60, 65]} is A3 C4 F4; the lowest note sets the inversion.'
 
 /**
  * What each tool is called and does. Shared with the MCP settings page, so the
@@ -41,7 +73,89 @@ export const APP_MCP_TOOLS = {
     description: 'The account this MCP connection is acting as.',
     readOnly: true,
   },
-} as const
+  list_songs: {
+    title: 'List songs',
+    description:
+      'Your songs, A–Z: id, title, artist, key, type, tags and whether each is public.',
+    readOnly: true,
+  },
+  get_song: {
+    title: 'Read a song',
+    description:
+      'One song in full: its details, lyrics with chords as ChordPro-style text, the chords it uses and its piano voicings.',
+    readOnly: true,
+  },
+  create_song: {
+    title: 'Create a song',
+    description:
+      'Adds a song. Only the title is required; key is e.g. "G" or "Am", capo 0–11, bpm 30–240, meaning is Markdown for "About this song", isPublic lists it on the public home page. Chords not in the standard catalog are added to your custom chords.',
+    readOnly: false,
+  },
+  update_song: {
+    title: 'Edit a song',
+    description:
+      'Changes only the fields passed; the rest stay as they are. lyrics replaces the whole sheet (lines with unchanged words keep their rhythm). pianoVoicings is merged by chord — null for a chord clears it. tags replaces the list. Chords not in the standard catalog are added to your custom chords.',
+    readOnly: false,
+  },
+  delete_song: {
+    title: 'Delete a song',
+    description:
+      'Deletes a song for good and removes it from every event it was chosen for.',
+    readOnly: false,
+    destructive: true,
+  },
+  list_tags: {
+    title: 'List tags',
+    description: 'The tags you use on songs, with how many songs have each.',
+    readOnly: true,
+  },
+  list_chords: {
+    title: 'List custom chords',
+    description:
+      'Chords you added beyond the standard catalog (every root with the common qualities), e.g. "D/F#".',
+    readOnly: true,
+  },
+  list_instruments: {
+    title: 'List instruments',
+    description: 'Your instruments, which samples are grouped under.',
+    readOnly: true,
+  },
+  create_instrument: {
+    title: 'Create an instrument',
+    description:
+      'Adds an instrument. key is what a fixed-pitch instrument is tuned to, e.g. "D minor" for a hang drum; leave it null for one that plays in any key.',
+    readOnly: false,
+  },
+  update_instrument: {
+    title: 'Edit an instrument',
+    description: "Renames an instrument or changes the key it's tuned to.",
+    readOnly: false,
+  },
+  list_samples: {
+    title: 'List samples',
+    description:
+      'Your recorded samples: what each is (note, chord or riff), its instrument and its length.',
+    readOnly: true,
+  },
+  create_sample: {
+    title: 'Add a sample',
+    description:
+      "Starts adding a sample to an instrument. Returns an upload URL, valid for 10 minutes and for one file: PUT a WAV file (up to 5 MB, up to 2 minutes) to it, e.g. curl --fail -T sample.wav '<uploadUrl>'. The sample exists once the upload succeeds.",
+    readOnly: false,
+  },
+  update_sample: {
+    title: 'Relabel a sample',
+    description:
+      'Changes what a sample is: a note (pitch like "C4" or "F#3"), a chord (e.g. "Am") or a named riff. Its audio stays the same.',
+    readOnly: false,
+  },
+  delete_sample: {
+    title: 'Delete a sample',
+    description: 'Deletes a sample and its audio for good.',
+    readOnly: false,
+    destructive: true,
+  },
+} satisfies Record<string, ToolMeta>
 
 /**
  * Why a call was made, required on every app tool.
@@ -93,7 +207,7 @@ function registerAppTool<Shape extends z.ZodRawShape>(args: {
   input: Shape
   run: (input: z.infer<z.ZodObject<Shape>>) => Promise<unknown>
 }) {
-  const meta = APP_MCP_TOOLS[args.name]
+  const meta: ToolMeta = APP_MCP_TOOLS[args.name]
   // Widened to the base shape: the SDK can't infer a callback type through
   // the generic `Shape`, and `run` is what carries the precise input type.
   const inputSchema: z.ZodRawShape = { intent: intentInput, ...args.input }
@@ -103,7 +217,11 @@ function registerAppTool<Shape extends z.ZodRawShape>(args: {
       title: meta.title,
       description: meta.description,
       inputSchema,
-      annotations: { readOnlyHint: meta.readOnly },
+      annotations: {
+        readOnlyHint: meta.readOnly,
+        // MCP assumes a write is destructive unless told otherwise.
+        ...(!meta.readOnly && { destructiveHint: meta.destructive ?? false }),
+      },
     },
     async (raw): Promise<CallToolResult> => {
       const { intent, ...rest } = raw as { intent: string } & Record<
@@ -137,36 +255,265 @@ function registerAppTool<Shape extends z.ZodRawShape>(args: {
 }
 
 /**
+ * Sample audio lives in R2, which tRPC can't reach: the MCP signs upload links
+ * and deletes audio itself. Swapped out in tests.
+ */
+export type SampleAudio = {
+  /** Where to PUT the WAV for `upload`. */
+  uploadUrl: (upload: SampleUpload) => Promise<string>
+  delete: (r2Key: string) => Promise<void>
+}
+
+const r2SampleAudio: SampleAudio = {
+  uploadUrl: async (upload) => {
+    const token = await signSampleUploadToken({ upload })
+    return resourceUrl(`/api/sample-uploads/${token}`)
+  },
+  delete: async (r2Key) => {
+    await samples.bucket().delete(r2Key)
+  },
+}
+
+/** A lyric field from the MCP as a sheet: `undefined` leaves the lyrics as
+ * they are, empty text clears them. */
+function lyricsFromText(args: {
+  text: string | undefined
+  previous: LyricSheet | null
+}): LyricSheet | null | undefined {
+  if (args.text === undefined) return undefined
+  return chordProToSheet({ text: args.text, previous: args.previous })
+}
+
+/** Adds the sheet's chords that are neither standard nor already custom to
+ * the user's custom chords, as the editor's chord picker would. */
+async function addCustomChords(args: {
+  caller: Caller
+  sheet: LyricSheet | null | undefined
+}): Promise<string[]> {
+  if (!args.sheet) return []
+  const custom = await args.caller.chords.list()
+  const added = sheetChords(args.sheet).filter((name) => {
+    return !isCatalogChord(name) && !custom.includes(name)
+  })
+  for (const name of added) await args.caller.chords.create({ name })
+  return added
+}
+
+/** Voicings keyed by chord name as the catalog spells it. */
+function spellVoicings<T>(voicings: Record<string, T>): Record<string, T> {
+  return Object.fromEntries(
+    Object.entries(voicings).map(([name, notes]) => [spellChord(name), notes]),
+  )
+}
+
+const songIdInput = { id: z.string().describe('The song id, from list_songs.') }
+
+/** Song fields as a tool takes them: lyrics as text, every field optional. */
+const songToolFields = {
+  ...songPatchFields.omit({ lyrics: true, pianoVoicings: true }).shape,
+  lyrics: z.string().max(200_000).optional().describe(LYRICS_HELP),
+}
+
+/**
  * The app's MCP tools. Each goes through the tRPC caller, so a tool can do
  * exactly what the signed-in user could do in the web app — same
  * authorization, no second permission model.
- *
- * TODO: add the app's tools here (and to APP_MCP_TOOLS).
  */
-function registerTools(
-  server: McpServer,
-  caller: Caller,
-  onToolCall: OnAppToolCall,
-) {
-  registerAppTool({
-    server,
-    onToolCall,
-    name: 'whoami',
-    input: {},
-    run: () => caller.me.whoami(),
+function registerTools(args: {
+  server: McpServer
+  caller: Caller
+  onToolCall: OnAppToolCall
+  sampleAudio: SampleAudio
+}) {
+  const { server, caller, onToolCall, sampleAudio } = args
+  const tool = <Shape extends z.ZodRawShape>(
+    name: ToolName,
+    input: Shape,
+    run: (input: z.infer<z.ZodObject<Shape>>) => Promise<unknown>,
+  ) => registerAppTool({ server, onToolCall, name, input, run })
+
+  tool('whoami', {}, () => caller.me.whoami())
+
+  // Songs
+
+  tool('list_songs', {}, () => caller.songs.list())
+
+  tool('get_song', songIdInput, async ({ id }) => {
+    const song = await caller.songs.get({ id })
+    return {
+      ...song,
+      lyrics: sheetToChordPro(song.lyrics),
+      chords: song.lyrics ? sheetChords(song.lyrics) : [],
+    }
+  })
+
+  tool(
+    'create_song',
+    {
+      ...songToolFields,
+      title: songFields.shape.title,
+      pianoVoicings: z
+        .record(z.string(), z.array(z.number().int()))
+        .optional()
+        .describe(VOICINGS_HELP),
+    },
+    async ({ lyrics, pianoVoicings, ...fields }) => {
+      const sheet = lyricsFromText({ text: lyrics, previous: null })
+      const { id } = await caller.songs.create({
+        artist: null,
+        key: null,
+        capo: 0,
+        meaning: null,
+        ...fields,
+        lyrics: sheet ?? null,
+        pianoVoicings: spellVoicings(pianoVoicings ?? {}),
+      })
+      return { id, addedCustomChords: await addCustomChords({ caller, sheet }) }
+    },
+  )
+
+  tool(
+    'update_song',
+    {
+      ...songIdInput,
+      ...songToolFields,
+      pianoVoicings: z
+        .record(z.string(), z.array(z.number().int()).nullable())
+        .optional()
+        .describe(
+          `${VOICINGS_HELP} Merged into the saved ones; null clears a chord's.`,
+        ),
+    },
+    async ({ id, lyrics, pianoVoicings, ...fields }) => {
+      const current =
+        lyrics === undefined && pianoVoicings === undefined
+          ? null
+          : await caller.songs.get({ id })
+      const sheet = lyricsFromText({
+        text: lyrics,
+        previous: current?.lyrics ?? null,
+      })
+      let voicings: Record<string, number[]> | undefined
+      if (pianoVoicings && current) {
+        voicings = { ...current.pianoVoicings }
+        for (const [name, notes] of Object.entries(
+          spellVoicings(pianoVoicings),
+        )) {
+          if (notes) voicings[name] = notes
+          else delete voicings[name]
+        }
+      }
+      await caller.songs.patch({
+        id,
+        ...fields,
+        ...(sheet !== undefined && { lyrics: sheet }),
+        ...(voicings && { pianoVoicings: voicings }),
+      })
+      return { id, addedCustomChords: await addCustomChords({ caller, sheet }) }
+    },
+  )
+
+  // TODO: delete the song's media from R2 too (see `songs.delete`).
+  tool('delete_song', songIdInput, ({ id }) => caller.songs.delete({ id }))
+
+  tool('list_tags', {}, () => caller.tags.list())
+
+  tool('list_chords', {}, () => caller.chords.list())
+
+  // Instruments and samples
+
+  const instrumentFields = {
+    name: z.string().trim().min(1).max(100),
+    key: z
+      .string()
+      .max(30)
+      .nullable()
+      .default(null)
+      .describe('e.g. "D minor"; null when it plays in any key.'),
+  }
+
+  tool('list_instruments', {}, () => caller.instruments.list())
+
+  tool('create_instrument', instrumentFields, (input) => {
+    return caller.instruments.create(input)
+  })
+
+  tool(
+    'update_instrument',
+    {
+      id: z.string().describe('The instrument id, from list_instruments.'),
+      ...instrumentFields,
+    },
+    (input) => caller.instruments.update(input),
+  )
+
+  tool('list_samples', {}, () => caller.samples.list())
+
+  const sampleIdInput = {
+    id: z.string().describe('The sample id, from list_samples.'),
+  }
+
+  tool(
+    'create_sample',
+    {
+      instrumentId: z
+        .string()
+        .describe('The instrument id, from list_instruments.'),
+      label: sampleLabelSchema,
+    },
+    async ({ instrumentId, label }) => {
+      const instruments = await caller.instruments.list()
+      if (!instruments.some((i) => i.id === instrumentId)) {
+        throw new Error('No such instrument')
+      }
+      const { user } = await caller.me.whoami()
+      const upload: SampleUpload = {
+        userId: user.id,
+        instrumentId,
+        sampleId: crypto.randomUUID(),
+        label,
+        expiresAt: Date.now() + SAMPLE_UPLOAD_TTL_MS,
+      }
+      const uploadUrl = await sampleAudio.uploadUrl(upload)
+      return {
+        sampleId: upload.sampleId,
+        uploadUrl,
+        expiresAt: new Date(upload.expiresAt).toISOString(),
+        howToUpload: `curl --fail -T sample.wav '${uploadUrl}'`,
+        accepts: 'One WAV file, up to 5 MB and 2 minutes long.',
+      }
+    },
+  )
+
+  tool(
+    'update_sample',
+    { ...sampleIdInput, label: sampleLabelSchema },
+    (input) => caller.samples.update(input),
+  )
+
+  tool('delete_sample', sampleIdInput, async ({ id }) => {
+    const { r2Key } = await caller.samples.delete({ id })
+    await sampleAudio.delete(r2Key)
+    return { ok: true }
   })
 }
 
 /** Build the MCP server for one caller. Exported for tests. */
-export function createAppMcpServer(
-  caller: Caller,
-  onToolCall: OnAppToolCall = async () => {},
-): McpServer {
+export function createAppMcpServer(args: {
+  caller: Caller
+  onToolCall?: OnAppToolCall
+  sampleAudio?: SampleAudio
+}): McpServer {
   const server = new McpServer(
     { name: 'app', title: PRODUCT_NAME, version: '0.1.0' },
     { instructions: INSTRUCTIONS },
   )
-  registerTools(server, caller, onToolCall)
+  registerTools({
+    server,
+    caller: args.caller,
+    onToolCall: args.onToolCall ?? (async () => {}),
+    sampleAudio: args.sampleAudio ?? r2SampleAudio,
+  })
   return server
 }
 
@@ -243,7 +590,7 @@ export async function handleAppMcpRequest(req: Request): Promise<Response> {
       })
       // Stateless with a JSON response: a Worker isolate cannot hold an MCP
       // session between requests.
-      const server = createAppMcpServer(caller, async (call) => {
+      const onToolCall: OnAppToolCall = async (call) => {
         // Awaited, so the audit row exists by the time the client sees the
         // result. Never throws: a failed write must not fail the call.
         try {
@@ -268,7 +615,8 @@ export async function handleAppMcpRequest(req: Request): Promise<Response> {
             durationMs: call.durationMs,
           },
         })
-      })
+      }
+      const server = createAppMcpServer({ caller, onToolCall })
       const transport = new WebStandardStreamableHTTPServerTransport({
         sessionIdGenerator: undefined,
         enableJsonResponse: true,

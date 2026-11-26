@@ -1,5 +1,7 @@
 import { type NotificationCategory, notificationCategorySchema } from '@app/api'
 
+import { fromBase64Url, toBase64Url } from './base64url'
+
 // Signed, non-expiring unsubscribe links: `<payload>.<hmac>`, both base64url.
 // No expiry on purpose — an unsubscribe link in a year-old email must still
 // work. The payload is not secret (user id + category); the HMAC only stops
@@ -8,21 +10,6 @@ import { type NotificationCategory, notificationCategorySchema } from '@app/api'
 type UnsubscribePayload = { userId: string; category: NotificationCategory }
 
 const encoder = new TextEncoder()
-
-function toBase64Url(bytes: Uint8Array): string {
-  let binary = ''
-  for (const b of bytes) binary += String.fromCharCode(b)
-  return btoa(binary)
-    .replaceAll('+', '-')
-    .replaceAll('/', '_')
-    .replace(/=+$/, '')
-}
-
-function fromBase64Url(value: string): Uint8Array<ArrayBuffer> {
-  const base64 = value.replaceAll('-', '+').replaceAll('_', '/')
-  const binary = atob(base64)
-  return Uint8Array.from(binary, (c) => c.charCodeAt(0))
-}
 
 async function hmacKey(secret: string): Promise<CryptoKey> {
   return await crypto.subtle.importKey(

@@ -44,16 +44,16 @@ async function retagSongs(args: {
   const updates = songs
     .filter((song) => song.tags.includes(args.from))
     .map((song) => {
-      const tags = song.tags.flatMap((t) =>
-        t === args.from ? (args.to === null ? [] : [args.to]) : [t],
-      )
+      const tags = song.tags.flatMap((t) => {
+        return t === args.from ? (args.to === null ? [] : [args.to]) : [t]
+      })
       return args.db
         .update(schema.song)
         .set({ tags: [...new Set(tags)] })
         .where(eq(schema.song.id, song.id))
     })
   const [first, ...rest] = updates
-  if (first) await args.db.batch([first, ...rest])
+  if (first !== undefined) await args.db.batch([first, ...rest])
 }
 
 /** The user's saved song tags. */
@@ -62,7 +62,12 @@ export const tagsRouter = router({
   list: protectedProcedure.query(async ({ ctx }) => {
     const [tags, songs] = await Promise.all([
       ctx.db
-        .select({ id: schema.songTag.id, name: schema.songTag.name })
+        .select({
+          id: schema.songTag.id,
+          name: schema.songTag.name,
+          color: schema.songTag.color,
+          icon: schema.songTag.icon,
+        })
         .from(schema.songTag)
         .where(eq(schema.songTag.userId, ctx.user.id))
         .orderBy(asc(schema.songTag.name)),
@@ -85,10 +90,17 @@ export const tagsRouter = router({
       return { name: input.name }
     }),
 
-  /** Renames the tag on every song too; renaming onto an existing tag
-   * merges the two. */
-  rename: protectedProcedure
-    .input(z.object({ id: z.string(), name: tagName }))
+  /** Changes a tag's name, colour or icon. A new name is applied to every
+   * song too; renaming onto an existing tag merges into that one. */
+  update: protectedProcedure
+    .input(
+      z.object({
+        id: z.string(),
+        name: tagName.optional(),
+        color: z.enum(schema.TAG_COLORS).optional(),
+        icon: z.enum(schema.TAG_ICONS).optional(),
+      }),
+    )
     .mutation(async ({ ctx, input }) => {
       const where = and(
         eq(schema.songTag.id, input.id),
@@ -100,16 +112,42 @@ export const tagsRouter = router({
         .where(where)
         .limit(1)
       if (!tag) throw new TRPCError({ code: 'NOT_FOUND' })
-      if (tag.name === input.name) return { ok: true }
 
-      await ctx.db.delete(schema.songTag).where(where)
-      await saveTags({ db: ctx.db, userId: ctx.user.id, names: [input.name] })
-      await retagSongs({
-        db: ctx.db,
-        userId: ctx.user.id,
-        from: tag.name,
-        to: input.name,
-      })
+      const rename =
+        input.name !== undefined && input.name !== tag.name ? input.name : null
+      const [target] =
+        rename === null
+          ? []
+          : await ctx.db
+              .select({ id: schema.songTag.id })
+              .from(schema.songTag)
+              .where(
+                and(
+                  eq(schema.songTag.userId, ctx.user.id),
+                  eq(schema.songTag.name, rename),
+                ),
+              )
+              .limit(1)
+
+      const changes = {
+        ...(rename !== null && { name: rename }),
+        ...(input.color && { color: input.color }),
+        ...(input.icon && { icon: input.icon }),
+      }
+      if (target) {
+        // Merging: the existing tag keeps its own look.
+        await ctx.db.delete(schema.songTag).where(where)
+      } else if (Object.keys(changes).length > 0) {
+        await ctx.db.update(schema.songTag).set(changes).where(where)
+      }
+      if (rename !== null) {
+        await retagSongs({
+          db: ctx.db,
+          userId: ctx.user.id,
+          from: tag.name,
+          to: rename,
+        })
+      }
       return { ok: true }
     }),
 

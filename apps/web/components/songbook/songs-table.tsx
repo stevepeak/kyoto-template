@@ -1,23 +1,58 @@
 'use client'
 
-import { Music, Search, Tag } from 'lucide-react'
+import { KeyRound, Music, Search, Tag, User } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 
+import { FilterSelect } from '@/components/filter-select'
+import { SearchInput } from '@/components/search-input'
 import { EmptyState, LoadingState } from '@/components/states'
 import { trpc } from '@/lib/trpc'
 
-const filterClass =
-  'rounded-md border border-input bg-background px-3 py-1.5 text-sm text-foreground outline-none focus:ring-2 focus:ring-ring/20'
+import { TagPill, useTagLooks } from './tag-style'
 
-/** The distinct, non-empty values of a column, A–Z, for a filter menu. */
-function distinct(values: (string | null)[]): string[] {
-  const unique = new Set(values.filter((value) => value !== null))
-  return [...unique].sort((a, b) => a.localeCompare(b))
+type GroupBy = 'key' | 'artist' | 'tag'
+
+type Song = {
+  id: string
+  key: string | null
+  artist: string | null
+  tags: string[]
 }
 
-/** The user's songs, with search and filters; click a row to open one. */
+/** Splits songs into A–Z groups by one field; songs without it go last
+ * (under `null`). A song with several tags shows under each. */
+function groupSongs<T extends Song>(args: {
+  songs: T[]
+  by: GroupBy
+}): { name: string | null; songs: T[] }[] {
+  const groups = new Map<string | null, T[]>()
+  for (const song of args.songs) {
+    const names =
+      args.by === 'tag'
+        ? song.tags.length > 0
+          ? song.tags
+          : [null]
+        : [song[args.by]]
+    for (const name of names)
+      groups.set(name, [...(groups.get(name) ?? []), song])
+  }
+  return [...groups]
+    .map(([name, songs]) => ({ name, songs }))
+    .sort((a, b) => {
+      return a.name === null
+        ? 1
+        : b.name === null
+          ? -1
+          : a.name.localeCompare(b.name)
+    })
+}
+
+const NO_GROUP_LABEL = { key: 'No key', artist: 'No artist', tag: 'No tag' }
+
+/** The user's songs, with search, filters and grouping; click a row to open
+ * one. */
 export function SongsTable() {
   const router = useRouter()
   const songs = trpc.songs.list.useQuery()
@@ -25,6 +60,8 @@ export function SongsTable() {
   const [key, setKey] = useState('')
   const [artist, setArtist] = useState('')
   const [tag, setTag] = useState('')
+  const [groupBy, setGroupBy] = useState<GroupBy | null>(null)
+  const tagLook = useTagLooks()
 
   if (songs.isLoading) return <LoadingState variant="block" />
   if (!songs.data || songs.data.length === 0) {
@@ -49,62 +86,101 @@ export function SongsTable() {
   })
   const isFiltered = Boolean(needle || key || artist || tag)
 
+  const renderRow = (args: {
+    song: (typeof matches)[number]
+    group: string
+  }) => (
+    <tr
+      key={`${args.group}:${args.song.id}`}
+      onClick={() => router.push(`/songs/${args.song.id}`)}
+      className="cursor-pointer hover:bg-muted/50"
+    >
+      <td className="px-4 py-3.5">
+        <Link
+          href={`/songs/${args.song.id}`}
+          className="font-medium text-foreground hover:underline"
+        >
+          {args.song.title}
+        </Link>
+      </td>
+      <td className="px-4 py-3.5 text-muted-foreground">
+        {args.song.artist ?? '—'}
+      </td>
+      <td className="px-4 py-3.5 font-mono text-muted-foreground">
+        {args.song.key ?? '—'}
+      </td>
+      <td className="px-4 py-3.5">
+        {args.song.tags.length === 0 ? (
+          <span className="text-muted-foreground">—</span>
+        ) : (
+          <div className="flex flex-wrap gap-1">
+            {args.song.tags.map((name) => (
+              <button
+                key={name}
+                type="button"
+                onClick={(e) => {
+                  // Filter by the tag rather than opening the song.
+                  e.stopPropagation()
+                  setTag(name)
+                }}
+                className="rounded-full hover:opacity-80"
+              >
+                <TagPill name={name} look={tagLook(name)} />
+              </button>
+            ))}
+          </div>
+        )}
+      </td>
+    </tr>
+  )
+
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-2 sm:flex-row">
-        <label className="relative flex-1">
-          <Search
-            className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground"
-            aria-hidden="true"
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <SearchInput
+          value={query}
+          onChange={setQuery}
+          placeholder="Search by title or artist"
+          label="Search songs"
+          className="flex-1"
+        />
+        <div className="flex flex-wrap gap-2">
+          <FilterSelect
+            icon={KeyRound}
+            label="Key"
+            group={{
+              isOn: groupBy === 'key',
+              onToggle: () => setGroupBy(groupBy === 'key' ? null : 'key'),
+            }}
+            value={key}
+            onChange={setKey}
+            values={songs.data.map((song) => song.key)}
           />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search by title or artist"
-            aria-label="Search songs"
-            className={`${filterClass} w-full pl-9 placeholder:text-muted-foreground`}
+          <FilterSelect
+            icon={User}
+            label="Artist"
+            group={{
+              isOn: groupBy === 'artist',
+              onToggle: () => {
+                return setGroupBy(groupBy === 'artist' ? null : 'artist')
+              },
+            }}
+            value={artist}
+            onChange={setArtist}
+            values={songs.data.map((song) => song.artist)}
           />
-        </label>
-        <select
-          value={key}
-          onChange={(e) => setKey(e.target.value)}
-          aria-label="Filter by key"
-          className={filterClass}
-        >
-          <option value="">All keys</option>
-          {distinct(songs.data.map((song) => song.key)).map((value) => (
-            <option key={value} value={value}>
-              {value}
-            </option>
-          ))}
-        </select>
-        <select
-          value={artist}
-          onChange={(e) => setArtist(e.target.value)}
-          aria-label="Filter by artist"
-          className={`${filterClass} sm:max-w-56`}
-        >
-          <option value="">All artists</option>
-          {distinct(songs.data.map((song) => song.artist)).map((value) => (
-            <option key={value} value={value}>
-              {value}
-            </option>
-          ))}
-        </select>
-        <select
-          value={tag}
-          onChange={(e) => setTag(e.target.value)}
-          aria-label="Filter by tag"
-          className={`${filterClass} sm:max-w-48`}
-        >
-          <option value="">All tags</option>
-          {distinct(songs.data.flatMap((song) => song.tags)).map((value) => (
-            <option key={value} value={value}>
-              {value}
-            </option>
-          ))}
-        </select>
+          <FilterSelect
+            icon={Tag}
+            label="Tag"
+            group={{
+              isOn: groupBy === 'tag',
+              onToggle: () => setGroupBy(groupBy === 'tag' ? null : 'tag'),
+            }}
+            value={tag}
+            onChange={setTag}
+            values={songs.data.flatMap((song) => song.tags)}
+          />
+        </div>
       </div>
 
       {matches.length === 0 ? (
@@ -147,51 +223,42 @@ export function SongsTable() {
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {matches.map((song) => (
-                <tr
-                  key={song.id}
-                  onClick={() => router.push(`/songs/${song.id}`)}
-                  className="cursor-pointer hover:bg-muted/50"
-                >
-                  <td className="px-4 py-3.5">
-                    <Link
-                      href={`/songs/${song.id}`}
-                      className="font-medium text-foreground hover:underline"
-                    >
-                      {song.title}
-                    </Link>
-                  </td>
-                  <td className="px-4 py-3.5 text-muted-foreground">
-                    {song.artist ?? '—'}
-                  </td>
-                  <td className="px-4 py-3.5 font-mono text-muted-foreground">
-                    {song.key ?? '—'}
-                  </td>
-                  <td className="px-4 py-3.5">
-                    {song.tags.length === 0 ? (
-                      <span className="text-muted-foreground">—</span>
-                    ) : (
-                      <div className="flex flex-wrap gap-1">
-                        {song.tags.map((name) => (
-                          <button
-                            key={name}
-                            type="button"
-                            onClick={(e) => {
-                              // Filter by the tag rather than opening the song.
-                              e.stopPropagation()
-                              setTag(name)
-                            }}
-                            className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground hover:text-foreground"
-                          >
-                            <Tag className="h-3 w-3" aria-hidden="true" />
-                            {name}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </td>
-                </tr>
-              ))}
+              {groupBy === null
+                ? matches.map((song) => renderRow({ song, group: '' }))
+                : groupSongs({ songs: matches, by: groupBy }).map((group) => (
+                    <Fragment key={group.name ?? ''}>
+                      <tr className="bg-muted/30">
+                        <th
+                          scope="colgroup"
+                          colSpan={4}
+                          className="px-4 py-2 text-left text-xs font-medium text-muted-foreground"
+                        >
+                          <span className="inline-flex items-center gap-2">
+                            {group.name === null ? (
+                              NO_GROUP_LABEL[groupBy]
+                            ) : groupBy === 'tag' ? (
+                              <TagPill
+                                name={group.name}
+                                look={tagLook(group.name)}
+                              />
+                            ) : (
+                              <span
+                                className={`text-foreground ${groupBy === 'key' ? 'font-mono' : ''}`}
+                              >
+                                {group.name}
+                              </span>
+                            )}
+                            <span className="tabular-nums">
+                              {group.songs.length}
+                            </span>
+                          </span>
+                        </th>
+                      </tr>
+                      {group.songs.map((song) => {
+                        return renderRow({ song, group: group.name ?? '' })
+                      })}
+                    </Fragment>
+                  ))}
             </tbody>
           </table>
         </div>

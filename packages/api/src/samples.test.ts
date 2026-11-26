@@ -63,6 +63,17 @@ describe('samples', () => {
     ])
   })
 
+  test('delete removes the row and hands back the R2 key', async () => {
+    const { asAda, asBob } = await setup()
+    await expect(asBob.samples.delete({ id: 's-1' })).rejects.toThrow(
+      'NOT_FOUND',
+    )
+    expect(await asAda.samples.delete({ id: 's-1' })).toEqual({
+      r2Key: `${ada.id}/abc`,
+    })
+    expect(await asAda.samples.list()).toEqual([])
+  })
+
   test("can't touch another user's samples", async () => {
     const { asBob } = await setup()
     expect(await asBob.samples.list()).toEqual([])

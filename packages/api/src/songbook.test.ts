@@ -1,8 +1,7 @@
-import { describe, expect, test } from 'bun:test'
-
 import { schema } from '@app/db'
 import { freshDb } from '@app/db/testing'
 import type { WorkflowsRpc } from '@app/workflows-client'
+import { describe, expect, test } from 'bun:test'
 
 import { createCaller } from './index'
 
@@ -118,13 +117,64 @@ describe('songs', () => {
     await expect(
       asBob.songs.update({ ...songInput('Stolen'), id }),
     ).rejects.toThrow('NOT_FOUND')
+    await expect(asBob.songs.patch({ id, title: 'Stolen' })).rejects.toThrow(
+      'NOT_FOUND',
+    )
     await asBob.songs.delete({ id })
     expect((await asAda.songs.get({ id })).title).toBe('Mahamantra')
+  })
+
+  test('patch changes only the fields passed', async () => {
+    const { asAda } = await setup()
+    const { id } = await asAda.songs.create({
+      ...songInput('Mahamantra'),
+      bpm: 90,
+      tags: ['slow'],
+      pianoVoicings: { F: [57, 60, 65] },
+    })
+    await asAda.songs.patch({ id, title: 'Hare Krishna', tags: ['morning'] })
+    expect(await asAda.songs.get({ id })).toMatchObject({
+      title: 'Hare Krishna',
+      key: 'G',
+      capo: 2,
+      bpm: 90,
+      tags: ['morning'],
+      pianoVoicings: { F: [57, 60, 65] },
+    })
+    expect((await asAda.tags.list()).map((t) => t.name)).toContain('morning')
+  })
+})
+
+describe('tags', () => {
+  test('update keeps the look on rename and merges onto an existing tag', async () => {
+    const { asAda } = await setup()
+    const { id } = await asAda.songs.create({
+      ...songInput('Mahamantra'),
+      tags: ['slow', 'calm'],
+    })
+    const byName = async () => {
+      return new Map((await asAda.tags.list()).map((t) => [t.name, t]))
+    }
+
+    const slow = (await byName()).get('slow')!
+    await asAda.tags.update({ id: slow.id, color: 'teal', icon: 'moon' })
+    await asAda.tags.update({ id: slow.id, name: 'gentle' })
+    expect((await byName()).get('gentle')).toMatchObject({
+      id: slow.id,
+      color: 'teal',
+      icon: 'moon',
+    })
+    expect((await asAda.songs.get({ id })).tags).toEqual(['gentle', 'calm'])
+
+    const calm = (await byName()).get('calm')!
+    await asAda.tags.update({ id: calm.id, name: 'gentle' })
+    expect([...(await byName()).keys()]).toEqual(['gentle'])
+    expect((await asAda.songs.get({ id })).tags).toEqual(['gentle'])
   })
 })
 
 describe('events', () => {
-  test('setSongs replaces the list and keeps the given order', async () => {
+  test('update replaces the song list and keeps the given order', async () => {
     const { asAda } = await setup()
     const a = await asAda.songs.create(songInput('A'))
     const b = await asAda.songs.create(songInput('B'))
@@ -134,8 +184,21 @@ describe('events', () => {
       date: '2026-12-04',
     })
 
-    await asAda.events.setSongs({ id: event.id, songIds: [c.id, a.id, b.id] })
-    await asAda.events.setSongs({ id: event.id, songIds: [b.id, c.id] })
+    await asAda.events.update({
+      id: event.id,
+      songs: [
+        { songId: c.id, note: null },
+        { songId: a.id, note: null },
+        { songId: b.id, note: null },
+      ],
+    })
+    await asAda.events.update({
+      id: event.id,
+      songs: [
+        { songId: b.id, note: null },
+        { songId: c.id, note: null },
+      ],
+    })
 
     const loaded = await asAda.events.get({ id: event.id })
     expect(loaded.songs.map((song) => song.title)).toEqual(['B', 'C'])
@@ -151,8 +214,45 @@ describe('events', () => {
       },
     ])
 
-    await asAda.events.setSongs({ id: event.id, songIds: [] })
+    await asAda.events.update({ id: event.id, songs: [] })
     expect((await asAda.events.get({ id: event.id })).songs).toEqual([])
+  })
+
+  test('update saves fields and song notes, leaving the rest as is', async () => {
+    const { asAda } = await setup()
+    const a = await asAda.songs.create(songInput('A'))
+    const b = await asAda.songs.create(songInput('B'))
+    const event = await asAda.events.create({ name: 'Circle', date: null })
+
+    await asAda.events.update({
+      id: event.id,
+      songs: [
+        { songId: b.id, note: '  start slow  ' },
+        { songId: a.id, note: '' },
+        { songId: b.id, note: 'duplicate, dropped' },
+      ],
+    })
+    await asAda.events.update({
+      id: event.id,
+      name: 'Full moon circle',
+      date: '2026-12-04',
+      mapsUrl: 'https://maps.google.com/?q=park',
+    })
+
+    const loaded = await asAda.events.get({ id: event.id })
+    expect(loaded).toMatchObject({
+      name: 'Full moon circle',
+      date: '2026-12-04',
+      mapsUrl: 'https://maps.google.com/?q=park',
+      youtubeUrl: null,
+    })
+    expect(loaded.songs.map((s) => [s.title, s.note])).toEqual([
+      ['B', 'start slow'],
+      ['A', null],
+    ])
+    await expect(
+      asAda.events.update({ id: event.id, youtubeUrl: 'javascript:alert(1)' }),
+    ).rejects.toThrow()
   })
 
   test('deleting a song drops it from its events', async () => {
@@ -160,7 +260,13 @@ describe('events', () => {
     const a = await asAda.songs.create(songInput('A'))
     const b = await asAda.songs.create(songInput('B'))
     const event = await asAda.events.create({ name: 'Circle', date: null })
-    await asAda.events.setSongs({ id: event.id, songIds: [a.id, b.id] })
+    await asAda.events.update({
+      id: event.id,
+      songs: [
+        { songId: a.id, note: null },
+        { songId: b.id, note: null },
+      ],
+    })
 
     await asAda.songs.delete({ id: a.id })
 
@@ -178,10 +284,16 @@ describe('events', () => {
       'NOT_FOUND',
     )
     await expect(
-      asBob.events.setSongs({ id: adaEvent.id, songIds: [] }),
+      asBob.events.update({ id: adaEvent.id, songs: [] }),
     ).rejects.toThrow('NOT_FOUND')
     await expect(
-      asBob.events.setSongs({ id: bobEvent.id, songIds: [adaSong.id] }),
+      asBob.events.update({ id: adaEvent.id, name: 'Mine now' }),
+    ).rejects.toThrow('NOT_FOUND')
+    await expect(
+      asBob.events.update({
+        id: bobEvent.id,
+        songs: [{ songId: adaSong.id, note: null }],
+      }),
     ).rejects.toThrow('NOT_FOUND')
   })
 })

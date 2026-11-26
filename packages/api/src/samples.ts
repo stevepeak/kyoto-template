@@ -91,6 +91,27 @@ export const samplesRouter = router({
       if (updated.length === 0) throw new TRPCError({ code: 'NOT_FOUND' })
       return { id: input.id }
     }),
+
+  /**
+   * Deletes a sample's row and returns its R2 key: the caller deletes the
+   * audio (this package has no R2). Rows first, so a row never points at
+   * deleted audio. The web app deletes by `DELETE /api/samples/<r2Key>`.
+   */
+  delete: protectedProcedure
+    .input(z.object({ id: z.string() }))
+    .mutation(async ({ ctx, input }) => {
+      const [deleted] = await ctx.db
+        .delete(schema.sample)
+        .where(
+          and(
+            eq(schema.sample.id, input.id),
+            eq(schema.sample.userId, ctx.user.id),
+          ),
+        )
+        .returning({ r2Key: schema.sample.r2Key })
+      if (!deleted) throw new TRPCError({ code: 'NOT_FOUND' })
+      return { r2Key: deleted.r2Key }
+    }),
 })
 
 export const instrumentsRouter = router({

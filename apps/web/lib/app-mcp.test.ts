@@ -1,4 +1,5 @@
 import { createCaller } from '@app/api'
+import { schema } from '@app/db'
 import { freshDb } from '@app/db/testing'
 import type { WorkflowsRpc } from '@app/workflows-client'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
@@ -11,36 +12,71 @@ import {
   createAppMcpServer,
 } from './app-mcp'
 import { APP_MCP_SCOPE } from './mcp-resources'
+import { signSampleUploadToken } from './sample-upload-token'
+import { receiveSampleUpload } from './sample-uploads'
+import { encodeWav } from './songbook/sample-audio'
 
 const user = { id: 'u-1', email: 'u-1@test', name: 'Ada' }
+const secret = 'test-secret'
+// The upload route signs with the auth secret, read from the env.
+// eslint-disable-next-line no-process-env
+process.env.BETTER_AUTH_SECRET = secret
 
 async function connect(calls: AppToolCall[] = []) {
-  const caller = createCaller({
-    db: freshDb(),
-    user,
-    workflows: {} as WorkflowsRpc,
+  const db = freshDb()
+  await db.insert(schema.user).values({
+    ...user,
+    emailVerified: true,
+    createdAt: new Date(),
+    updatedAt: new Date(),
   })
-  const server = createAppMcpServer(caller, (call) => {
-    calls.push(call)
-    return Promise.resolve()
+  const caller = createCaller({ db, user, workflows: {} as WorkflowsRpc })
+  const deletedAudio: string[] = []
+  const server = createAppMcpServer({
+    caller,
+    onToolCall: (call) => {
+      calls.push(call)
+      return Promise.resolve()
+    },
+    sampleAudio: {
+      uploadUrl: async (upload) => {
+        const token = await signSampleUploadToken({ upload, secret })
+        return `http://localhost:3000/api/sample-uploads/${token}`
+      },
+      delete: (r2Key) => {
+        deletedAudio.push(r2Key)
+        return Promise.resolve()
+      },
+    },
   })
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
   await server.connect(serverSide)
   const client = new Client({ name: 'test', version: '0.0.0' })
   await client.connect(clientSide)
-  return client
+
+  /** Calls a tool and returns its parsed result, failing on a tool error. */
+  async function call(name: string, args: Record<string, unknown> = {}) {
+    const result = await client.callTool({
+      name,
+      arguments: { intent: 'Test the tool.', ...args },
+    })
+    const [content] = result.content as { type: string; text: string }[]
+    if (result.isError) throw new Error(content?.text)
+    return JSON.parse(content?.text ?? 'null') as unknown
+  }
+  return { client, call, db, deletedAudio }
 }
 
 describe('app MCP', () => {
   test('lists whoami as a read-only tool', async () => {
-    const client = await connect()
+    const { client } = await connect()
     const { tools } = await client.listTools()
     const whoami = tools.find((t) => t.name === 'whoami')
     expect(whoami?.annotations?.readOnlyHint).toBe(true)
   })
 
   test('whoami returns the signed-in user', async () => {
-    const client = await connect()
+    const { client } = await connect()
     const result = await client.callTool({
       name: 'whoami',
       arguments: { intent: 'Check which account is connected.' },
@@ -50,7 +86,7 @@ describe('app MCP', () => {
   })
 
   test('every tool requires an intent, listed first', async () => {
-    const client = await connect()
+    const { client } = await connect()
     const { tools } = await client.listTools()
     for (const tool of tools) {
       expect(tool.inputSchema.required).toContain('intent')
@@ -60,7 +96,7 @@ describe('app MCP', () => {
 
   test('a call without an intent is refused and not recorded', async () => {
     const calls: AppToolCall[] = []
-    const client = await connect(calls)
+    const { client } = await connect(calls)
     const result = await client.callTool({ name: 'whoami', arguments: {} })
     expect(result.isError).toBe(true)
     expect(calls).toEqual([])
@@ -68,7 +104,7 @@ describe('app MCP', () => {
 
   test('records the call with its intent, minus the intent in arguments', async () => {
     const calls: AppToolCall[] = []
-    const client = await connect(calls)
+    const { client } = await connect(calls)
     await client.callTool({
       name: 'whoami',
       arguments: { intent: '  Check which account is connected.  ' },
@@ -81,6 +117,138 @@ describe('app MCP', () => {
       ok: true,
       error: null,
     })
+  })
+
+  test('only the delete tools are marked destructive', async () => {
+    const { client } = await connect()
+    const { tools } = await client.listTools()
+    const destructive = tools
+      .filter((t) => t.annotations?.destructiveHint)
+      .map((t) => t.name)
+    expect(destructive.sort()).toEqual(['delete_sample', 'delete_song'])
+  })
+
+  test('creates, reads and edits a song with ChordPro lyrics', async () => {
+    const { call } = await connect()
+    const created = await call('create_song', {
+      title: 'Om Namah Shivaya',
+      key: 'G',
+      lyrics: '{section: Verse}\n[G]Om namah [C]shivaya\n[D/F#]Shiva',
+      pianoVoicings: { f: [57, 60, 65] },
+    })
+    expect(created).toMatchObject({ addedCustomChords: ['D/F#'] })
+    const { id } = created as { id: string }
+
+    expect(await call('get_song', { id })).toMatchObject({
+      title: 'Om Namah Shivaya',
+      key: 'G',
+      capo: 0,
+      lyrics: '{section: Verse}\n[G]Om namah [C]shivaya\n[D/F#]Shiva',
+      chords: ['G', 'C', 'D/F#'],
+      pianoVoicings: { F: [57, 60, 65] },
+    })
+    expect(await call('list_chords')).toEqual(['D/F#'])
+
+    // Only what's passed changes.
+    await call('update_song', { id, capo: 2 })
+    expect(await call('get_song', { id })).toMatchObject({
+      title: 'Om Namah Shivaya',
+      capo: 2,
+      chords: ['G', 'C', 'D/F#'],
+    })
+
+    await call('update_song', {
+      id,
+      lyrics: '[G]Om namah [Am]shivaya',
+      pianoVoicings: { F: null, G: [55, 59, 62] },
+    })
+    expect(await call('get_song', { id })).toMatchObject({
+      lyrics: '[G]Om namah [Am]shivaya',
+      pianoVoicings: { G: [55, 59, 62] },
+    })
+
+    await call('delete_song', { id })
+    expect(await call('list_songs')).toEqual([])
+  })
+
+  test('an unknown song id is an error the model can read', async () => {
+    const { client } = await connect()
+    const result = await client.callTool({
+      name: 'update_song',
+      arguments: { intent: 'Test.', id: 'nope', title: 'X' },
+    })
+    expect(result.isError).toBe(true)
+  })
+
+  test('creates a sample through an upload link, then deletes it', async () => {
+    const { call, db, deletedAudio } = await connect()
+    const { id: instrumentId } = (await call('create_instrument', {
+      name: 'Harmonium',
+    })) as { id: string }
+    const created = (await call('create_sample', {
+      instrumentId,
+      label: { kind: 'chord', chord: 'Am' },
+    })) as { sampleId: string; uploadUrl: string }
+    const token = created.uploadUrl.split('/').at(-1) ?? ''
+
+    const wav = encodeWav({
+      samples: new Float32Array(4_410),
+      sampleRate: 44_100,
+    })
+    const upload = () =>
+      receiveSampleUpload({
+        req: new Request(created.uploadUrl, { method: 'PUT', body: wav }),
+        token,
+        db,
+        store: ({ userId }) => Promise.resolve(`${userId}/audio-1`),
+      })
+    expect((await upload()).status).toBe(201)
+    // One link, one sample.
+    expect((await upload()).status).toBe(409)
+
+    expect(await call('list_samples')).toMatchObject([
+      {
+        id: created.sampleId,
+        instrumentId,
+        kind: 'chord',
+        chord: 'Am',
+        durationMs: 100,
+      },
+    ])
+
+    await call('delete_sample', { id: created.sampleId })
+    expect(deletedAudio).toEqual(['u-1/audio-1'])
+    expect(await call('list_samples')).toEqual([])
+  })
+
+  test('an upload that is not a WAV file is refused', async () => {
+    const { call, db } = await connect()
+    const { id: instrumentId } = (await call('create_instrument', {
+      name: 'Flute',
+      key: 'D minor',
+    })) as { id: string }
+    const { uploadUrl } = (await call('create_sample', {
+      instrumentId,
+      label: { kind: 'riff', name: 'Intro' },
+    })) as { uploadUrl: string }
+    const res = await receiveSampleUpload({
+      req: new Request(uploadUrl, { method: 'PUT', body: 'not audio' }),
+      token: uploadUrl.split('/').at(-1) ?? '',
+      db,
+      store: () => Promise.resolve('never'),
+    })
+    expect(res.status).toBe(415)
+    expect(await call('list_samples')).toEqual([])
+  })
+
+  test("can't start a sample on an instrument that isn't yours", async () => {
+    const { call } = await connect()
+    await expect(
+      call('create_sample', {
+        instrumentId: 'someone-elses',
+        label: { kind: 'note', note: 'C4' },
+      }),
+    ).rejects.toThrow('No such instrument')
   })
 
   test('a revoked consent no longer grants the app MCP', () => {

@@ -1,6 +1,13 @@
 import { describe, expect, test } from 'bun:test'
 
-import { encodeWav, findSoundBounds, peaks, toMono, trim } from './sample-audio'
+import {
+  encodeWav,
+  findSoundBounds,
+  peaks,
+  toMono,
+  trim,
+  wavDurationMs,
+} from './sample-audio'
 
 describe('toMono', () => {
   test('averages channels', () => {
@@ -61,5 +68,22 @@ describe('encodeWav', () => {
     expect(wav.getUint16(22, true)).toBe(1)
     expect(wav.getInt16(44, true)).toBe(0x7fff)
     expect(wav.getInt16(46, true)).toBe(-0x8000)
+  })
+})
+
+describe('wavDurationMs', () => {
+  test('reads the length from the header', () => {
+    const wav = encodeWav({
+      samples: new Float32Array(22_050),
+      sampleRate: 44_100,
+    })
+    expect(wavDurationMs(wav)).toBe(500)
+  })
+
+  test('is null for anything but a WAV file', () => {
+    expect(
+      wavDurationMs(new TextEncoder().encode('ID3 not a wav').buffer),
+    ).toBe(null)
+    expect(wavDurationMs(new ArrayBuffer(0))).toBeNull()
   })
 })

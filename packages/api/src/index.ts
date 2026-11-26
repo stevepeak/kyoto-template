@@ -23,6 +23,7 @@ export {
   sampleLabelColumns,
   sampleLabelSchema,
 } from './samples'
+export { songFields, songPatchFields } from './songs'
 export {
   isNotificationEnabled,
   NOTIFICATION_CATEGORIES,

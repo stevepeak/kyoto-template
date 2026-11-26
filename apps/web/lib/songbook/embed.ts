@@ -17,7 +17,7 @@ function parseUrl(url: string): URL | null {
 export function youtubeEmbedUrl(args: { url: string }): string | null {
   const url = parseUrl(args.url)
   if (!url) return null
-  const host = url.hostname.replace(/^(www|m|music)\./, '')
+  const host = url.hostname.replace(/^(?:www|m|music)\./, '')
   let id: string | null = null
   if (host === 'youtu.be') {
     id = url.pathname.slice(1)

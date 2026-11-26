@@ -65,6 +65,12 @@ const UNWRAPPED_API_ROUTES: {
     reason: 'checks readSessionUser inline; 404s unless the caller owns it',
   },
   {
+    route: '/api/sample-uploads/[token]',
+    methods: ['PUT'],
+    reason:
+      'the path is a short-lived HMAC-signed token naming the user, instrument and one sample id; 403s without a valid one',
+  },
+  {
     route: '/api/songs/[songId]/media',
     methods: ['POST'],
     reason:

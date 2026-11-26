@@ -115,6 +115,44 @@ export function encodeWav(args: {
   return view.buffer
 }
 
+/**
+ * How long a WAV file plays, in milliseconds, read from its header; `null`
+ * when `bytes` isn't a WAV file. Uploads from outside the browser (the app
+ * MCP) are checked with this rather than trusting a duration they send.
+ */
+export function wavDurationMs(bytes: ArrayBuffer): number | null {
+  const view = new DataView(bytes)
+  const ascii = (at: number) => {
+    if (at + 4 > view.byteLength) return ''
+    return String.fromCharCode(
+      view.getUint8(at),
+      view.getUint8(at + 1),
+      view.getUint8(at + 2),
+      view.getUint8(at + 3),
+    )
+  }
+  if (ascii(0) !== 'RIFF' || ascii(8) !== 'WAVE') return null
+
+  let bytesPerSecond: number | null = null
+  // Chunks follow the 12-byte header: a 4-byte id, a 4-byte size, the data
+  // (padded to an even length).
+  for (let at = 12; at + 8 <= view.byteLength;) {
+    const id = ascii(at)
+    const size = view.getUint32(at + 4, true)
+    if (id === 'fmt ' && at + 20 <= view.byteLength) {
+      bytesPerSecond = view.getUint32(at + 16, true)
+    }
+    if (id === 'data') {
+      if (!bytesPerSecond) return null
+      // A recorder that never went back to fill in the size leaves it too big.
+      const dataBytes = Math.min(size, view.byteLength - at - 8)
+      return Math.round((dataBytes / bytesPerSecond) * 1000)
+    }
+    at += 8 + size + (size % 2)
+  }
+  return null
+}
+
 function clamp01(value: number): number {
   return Math.min(1, Math.max(0, value))
 }
