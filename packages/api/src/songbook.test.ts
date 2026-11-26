@@ -21,6 +21,7 @@ async function setup() {
     })
   }
   return {
+    db,
     asAda: createCaller({ db, user: ada, workflows }),
     asBob: createCaller({ db, user: bob, workflows }),
   }
@@ -38,6 +39,37 @@ function songInput(title: string) {
 }
 
 describe('songs', () => {
+  test('stores tags, links and lyrics', async () => {
+    const { asAda } = await setup()
+    const lyrics = {
+      lines: [
+        {
+          id: 'l1',
+          text: 'Om namah shivaya',
+          chords: [{ id: 'c1', name: 'G', at: 3 }],
+          section: 'Chorus',
+        },
+      ],
+    }
+    const { id } = await asAda.songs.create({
+      ...songInput('Om Namah Shivaya'),
+      spotifyUrl: 'https://open.spotify.com/track/1',
+      tags: ['slow', 'slow', 'morning'],
+      lyrics,
+    })
+    expect(await asAda.songs.get({ id })).toMatchObject({
+      spotifyUrl: 'https://open.spotify.com/track/1',
+      tags: ['slow', 'morning'],
+      lyrics,
+    })
+
+    await asAda.songs.update({ ...songInput('Om Namah Shivaya'), id })
+    expect(await asAda.songs.get({ id })).toMatchObject({
+      tags: [],
+      lyrics: null,
+    })
+  })
+
   test('create, list A–Z, update and delete', async () => {
     const { asAda } = await setup()
     const { id } = await asAda.songs.create(songInput('Om Namah Shivaya'))
@@ -139,8 +171,8 @@ describe('events', () => {
 
 describe('site', () => {
   test('home shows only public songs and upcoming events', async () => {
-    const { asAda } = await setup()
-    const anon = createCaller({ db: asAda.db, user: null, workflows })
+    const { db, asAda } = await setup()
+    const anon = createCaller({ db, user: null, workflows })
     await asAda.songs.create(songInput('Private'))
     await asAda.songs.create({ ...songInput('Shared'), isPublic: true })
     await asAda.events.create({ name: 'Past', date: '2000-01-01' })
@@ -159,8 +191,8 @@ describe('site', () => {
   })
 
   test('visitors can suggest a song and join the list once', async () => {
-    const { asAda } = await setup()
-    const anon = createCaller({ db: asAda.db, user: null, workflows })
+    const { db, asAda } = await setup()
+    const anon = createCaller({ db, user: null, workflows })
     await anon.site.suggestSong({ name: 'Govinda', link: '', notes: null })
     await expect(
       anon.site.suggestSong({ name: 'x', link: 'javascript:1', notes: null }),

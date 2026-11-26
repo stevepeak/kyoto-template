@@ -6,10 +6,26 @@ import {
   text,
 } from 'drizzle-orm/sqlite-core'
 
+import { sql } from 'drizzle-orm'
+
 import { user } from './auth-schema'
 
 export const SONG_TYPES = ['kirtan', 'song', 'native', 'mantra'] as const
 export type SongType = (typeof SONG_TYPES)[number]
+
+/** A chord over the lyric character at index `at` (see `apps/web/lib/songbook/lyrics.ts`). */
+export type Chord = { id: string; name: string; at: number }
+
+export type LyricLine = {
+  id: string
+  text: string
+  chords: Chord[]
+  /** The label of the section this line starts, or null. */
+  section: string | null
+}
+
+/** A song's lyrics with chords, stored as JSON on `song.lyrics`. */
+export type LyricSheet = { lines: LyricLine[] }
 
 /** A song in a user's songbook; private unless `isPublic`. */
 export const song = sqliteTable(
@@ -26,12 +42,19 @@ export const song = sqliteTable(
     capo: integer('capo').notNull().default(0),
     type: text('type', { enum: SONG_TYPES }),
     youtubeUrl: text('youtube_url'),
+    spotifyUrl: text('spotify_url'),
     recordingUrl: text('recording_url'),
     /** Listed on the public home page. */
     isPublic: integer('is_public', { mode: 'boolean' })
       .notNull()
       .default(false),
-    // TODO: lyrics and chords — waiting on the purpose-built chart editor.
+    /** Free-form labels, e.g. `["morning", "slow"]`. */
+    tags: text('tags', { mode: 'json' })
+      .$type<string[]>()
+      .notNull()
+      .default(sql`'[]'`),
+    /** Lyrics with chords; `null` until any are written. */
+    lyrics: text('lyrics', { mode: 'json' }).$type<LyricSheet>(),
     /** Markdown. */
     meaning: text('meaning'),
     /** Markdown. */

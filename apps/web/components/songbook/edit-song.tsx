@@ -9,7 +9,7 @@ interface EditSongProps {
   songId: string
 }
 
-/** Loads a song, then shows its form. */
+/** The song page: loads a song, then shows it as its editable form. */
 export function EditSong({ songId }: EditSongProps) {
   const song = trpc.songs.get.useQuery({ id: songId }, { retry: false })
 

@@ -1,9 +1,10 @@
 'use client'
 
+import type { schema } from '@app/db'
 import { Guitar } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { type FormEvent, useRef, useState } from 'react'
+import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
 import { MarkdownEditor } from '@/components/markdown/markdown-editor'
@@ -12,25 +13,34 @@ import {
   primaryButtonClass,
   secondaryButtonClass,
 } from '@/components/settings/styles'
+import { emptySheet, type LyricSheet, sheetToSave } from '@/lib/songbook/lyrics'
+import { clearSongDraft, saveSongDraft } from '@/lib/songbook/song-draft'
 import { trpc } from '@/lib/trpc'
 
-import { ChartComingSoon } from './chart-coming-soon'
-import { ListenLinks, type ListenLinksValues } from './listen-links'
+import { DeleteSongButton } from './delete-song-button'
+import { ListenLinks } from './listen-links'
+import { SongChart } from './song-chart'
 import { TagInput } from './tag-input'
 
 const TITLE_MAX = 200
 
+/** A song as stored; fields the form doesn't edit are kept as they were. */
 export type SongFormValues = {
   title: string
   artist: string | null
   key: string | null
   capo: number
+  type: schema.SongType | null
+  youtubeUrl: string | null
+  spotifyUrl: string | null
+  recordingUrl: string | null
+  isPublic: boolean
   meaning: string | null
   pronunciation: string | null
+  tags: string[]
+  /** `null` when the song has no lyrics yet. */
+  lyrics: LyricSheet | null
 }
-
-/** Not stored yet — kept in the form until the schema has columns for them. */
-type SongFormExtras = ListenLinksValues & { tags: string[] }
 
 interface SongFormProps {
   /** Set when editing an existing song. */
@@ -38,7 +48,7 @@ interface SongFormProps {
   initial?: SongFormValues
 }
 
-/** Create or edit a song's details. */
+/** Create a song, or view and edit one — the song page is this form. */
 export function SongForm({ songId, initial }: SongFormProps) {
   const router = useRouter()
   const utils = trpc.useUtils()
@@ -48,19 +58,21 @@ export function SongForm({ songId, initial }: SongFormProps) {
       artist: null,
       key: null,
       capo: 0,
+      type: null,
+      youtubeUrl: null,
+      spotifyUrl: null,
+      recordingUrl: null,
+      isPublic: false,
       meaning: null,
       pronunciation: null,
+      tags: [],
+      lyrics: null,
     },
   )
-  // TODO: persist tags and links once the song schema has them.
-  const [extras, setExtras] = useState<SongFormExtras>({
-    tags: [],
-    youtubeUrl: null,
-    spotifyUrl: null,
-  })
-  const setExtra = (patch: Partial<SongFormExtras>) => {
-    setExtras((current) => ({ ...current, ...patch }))
-  }
+  // The editor always needs a sheet; an empty one is saved as `null`.
+  const [lyrics, setLyrics] = useState<LyricSheet>(
+    () => initial?.lyrics ?? emptySheet(),
+  )
   // contentEditable is uncontrolled: React renders the starting title once and
   // the DOM owns the text after that.
   const [initialTitle] = useState(values.title)
@@ -69,14 +81,30 @@ export function SongForm({ songId, initial }: SongFormProps) {
     setValues((current) => ({ ...current, ...patch }))
   }
 
-  const onSuccess = async ({ id }: { id: string }) => {
-    await utils.songs.invalidate()
-    await utils.events.invalidate()
-    router.push(`/songs/${id}`)
-  }
+  // A new song is kept as a draft in this browser until it's saved or
+  // cancelled, so leaving the page doesn't lose it.
+  useEffect(() => {
+    if (!songId) saveSongDraft({ values: { ...values, lyrics } })
+  }, [songId, values, lyrics])
+
   const onError = () => toast.error('Could not save the song — try again.')
-  const create = trpc.songs.create.useMutation({ onSuccess, onError })
-  const update = trpc.songs.update.useMutation({ onSuccess, onError })
+  const create = trpc.songs.create.useMutation({
+    onSuccess: async ({ id }) => {
+      clearSongDraft()
+      await utils.songs.invalidate()
+      router.push(`/songs/${id}`)
+    },
+    onError,
+  })
+  // Editing stays on the song's page.
+  const update = trpc.songs.update.useMutation({
+    onSuccess: async () => {
+      await utils.songs.invalidate()
+      await utils.events.invalidate()
+      toast.success('Saved')
+    },
+    onError,
+  })
   const isSaving = create.isPending || update.isPending
 
   const handleSubmit = (event: FormEvent) => {
@@ -92,8 +120,9 @@ export function SongForm({ songId, initial }: SongFormProps) {
       titleRef.current?.focus()
       return
     }
-    if (songId) update.mutate({ ...values, id: songId })
-    else create.mutate(values)
+    const song = { ...values, lyrics: sheetToSave(lyrics) }
+    if (songId) update.mutate({ ...song, id: songId })
+    else create.mutate(song)
   }
 
   return (
@@ -132,7 +161,7 @@ export function SongForm({ songId, initial }: SongFormProps) {
             {values.artist ?? 'Choose artist'}
           </button>
         </p>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {/* TODO: the key is detected from the song's chart once it exists. */}
           <span className="rounded-full bg-muted px-2.5 py-0.5 font-mono text-xs text-muted-foreground">
             Key {values.key ?? '—'}
@@ -142,16 +171,12 @@ export function SongForm({ songId, initial }: SongFormProps) {
             <Guitar className="h-3.5 w-3.5" aria-hidden="true" />
             {values.capo ? `Capo ${values.capo}` : 'No capo'}
           </span>
+          <ListenLinks values={values} onChange={set} />
         </div>
-        <TagInput tags={extras.tags} onChange={(tags) => setExtra({ tags })} />
+        <TagInput tags={values.tags} onChange={(tags) => set({ tags })} />
       </header>
 
-      <ListenLinks values={extras} onChange={setExtra} />
-
-      <div>
-        <span className={labelClass}>Lyrics and chords</span>
-        <ChartComingSoon />
-      </div>
+      <SongChart sheet={lyrics} onChange={setLyrics} />
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
@@ -181,11 +206,17 @@ export function SongForm({ songId, initial }: SongFormProps) {
           {songId ? 'Save changes' : 'Add song'}
         </button>
         <Link
-          href={songId ? `/songs/${songId}` : '/songs'}
+          href="/songs"
+          onClick={songId ? undefined : clearSongDraft}
           className={secondaryButtonClass}
         >
-          Cancel
+          {songId ? 'Back' : 'Cancel'}
         </Link>
+        {songId ? (
+          <div className="ml-auto">
+            <DeleteSongButton songId={songId} />
+          </div>
+        ) : null}
       </div>
     </form>
   )

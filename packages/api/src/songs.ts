@@ -5,6 +5,24 @@ import { z } from 'zod'
 import { optionalText, optionalUrl } from './fields'
 import { protectedProcedure, router } from './trpc'
 
+const chordSchema = z.object({
+  id: z.string().max(64),
+  name: z.string().trim().min(1).max(20),
+  at: z.number().int().min(0).max(1_000),
+})
+
+const lyricLineSchema = z.object({
+  id: z.string().max(64),
+  text: z.string().max(500),
+  chords: z.array(chordSchema).max(100),
+  section: z.string().trim().max(50).nullable(),
+})
+
+/** Validates lyrics both from the client and when read back from D1. */
+const lyricSheetSchema = z.object({
+  lines: z.array(lyricLineSchema).max(1_000),
+})
+
 const songFields = z.object({
   title: z.string().trim().min(1).max(200),
   artist: optionalText(200),
@@ -12,12 +30,20 @@ const songFields = z.object({
   capo: z.number().int().min(0).max(11),
   type: z.enum(schema.SONG_TYPES).nullable().default(null),
   youtubeUrl: optionalUrl.default(null),
+  spotifyUrl: optionalUrl.default(null),
   recordingUrl: optionalUrl.default(null),
   /** Listed on the public home page. */
   isPublic: z.boolean().default(false),
   /** Markdown, as is `pronunciation`. */
   meaning: optionalText(5_000),
   pronunciation: optionalText(5_000),
+  tags: z
+    .array(z.string().trim().min(1).max(40))
+    .max(30)
+    .transform((tags) => [...new Set(tags)])
+    .default([]),
+  /** `null` when the song has no lyrics yet. */
+  lyrics: lyricSheetSchema.nullable().default(null),
 })
 
 const songIdInput = z.object({ id: z.string() })
@@ -49,7 +75,12 @@ export const songsRouter = router({
       )
       .limit(1)
     if (!song) throw new TRPCError({ code: 'NOT_FOUND' })
-    return song
+    // JSON columns are only asserted by Drizzle; check what came back.
+    return {
+      ...song,
+      tags: z.array(z.string()).parse(song.tags),
+      lyrics: lyricSheetSchema.nullable().parse(song.lyrics),
+    }
   }),
 
   create: protectedProcedure

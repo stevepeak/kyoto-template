@@ -9,6 +9,7 @@ import { configuredAppUrl } from '@/lib/mcp-resources'
 import { PostHogProvider } from './providers/posthog-provider'
 import { ReactGrab } from './providers/react-grab'
 import { ThemeProvider } from './providers/theme-provider'
+import { Toaster } from './providers/toaster'
 import { TRPCProvider } from './providers/trpc-provider'
 
 export const metadata: Metadata = {
@@ -52,6 +53,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           <TRPCProvider>
             <PostHogProvider>{children}</PostHogProvider>
           </TRPCProvider>
+          <Toaster />
         </ThemeProvider>
       </body>
     </html>
