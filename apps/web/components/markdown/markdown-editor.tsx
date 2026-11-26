@@ -1,6 +1,7 @@
 'use client'
 
 import { BackgroundColor, Color } from '@tiptap/extension-text-style'
+import { Placeholder } from '@tiptap/extensions'
 import { Markdown } from '@tiptap/markdown'
 import { EditorContent, useEditor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
@@ -20,7 +21,7 @@ const EXTENSIONS = [
 ]
 
 const EDITABLE_CLASS =
-  'rounded-md border border-input bg-background px-3 py-1.5 focus-within:border-ring [&_.ProseMirror]:min-h-28 [&_.ProseMirror>:first-child]:mt-0 [&_.ProseMirror>:last-child]:mb-0'
+  '[&_.is-editor-empty:first-child]:before:pointer-events-none [&_.is-editor-empty:first-child]:before:float-left [&_.is-editor-empty:first-child]:before:h-0 [&_.is-editor-empty:first-child]:before:text-muted-foreground [&_.is-editor-empty:first-child]:before:content-[attr(data-placeholder)] rounded-md border border-input bg-background px-3 py-1.5 focus-within:border-ring [&_.ProseMirror]:min-h-28 [&_.ProseMirror>:first-child]:mt-0 [&_.ProseMirror>:last-child]:mb-0'
 
 interface MarkdownEditorProps {
   /** Markdown. Read once on mount — remount (`key`) to replace it. */
@@ -37,6 +38,8 @@ interface MarkdownEditorProps {
   autoFocus?: boolean
   /** Called when the editor loses focus. */
   onBlur?: (args: { isEmpty: boolean }) => void
+  /** Hint shown while the editor is empty. Read once on mount. */
+  placeholder?: string
 }
 
 /**
@@ -52,6 +55,7 @@ export function MarkdownEditor({
   className = 'dark:prose-invert',
   autoFocus = false,
   onBlur,
+  placeholder,
 }: MarkdownEditorProps) {
   const onChangeRef = useRef(onChange)
   onChangeRef.current = onChange
@@ -62,7 +66,9 @@ export function MarkdownEditor({
     // Next.js renders this on the server first; wait for the browser.
     immediatelyRender: false,
     editable: !readOnly,
-    extensions: EXTENSIONS,
+    extensions: placeholder
+      ? [...EXTENSIONS, Placeholder.configure({ placeholder })]
+      : EXTENSIONS,
     content: value,
     contentType: 'markdown',
     autofocus: autoFocus ? 'end' : false,

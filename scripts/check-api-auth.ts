@@ -82,6 +82,17 @@ const UNWRAPPED_API_ROUTES: {
     reason: 'checks readSessionUser inline; 404s unless the caller owns it',
   },
   {
+    route: '/api/events/[eventId]/cover',
+    methods: ['POST', 'DELETE'],
+    reason:
+      'checks readSessionUser inline; 404s unless the caller owns the event',
+  },
+  {
+    route: '/api/event-covers/[userId]/[id]',
+    methods: ['GET'],
+    reason: 'checks readSessionUser inline; 404s unless the caller owns it',
+  },
+  {
     route: '/api/health',
     methods: ['GET'],
     reason: 'uptime probe; returns probe status only',

@@ -36,6 +36,7 @@
     "@stevepeak/007": "workspace:*",
     "@tanstack/react-query": "catalog:",
     "@tiptap/extension-text-style": "catalog:",
+    "@tiptap/extensions": "catalog:",
     "@tiptap/markdown": "catalog:",
     "@tiptap/pm": "catalog:",
     "@tiptap/react": "catalog:",
