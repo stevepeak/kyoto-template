@@ -43,6 +43,20 @@
       "when": 1794690736791,
       "tag": "0005_melodic_hobgoblin",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1795627539934,
+      "tag": "0006_crazy_tag",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1795627775506,
+      "tag": "0007_fair_lady_ursula",
+      "breakpoints": true
     }
   ]
 }

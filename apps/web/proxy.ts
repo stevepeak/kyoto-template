@@ -6,8 +6,10 @@ const protectedRoutes = [
   '/admin',
   '/chats',
   '/emails',
+  '/events',
   '/settings',
   '/setup',
+  '/songs',
   '/workflows',
 ]
 const authRoutes = ['/login', '/forgot-password']

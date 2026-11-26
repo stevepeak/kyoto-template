@@ -9,6 +9,10 @@ import { resourceUrl } from '@/lib/mcp-resources'
 // Title, description and social cards come from the root layout.
 export const metadata: Metadata = { alternates: { canonical: '/' } }
 
+/**
+ * The public homepage — rendered outside the app shell, identical for visitors
+ * and signed-in users (who get "Open app" in place of "Sign in").
+ */
 export default async function HomePage() {
   const session = await getAuth().api.getSession({ headers: await headers() })
 
@@ -28,21 +32,16 @@ export default async function HomePage() {
           <rect x="6" y="42" width="22" height="16" rx="3" />
           <rect x="36" y="28" width="22" height="30" rx="3" />
         </svg>
-        {session ? null : (
-          <Link
-            href="/login"
-            className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
-          >
-            Sign in
-          </Link>
-        )}
+        <Link
+          href={session ? '/songs' : '/login'}
+          className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+        >
+          {session ? 'Open app' : 'Sign in'}
+        </Link>
       </div>
-      {/* Signed-in users share from the account menu instead. */}
-      {session ? null : (
-        <footer className="pt-8">
-          <ShareLinks url={resourceUrl('/')} />
-        </footer>
-      )}
+      <footer className="pt-8">
+        <ShareLinks url={resourceUrl('/')} />
+      </footer>
     </main>
   )
 }

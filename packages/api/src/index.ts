@@ -2,7 +2,10 @@ import { workflowInputs } from '@app/workflows-client'
 import { z } from 'zod'
 
 import { chatRouter } from './chat'
+import { eventsRouter } from './events'
 import { notificationsRouter } from './notifications'
+import { siteRouter } from './site'
+import { songsRouter } from './songs'
 import {
   createCallerFactory,
   protectedProcedure,
@@ -57,6 +60,9 @@ export const appRouter = router({
   workflows: workflowsRouter,
   notifications: notificationsRouter,
   chat: chatRouter,
+  songs: songsRouter,
+  events: eventsRouter,
+  site: siteRouter,
 })
 
 // Export type router type signature,

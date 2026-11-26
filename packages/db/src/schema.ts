@@ -10,6 +10,9 @@ export * from './notification-schema'
 export * from './billing-schema'
 // Live chat rooms + history (see apps/workflows ChatRoom DO)
 export * from './chat-schema'
+// Songbook: songs, events and set lists, plus the public site's regular
+// events, song suggestions and mailing list
+export * from './song-schema'
 
 // TODO: add your app tables here (or in sibling files re-exported from here),
 // then run `bun run --cwd packages/db db:generate`.

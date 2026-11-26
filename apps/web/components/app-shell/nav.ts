@@ -1,9 +1,11 @@
 import {
+  CalendarDays,
   House,
   ListChecks,
   type LucideIcon,
   Mail,
   MessagesSquare,
+  Music,
   Workflow,
 } from 'lucide-react'
 
@@ -15,6 +17,8 @@ export type NavItem = { href: string; label: string; icon: LucideIcon }
 // TODO: the app's primary navigation.
 export const NAV_ITEMS: NavItem[] = [
   { href: '/', label: 'Home', icon: House },
+  { href: '/songs', label: 'Songs', icon: Music },
+  { href: '/events', label: 'Events', icon: CalendarDays },
   { href: '/chats', label: 'Chats', icon: MessagesSquare },
 ]
 

@@ -1,0 +1,80 @@
+'use client'
+
+import { BackgroundColor, Color } from '@tiptap/extension-text-style'
+import { Markdown } from '@tiptap/markdown'
+import { EditorContent, useEditor } from '@tiptap/react'
+import StarterKit from '@tiptap/starter-kit'
+import { useRef } from 'react'
+
+import { FormatMenu } from './format-menu'
+import { TextStyleMarkdown } from './text-style-markdown'
+
+const EXTENSIONS = [
+  StarterKit,
+  // Text colour and highlight, set from the selection's format menu.
+  TextStyleMarkdown,
+  Color,
+  BackgroundColor,
+  // A single newline is a line break, so line-by-line text keeps its shape.
+  Markdown.configure({ markedOptions: { gfm: true, breaks: true } }),
+]
+
+const EDITABLE_CLASS =
+  'rounded-md border border-input bg-background px-3 py-1.5 focus-within:border-ring [&_.ProseMirror]:min-h-28 [&_.ProseMirror>:first-child]:mt-0 [&_.ProseMirror>:last-child]:mb-0'
+
+interface MarkdownEditorProps {
+  /** Markdown. Read once on mount — remount (`key`) to replace it. */
+  value: string
+  /** Receives the Markdown after each edit. Omit with `readOnly`. */
+  onChange?: (markdown: string) => void
+  /** Renders the Markdown as formatted text, with no box and no editing. */
+  readOnly?: boolean
+  /** Names the text box for screen readers. */
+  label?: string
+  /** Extra classes on the typography root, e.g. `dark:prose-invert`. */
+  className?: string
+}
+
+/**
+ * Rich text that is stored as Markdown: type `**bold**`, `# Heading`, `- item`
+ * or use the usual shortcuts (⌘B, ⌘I, ⌘U); select text for colour and
+ * highlight. Also the app's Markdown renderer (`readOnly`).
+ */
+export function MarkdownEditor({
+  value,
+  onChange,
+  readOnly = false,
+  label,
+  className = 'dark:prose-invert',
+}: MarkdownEditorProps) {
+  const onChangeRef = useRef(onChange)
+  onChangeRef.current = onChange
+
+  const editor = useEditor({
+    // Next.js renders this on the server first; wait for the browser.
+    immediatelyRender: false,
+    editable: !readOnly,
+    extensions: EXTENSIONS,
+    content: value,
+    contentType: 'markdown',
+    editorProps: {
+      attributes: {
+        class: 'outline-none',
+        ...(label ? { 'aria-label': label } : {}),
+      },
+    },
+    onUpdate: ({ editor: current }) => {
+      onChangeRef.current?.(current.isEmpty ? '' : current.getMarkdown())
+    },
+  })
+
+  return (
+    <>
+      <EditorContent
+        editor={editor}
+        className={`prose prose-sm max-w-none [print-color-adjust:exact] ${readOnly ? '' : EDITABLE_CLASS} ${className}`}
+      />
+      {editor && !readOnly ? <FormatMenu editor={editor} /> : null}
+    </>
+  )
+}
