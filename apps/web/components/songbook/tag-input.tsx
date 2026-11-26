@@ -75,7 +75,10 @@ export function TagInput({ tags, onChange }: TagInputProps): ReactNode {
         onClick={() => (isOpen ? close() : setIsOpen(true))}
         className="flex flex-wrap items-center gap-1.5 rounded-full p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
       >
-        <Tag className="mx-1 h-4 w-4" aria-hidden="true" />
+        {/* Once there are tags, the pills themselves are the click target. */}
+        {tags.length === 0 && (
+          <Tag className="mx-1 h-4 w-4" aria-hidden="true" />
+        )}
         {tags.map((tag) => (
           <TagPill key={tag} name={tag} look={tagLook(tag)} />
         ))}

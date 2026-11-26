@@ -179,6 +179,9 @@ export function SongsTable() {
             value={tag}
             onChange={setTag}
             values={songs.data.flatMap((song) => song.tags)}
+            renderOption={(name) => (
+              <TagPill name={name} look={tagLook(name)} />
+            )}
           />
         </div>
       </div>

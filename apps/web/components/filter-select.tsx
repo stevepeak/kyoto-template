@@ -2,7 +2,13 @@
 
 import { Command } from 'cmdk'
 import { Check, Layers, type LucideIcon, X } from 'lucide-react'
-import { type ReactElement, useEffect, useRef, useState } from 'react'
+import {
+  type ReactElement,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from 'react'
 
 const POPOVER_WIDTH = 240
 
@@ -14,6 +20,8 @@ type FilterSelectProps = {
   /** Raw column values; nulls are dropped, duplicates counted, sorted A–Z. */
   readonly values: readonly (string | null)[]
   readonly icon?: LucideIcon
+  /** Draws a value (in the list and the applied pill); plain text otherwise. */
+  readonly renderOption?: (value: string) => ReactNode
   /** Offers "Group by …" at the top of the list when given. */
   readonly group?: {
     readonly isOn: boolean
@@ -32,6 +40,7 @@ export function FilterSelect({
   label,
   values,
   icon: Icon,
+  renderOption,
   group,
 }: FilterSelectProps): ReactElement {
   const ref = useRef<HTMLDivElement>(null)
@@ -97,9 +106,13 @@ export function FilterSelect({
           ) : null}
           <span className={isActive ? 'font-medium' : undefined}>{label}</span>
           {isActive ? (
-            <span className="max-w-40 truncate rounded-md bg-muted px-1.5 text-xs text-foreground">
-              {value}
-            </span>
+            renderOption ? (
+              renderOption(value)
+            ) : (
+              <span className="max-w-40 truncate rounded-md bg-muted px-1.5 text-xs text-foreground">
+                {value}
+              </span>
+            )
           ) : null}
         </button>
         {isActive ? (
@@ -182,7 +195,13 @@ export function FilterSelect({
                       <Check className="h-3 w-3" aria-hidden="true" />
                     ) : null}
                   </span>
-                  <span className="truncate">{option}</span>
+                  {renderOption ? (
+                    <span className="min-w-0 truncate">
+                      {renderOption(option)}
+                    </span>
+                  ) : (
+                    <span className="truncate">{option}</span>
+                  )}
                   <span className="ml-auto text-xs text-muted-foreground tabular-nums">
                     {counts.get(option)}
                   </span>
