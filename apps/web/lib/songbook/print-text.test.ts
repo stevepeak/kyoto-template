@@ -12,6 +12,8 @@ function line(args: {
   pronunciation?: string
   alt?: string
   note?: string
+  splits?: number[]
+  timing?: LyricLine['timing']
 }): LyricLine {
   return {
     id: `l${nextId++}`,
@@ -25,8 +27,8 @@ function line(args: {
     pronunciation: args.pronunciation ?? null,
     alt: args.alt ?? null,
     note: args.note ?? null,
-    splits: [],
-    timing: [],
+    splits: args.splits ?? [],
+    timing: args.timing ?? [],
     strokes: [],
     bars: 2,
   }
@@ -78,9 +80,14 @@ describe('runRows', () => {
         unit([
           line({
             text: 'ab',
+            // "a" on the 1, "b" on the 1 of bar 2.
+            splits: [1],
+            timing: [
+              { at: 0, step: 0 },
+              { at: 1, step: 16 },
+            ],
             chords: [
               ['Am7', 0],
-              // Halfway through "ab": over the "b".
               ['D', 16],
             ],
           }),

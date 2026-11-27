@@ -14,6 +14,7 @@ import {
 import { toast } from 'sonner'
 
 import { MarkdownEditor } from '@/components/markdown/markdown-editor'
+import { detectKey } from '@/lib/songbook/key'
 import { emptySheet, type LyricSheet, sheetToSave } from '@/lib/songbook/lyrics'
 import type { PianoVoicings } from '@/lib/songbook/piano'
 import { trpc } from '@/lib/trpc'
@@ -118,9 +119,14 @@ export function SongForm({ songId, initial }: SongFormProps) {
   // About is rich text with its own undo, and it doesn't follow outside
   // changes, so it stays out of the history.
   const [meaning, setMeaning] = useState(doc.values.meaning)
+  // The key follows the chords; a song without any keeps the one it has.
   const values = useMemo(
-    () => ({ ...doc.values, meaning }),
-    [doc.values, meaning],
+    () => ({
+      ...doc.values,
+      meaning,
+      key: detectKey({ sheet: lyrics }) ?? doc.values.key,
+    }),
+    [doc.values, meaning, lyrics],
   )
   // contentEditable is uncontrolled: React renders the starting title once and
   // the DOM owns the text after that.
@@ -358,7 +364,6 @@ export function SongForm({ songId, initial }: SongFormProps) {
           </button>
         </p>
         <div className="flex flex-wrap items-center gap-2">
-          {/* TODO: the key is detected from the song's chart once it exists. */}
           <span className="rounded-full bg-muted px-2.5 py-0.5 font-mono text-xs text-muted-foreground">
             Key <span className="text-foreground">{values.key ?? '—'}</span>
           </span>

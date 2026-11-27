@@ -48,10 +48,23 @@ describe('layoutLine', () => {
     expect(render(l)).toEqual(['G  C', 'Om namah'])
   })
 
-  test('a chord played later in a syllable is drawn further along it', () => {
-    // "Jio" lasts the whole two bars; D comes in halfway.
+  test('a chord played while a syllable is held is drawn after it', () => {
+    // "Jio" lasts the whole two bars; D comes in halfway, with no lyric.
     const l = line({ text: 'Jio', chords: chords(['C', 0], ['D', 16]) })
-    expect(render(l)).toEqual(['C  D', 'Ji-o'])
+    expect(render(l)).toEqual(['C  D', 'Jio'])
+  })
+
+  test('a chord after a word opens a space before the next', () => {
+    // "Om" on the 1, F on the 3, "namah" on the 1 of bar 2.
+    const l = line({
+      text: 'Om namah',
+      timing: [
+        { at: 0, step: 0 },
+        { at: 3, step: 16 },
+      ],
+      chords: chords(['G', 0], ['F', 8], ['C', 16]),
+    })
+    expect(render(l)).toEqual(['G  F  C', 'Om    namah'])
   })
 
   test('breaks a word apart where its syllables carry chords', () => {
@@ -104,7 +117,7 @@ describe('layoutLine', () => {
     })
     expect(render(l)).toEqual([
       'C  G  D     C  G  D     C  G  D          C  G  D',
-      'Wa-he Guru, Wa-he Guru, Wa-he Guru, Wahe J--i--o',
+      'Wa-he Guru, Wa-he Guru, Wa-he Guru, Wahe Jio',
     ])
   })
 
@@ -120,11 +133,16 @@ describe('chordAt / stepAtChar', () => {
     beatsPerBar: 4,
   })
 
-  test('a letter maps to a step drawn back on that letter', () => {
-    for (const at of [0, 1, 2, 3, 4, 6, 8]) {
+  test('a syllable start or the space after it is drawn back there', () => {
+    for (const at of [0, 3, 4, 9]) {
       const step = stepAtChar({ timing, at })
       expect(chordAt({ timing, step })).toBe(at)
     }
+  })
+
+  test('a letter inside a syllable is played with it', () => {
+    expect(stepAtChar({ timing, at: 1 })).toBe(0)
+    expect(stepAtChar({ timing, at: 6 })).toBe(16)
   })
 
   test('a syllable start is played with it', () => {

@@ -114,8 +114,8 @@ describe('chordpro', () => {
     expect(first?.id).toBe('l-1')
     expect(first?.chords).toMatchObject([
       { id: 'c-1', name: 'G', step: 0 },
-      // A letter into "ivaya" (split at 11), sung on the 1 of bar 4.
-      { name: 'C', step: 51 },
+      // Inside "ivaya" (split at 11): played with it, on the 1 of bar 4.
+      { name: 'C', step: 48 },
     ])
   })
 
@@ -130,7 +130,8 @@ describe('chordpro', () => {
     expect(first?.chords).toMatchObject([
       { name: 'Bbm', step: 0 },
       { name: 'Bbm', step: 21 },
-      { name: 'G', step: 29 },
+      // After the last word: played while "om" is held.
+      { name: 'G', step: 27 },
     ])
     expect(result.respelled).toEqual([{ from: 'a#m', to: 'Bbm' }])
     expect(result.warnings).toEqual(['Line 1: an empty chord was dropped.'])

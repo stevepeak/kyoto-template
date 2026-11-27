@@ -42,8 +42,9 @@ import {
   sheetToChordPro,
 } from './songbook/chordpro'
 import { parseChord, sheetChords } from './songbook/chords'
-import { DEFAULT_BEATS_PER_BAR } from './songbook/rhythm'
+import { detectKey } from './songbook/key'
 import type { LyricSheet } from './songbook/lyrics'
+import { DEFAULT_BEATS_PER_BAR } from './songbook/rhythm'
 import { getWorkflowsClient } from './workflows'
 
 type Caller = ReturnType<typeof createCaller>
@@ -59,7 +60,7 @@ const INSTRUCTIONS = `Tools for ${PRODUCT_NAME}, a songbook for kirtan and song 
 
 Songs: list_songs finds one, get_song reads it, update_song changes only the fields you pass. Lyrics are ChordPro-style text — "[G]Om namah [C]shivaya", "{section: Chorus}" on its own line before the line it starts, "{pron: ohm NAH-mah}" on its own line after the line it describes. "{alt: Hari om namah shivaya}" after a line is other words sung to it (e.g. the next verse's; Markdown), and "{comment: x2 w/ Em Am}" after a line is a performance direction for it — use these rather than writing alternate words or directions like "(x2)" or "hold / breath" as lyric lines. "[N.C.]" is "no chord". A chord is played when the letter after it is sung. A line of only chords places them by column, an 8th note each: "[D]   [G]" plays G two beats after D. Rewriting lyrics keeps the rhythm of lines whose words you didn't change, so change only the lines you mean to.
 
-Chords and key are at concert pitch — what the song sounds like. capo is the fret the guitarist's capo goes on; the app shows the shapes to play (each chord moved down by the capo). So a chart that gives only capo shapes, e.g. "Capo 5: Am C F G", must be moved up by the capo before saving: Dm F Bb C, capo 5, key Dm. Chords are stored as the standard catalog spells them (A# → Bb), and create_song and update_song report any they respelled.
+Chords and key are at concert pitch — what the song sounds like. capo is the fret the guitarist's capo goes on; the app shows the shapes to play (each chord moved down by the capo). So a chart that gives only capo shapes, e.g. "Capo 5: Am C F G", must be moved up by the capo before saving: Dm F Bb C, capo 5. The key is worked out from the chords whenever lyrics are saved, so set key only for a song without chords. Chords are stored as the standard catalog spells them (A# → Bb), and create_song and update_song report any they respelled.
 
 Samples are recorded sounds on an instrument: a note (e.g. C4), a chord (e.g. Am) or a named riff. To add one, call create_sample, then upload a WAV file to the URL it returns, e.g. curl --fail -T sample.wav '<uploadUrl>'.
 
@@ -106,7 +107,7 @@ export const APP_MCP_TOOLS = {
   create_song: {
     title: 'Create a song',
     description:
-      'Adds a song. Only the title is required; key is e.g. "G" or "Am", capo 0–11, bpm 30–240, beatsPerBar 2–7 is the time signature (3 for 3/4; default 4), meaning is Markdown for "About this song", isPublic lists it on the public home page. Chords and key are at concert pitch; capo only changes the shapes shown (see the server instructions). Chord names not in the standard catalog are added to your custom chords. Returns the song as stored, with any chords it respelled, custom chords it added and warnings about lyrics it could not read as meant.',
+      'Adds a song. Only the title is required; key is e.g. "G" or "Am" and is worked out from the chords when there are any, capo 0–11, bpm 30–240, beatsPerBar 2–7 is the time signature (3 for 3/4; default 4), meaning is Markdown for "About this song", isPublic lists it on the public home page. Chords and key are at concert pitch; capo only changes the shapes shown (see the server instructions). Chord names not in the standard catalog are added to your custom chords. Returns the song as stored, with any chords it respelled, custom chords it added and warnings about lyrics it could not read as meant.',
     readOnly: false,
   },
   update_song: {
@@ -499,10 +500,14 @@ function registerTools(args: {
       })
       const { id } = await caller.songs.create({
         artist: null,
-        key: null,
         capo: 0,
         meaning: null,
         ...fields,
+        // The key follows the chords, when there are any.
+        key:
+          (parsed?.sheet && detectKey({ sheet: parsed.sheet })) ??
+          fields.key ??
+          null,
         lyrics: parsed?.sheet ?? null,
         pianoVoicings: spellVoicings(pianoVoicings ?? {}),
       })
@@ -546,7 +551,12 @@ function registerTools(args: {
       await caller.songs.patch({
         id,
         ...fields,
-        ...(parsed && { lyrics: parsed.sheet }),
+        ...(parsed && {
+          lyrics: parsed.sheet,
+          // The key follows the chords, when there are any.
+          key:
+            (parsed.sheet && detectKey({ sheet: parsed.sheet })) ?? fields.key,
+        }),
         ...(voicings && { pianoVoicings: voicings }),
       })
       return await savedSong({ caller, id, parsed })

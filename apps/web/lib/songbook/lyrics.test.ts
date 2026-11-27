@@ -186,16 +186,16 @@ describe('insertText', () => {
 })
 
 describe('chords', () => {
-  test('placeChord plays a chord when the letter it lands on is sung', () => {
+  test('placeChord plays a chord dropped after a word while it is held', () => {
     const moved = placeChord({
       sheet: sheet(),
       chordId: 'c0',
       lineId: 'b',
-      at: 2,
+      at: 3,
       ...BEATS,
     })
     expect(moved.lines[0]?.chords).toHaveLength(0)
-    // Halfway through "how ", which lasts a bar.
+    // The space after "how": halfway through it, as it lasts a bar.
     expect(steps(moved.lines[1]?.chords ?? [])).toEqual([16, 8])
   })
 

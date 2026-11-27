@@ -1,10 +1,12 @@
 // Where chords are drawn over the words, worked out from when they're played.
 //
 // A chord's `step` is the one source of truth (the Beats view edits it). The
-// Chords view, Karaoke, print and ChordPro text draw each chord over the
-// syllable sung at its step: at the syllable's start when it lands with it,
-// further along the syllable when it's played later in it. A line without
-// words draws its chords one column per 8th note.
+// Chords view, Karaoke, print and ChordPro text draw a chord that lands with a
+// syllable over that syllable's first letter. A chord played after a syllable
+// starts, while it's held or before the next one, belongs to no lyric: it's
+// drawn just after the syllable — in the space after its word ("Jio  G  D"),
+// or on its last letter where the word goes on. A line without words draws its
+// chords one column per 8th note.
 //
 // Then the line is spread out so chords never touch: each starts at least
 // `CHORD_GAP` spaces after the one before it ends. Where a chord has to move
@@ -43,16 +45,14 @@ function syllableAt(args: { timing: Timing; step: number }) {
   return { syllable, span: Math.max(1, end - syllable.step) }
 }
 
-/** The character a chord played at `step` is drawn over. */
+/** The character a chord played at `step` is drawn over: the syllable's
+ * first letter when it lands with it, its last column when it comes later. */
 export function chordAt(args: { timing: Timing; step: number }): number {
   const sung = syllableAt(args)
   if (!sung) return Math.round(args.step / STEPS_PER_COLUMN)
-  const { syllable, span } = sung
-  const width = syllableWidth(syllable)
-  const later = Math.max(0, args.step - syllable.step)
-  return (
-    syllable.start + Math.min(width - 1, Math.floor((later * width) / span))
-  )
+  const { syllable } = sung
+  if (args.step <= syllable.step) return syllable.start
+  return syllable.start + syllableWidth(syllable) - 1
 }
 
 /** When a chord drawn over character `at` is played: the inverse of
@@ -72,9 +72,11 @@ export function stepAtChar(args: { timing: Timing; at: number }): number {
   const end = syllables[index + 1]?.step ?? steps
   const span = Math.max(1, end - syllable.step)
   const width = syllableWidth(syllable)
-  const offset = Math.min(width - 1, Math.max(0, args.at - syllable.start))
-  // Kept within the syllable, short as it may be.
-  const later = Math.min(span - 1, Math.ceil((offset * span) / width))
+  const offset = args.at - syllable.start
+  // Its letters are sung with it; past them, it's played while it's held —
+  // halfway to the next syllable, kept within it.
+  if (width < 2 || offset < width - 1) return syllable.step
+  const later = Math.max(1, Math.min(span - 1, Math.ceil(span / 2)))
   return Math.min(last, syllable.step + later)
 }
 
