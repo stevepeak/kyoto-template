@@ -150,6 +150,30 @@ describe('songs', () => {
 })
 
 describe('tags', () => {
+  test("retag adds and removes tags on many songs, only the owner's", async () => {
+    const { asAda, asBob } = await setup()
+    const a = await asAda.songs.create({ ...songInput('A'), tags: ['slow'] })
+    const b = await asAda.songs.create({ ...songInput('B'), tags: ['fast'] })
+    const bobs = await asBob.songs.create({ ...songInput('C'), tags: [] })
+
+    expect(
+      await asAda.songs.retag({
+        ids: [a.id, b.id, bobs.id],
+        add: ['morning'],
+        remove: ['fast'],
+      }),
+    ).toEqual({ updated: 2 })
+    const list = await asAda.songs.list()
+    expect(list.map((song) => song.tags)).toEqual([
+      ['slow', 'morning'],
+      ['morning'],
+    ])
+    expect((await asBob.songs.get({ id: bobs.id })).tags).toEqual([])
+    expect((await asAda.tags.list()).map((tag) => tag.name)).toContain(
+      'morning',
+    )
+  })
+
   test('update keeps the look on rename and merges onto an existing tag', async () => {
     const { asAda } = await setup()
     const { id } = await asAda.songs.create({
@@ -256,6 +280,34 @@ describe('events', () => {
     ])
     await expect(
       asAda.events.update({ id: event.id, youtubeUrl: 'javascript:alert(1)' }),
+    ).rejects.toThrow()
+  })
+
+  test('addSongs appends new songs and keeps existing ones in place', async () => {
+    const { asAda, asBob } = await setup()
+    const a = await asAda.songs.create(songInput('A'))
+    const b = await asAda.songs.create(songInput('B'))
+    const c = await asAda.songs.create(songInput('C'))
+    const event = await asAda.events.create({ name: 'Kirtan', date: null })
+    await asAda.events.update({
+      id: event.id,
+      songs: [{ songId: b.id, note: 'slow' }],
+    })
+
+    expect(
+      await asAda.events.addSongs({
+        id: event.id,
+        songIds: [c.id, b.id, a.id],
+      }),
+    ).toEqual({ added: 2 })
+    const loaded = await asAda.events.get({ id: event.id })
+    expect(loaded.songs.map((song) => [song.title, song.note])).toEqual([
+      ['B', 'slow'],
+      ['C', null],
+      ['A', null],
+    ])
+    expect(
+      asBob.events.addSongs({ id: event.id, songIds: [a.id] }),
     ).rejects.toThrow()
   })
 

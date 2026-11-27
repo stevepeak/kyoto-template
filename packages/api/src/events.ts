@@ -177,6 +177,45 @@ export const eventsRouter = router({
     }),
 
   /**
+   * Appends songs to the end of the event's list; songs already on it stay
+   * where they are.
+   */
+  addSongs: protectedProcedure
+    .input(
+      z.object({
+        id: z.string(),
+        songIds: z.array(z.string()).min(1).max(MAX_EVENT_SONGS),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      await assertOwnsEvent(ctx.db, { eventId: input.id, userId: ctx.user.id })
+      const current = await ctx.db
+        .select({
+          songId: schema.eventSong.songId,
+          note: schema.eventSong.note,
+        })
+        .from(schema.eventSong)
+        .where(eq(schema.eventSong.eventId, input.id))
+        .orderBy(asc(schema.eventSong.position))
+      const added = [...new Set(input.songIds)].filter((songId) => {
+        return !current.some((song) => song.songId === songId)
+      })
+      if (added.length === 0) return { added: 0 }
+      if (current.length + added.length > MAX_EVENT_SONGS) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: `An event holds up to ${MAX_EVENT_SONGS} songs; this one has ${current.length}.`,
+        })
+      }
+      await setSongs(ctx.db, {
+        eventId: input.id,
+        userId: ctx.user.id,
+        songs: [...current, ...added.map((songId) => ({ songId, note: null }))],
+      })
+      return { added: added.length }
+    }),
+
+  /**
    * Saves the event page: any of its fields, and — when given — the whole
    * song list, in playing order, with each song's note, and the whole list
    * of artists playing, in billing order.

@@ -180,6 +180,50 @@ export const songsRouter = router({
       return { id }
     }),
 
+  /** Adds and removes tags on many songs at once; other tags are kept. */
+  retag: protectedProcedure
+    .input(
+      z.object({
+        ids: z.array(z.string()).min(1).max(500),
+        add: z.array(tagName).max(20).default([]),
+        remove: z.array(z.string()).max(20).default([]),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      // Filtered here: an `inArray` of ids would pass D1's 100 bound params.
+      const ids = new Set(input.ids)
+      const songs = (
+        await ctx.db
+          .select({ id: schema.song.id, tags: schema.song.tags })
+          .from(schema.song)
+          .where(eq(schema.song.userId, ctx.user.id))
+      ).filter((song) => ids.has(song.id))
+      const now = new Date()
+      const updates = songs.flatMap((song) => {
+        const tags = [
+          ...new Set([
+            ...song.tags.filter((t) => !input.remove.includes(t)),
+            ...input.add,
+          ]),
+        ]
+        const isSame =
+          tags.length === song.tags.length &&
+          tags.every((t) => song.tags.includes(t))
+        return isSame
+          ? []
+          : [
+              ctx.db
+                .update(schema.song)
+                .set({ tags, updatedAt: now })
+                .where(eq(schema.song.id, song.id)),
+            ]
+      })
+      const [first, ...rest] = updates
+      if (first !== undefined) await ctx.db.batch([first, ...rest])
+      await saveTags({ db: ctx.db, userId: ctx.user.id, names: input.add })
+      return { updated: updates.length }
+    }),
+
   /** Also removes the song from every event it was chosen for. */
   delete: protectedProcedure
     .input(songIdInput)
