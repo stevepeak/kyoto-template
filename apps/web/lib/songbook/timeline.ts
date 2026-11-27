@@ -4,7 +4,12 @@
 // of the song, and may be fractional between steps.
 
 import type { LyricLine, LyricSheet } from './lyrics'
-import { type LineRhythm, lineRhythm, STEPS_PER_BAR } from './rhythm'
+import {
+  type LineRhythm,
+  lineRhythm,
+  STEPS_PER_BEAT,
+  stepsPerBar,
+} from './rhythm'
 
 /** A line as it's played: where it starts in the song and its rhythm. */
 export type TimedLine = {
@@ -18,24 +23,28 @@ export type Timeline = {
   lines: TimedLine[]
   /** How many 16ths the song lasts. */
   length: number
+  /** The song's time signature: beats in a bar, e.g. 3 for 3/4. */
+  beatsPerBar: number
 }
 
 /** A stretch of the song played over and over, `from` up to (not including)
  * `to`. Both sit on a beat. */
 export type Loop = { from: number; to: number }
 
-const STEPS_PER_BEAT = 4
-
-export function songTimeline(sheet: LyricSheet): Timeline {
+export function songTimeline(args: {
+  sheet: LyricSheet
+  beatsPerBar: number
+}): Timeline {
+  const { beatsPerBar } = args
   const lines: TimedLine[] = []
   let length = 0
-  for (const line of sheet.lines) {
-    const rhythm = lineRhythm(line)
+  for (const line of args.sheet.lines) {
+    const rhythm = lineRhythm({ line, beatsPerBar })
     if (rhythm.syllables.length === 0 && rhythm.chords.length === 0) continue
     lines.push({ line, start: length, rhythm })
     length += rhythm.steps
   }
-  return { lines, length }
+  return { lines, length, beatsPerBar }
 }
 
 /** The line playing at `position`, and the step within it. */
@@ -72,7 +81,7 @@ export function beatRows(args: {
   timeline: Timeline
   barsPerRow: number
 }): RowSegment[][] {
-  const rowSteps = args.barsPerRow * STEPS_PER_BAR
+  const rowSteps = args.barsPerRow * stepsPerBar(args.timeline.beatsPerBar)
   const rows: RowSegment[][] = []
   let row: RowSegment[] = []
   let used = 0
@@ -136,8 +145,8 @@ export function stepAtColumn(args: {
 }
 
 /** The bar a position falls in, counting from 1. */
-export function barAt(position: number): number {
-  return Math.floor(position / (STEPS_PER_BEAT * 4)) + 1
+export function barAt(args: { position: number; beatsPerBar: number }): number {
+  return Math.floor(args.position / stepsPerBar(args.beatsPerBar)) + 1
 }
 
 /** Where the bouncing ball lands: on a syllable as it's sung, or on the beat

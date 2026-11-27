@@ -1,0 +1,1 @@
+ALTER TABLE `song` ADD `beats_per_bar` integer DEFAULT 4 NOT NULL;

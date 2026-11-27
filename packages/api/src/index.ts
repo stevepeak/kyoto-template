@@ -5,6 +5,7 @@ import { artistsRouter } from './artists'
 import { chatRouter } from './chat'
 import { chordsRouter } from './chords'
 import { eventsRouter } from './events'
+import { fansRouter } from './fans'
 import { notificationsRouter } from './notifications'
 import { instrumentsRouter, samplesRouter } from './samples'
 import { siteRouter } from './site'
@@ -25,6 +26,7 @@ export {
   sampleLabelSchema,
 } from './samples'
 export { artistFields, artistPatchFields } from './artists'
+export { fanFields, fanPatchFields } from './fans'
 export { eventPatchFields, MAX_EVENT_ARTISTS, MAX_EVENT_SONGS } from './events'
 export { songFields, songPatchFields } from './songs'
 export {
@@ -77,6 +79,7 @@ export const appRouter = router({
   songMedia: songMediaRouter,
   events: eventsRouter,
   artists: artistsRouter,
+  fans: fansRouter,
   samples: samplesRouter,
   instruments: instrumentsRouter,
   chords: chordsRouter,

@@ -19,7 +19,7 @@ import { encodeWav } from './songbook/sample-audio'
 const user = { id: 'u-1', email: 'u-1@test', name: 'Ada' }
 const secret = 'test-secret'
 // The upload route signs with the auth secret, read from the env.
-// eslint-disable-next-line no-process-env
+
 process.env.BETTER_AUTH_SECRET = secret
 
 async function connect(calls: AppToolCall[] = []) {
@@ -125,7 +125,11 @@ describe('app MCP', () => {
     const destructive = tools
       .filter((t) => t.annotations?.destructiveHint)
       .map((t) => t.name)
-    expect(destructive.sort()).toEqual(['delete_sample', 'delete_song'])
+    expect(destructive.sort()).toEqual([
+      'delete_fan',
+      'delete_sample',
+      'delete_song',
+    ])
   })
 
   test('creates, reads and edits a song with ChordPro lyrics', async () => {
@@ -136,8 +140,17 @@ describe('app MCP', () => {
       lyrics: '{section: Verse}\n[G]Om namah [C]shivaya\n[D/F#]Shiva',
       pianoVoicings: { f: [57, 60, 65] },
     })
-    expect(created).toMatchObject({ addedCustomChords: ['D/F#'] })
-    const { id } = created as { id: string }
+    // The result is the song as stored, so no read-back is needed.
+    expect(created).toMatchObject({
+      song: {
+        title: 'Om Namah Shivaya',
+        chords: ['G', 'C', 'D/F#'],
+        pianoVoicings: { F: [57, 60, 65] },
+      },
+      addedCustomChords: ['D/F#'],
+    })
+    expect(created).not.toHaveProperty('warnings')
+    const { id } = (created as { song: { id: string } }).song
 
     expect(await call('get_song', { id })).toMatchObject({
       title: 'Om Namah Shivaya',
@@ -171,6 +184,65 @@ describe('app MCP', () => {
     expect(await call('list_songs')).toEqual([])
   })
 
+  test('manages the distribution list', async () => {
+    const { call } = await connect()
+    await expect(call('create_fan', { name: '', phone: ' ' })).rejects.toThrow(
+      'Add a name, an email or a phone number',
+    )
+    const { id } = (await call('create_fan', {
+      name: 'Sita',
+      email: 'sita@test.com',
+    })) as { id: string }
+    await call('update_fan', {
+      id,
+      instagramUrl: 'https://instagram.com/sita',
+      linkUrl: 'https://sita.example',
+      linkTitle: 'Blog',
+    })
+    expect(await call('list_fans')).toEqual([
+      {
+        id,
+        name: 'Sita',
+        email: 'sita@test.com',
+        phone: null,
+        notes: null,
+        instagramUrl: 'https://instagram.com/sita',
+        facebookUrl: null,
+        linkUrl: 'https://sita.example',
+        linkTitle: 'Blog',
+      },
+    ])
+    await call('delete_fan', { id })
+    expect(await call('list_fans')).toEqual([])
+  })
+
+  test('reports respelled chords, chords it would not add and lyrics it could not read', async () => {
+    const { call } = await connect()
+    const created = await call('create_song', {
+      title: 'Hei Ja',
+      lyrics: '{pron: before any line}\n[D#m]Hei [N.C.]ja\n{comment: x2}',
+    })
+    expect(created).toMatchObject({
+      song: { lyrics: '[Ebm]Hei [N.C.]ja\n{comment: x2}' },
+      respelledChords: [{ from: 'D#m', to: 'Ebm' }],
+    })
+    expect(created).not.toHaveProperty('addedCustomChords')
+    expect((created as { warnings: string[] }).warnings).toHaveLength(3)
+    expect(await call('list_chords')).toEqual([])
+    expect(await call('list_songs')).toMatchObject([
+      { title: 'Hei Ja', hasLyrics: true },
+    ])
+  })
+
+  test('piano voicings outside the keyboard are refused', async () => {
+    const { client } = await connect()
+    const result = await client.callTool({
+      name: 'create_song',
+      arguments: { intent: 'Test.', title: 'X', pianoVoicings: { F: [200] } },
+    })
+    expect(result.isError).toBe(true)
+  })
+
   test('an unknown song id is an error the model can read', async () => {
     const { client } = await connect()
     const result = await client.callTool({
@@ -195,13 +267,14 @@ describe('app MCP', () => {
       samples: new Float32Array(4_410),
       sampleRate: 44_100,
     })
-    const upload = () =>
-      receiveSampleUpload({
+    const upload = () => {
+      return receiveSampleUpload({
         req: new Request(created.uploadUrl, { method: 'PUT', body: wav }),
         token,
         db,
         store: ({ userId }) => Promise.resolve(`${userId}/audio-1`),
       })
+    }
     expect((await upload()).status).toBe(201)
     // One link, one sample.
     expect((await upload()).status).toBe(409)

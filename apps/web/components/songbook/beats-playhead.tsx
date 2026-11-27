@@ -1,6 +1,6 @@
 'use client'
 
-import { STEPS_PER_BAR } from '@/lib/songbook/rhythm'
+import { STEPS_PER_BEAT, stepsPerBar } from '@/lib/songbook/rhythm'
 
 import { usePlayback } from './use-playback'
 
@@ -12,12 +12,14 @@ interface BeatsPlayheadProps {
 }
 
 /** How long a loop is, e.g. `3 beats` or `2 bars`. */
-function loopLength(steps: number): string {
-  if (steps % STEPS_PER_BAR === 0) {
-    const bars = steps / STEPS_PER_BAR
+function loopLength(args: { steps: number; beatsPerBar: number }): string {
+  const { steps } = args
+  const barSteps = stepsPerBar(args.beatsPerBar)
+  if (steps % barSteps === 0) {
+    const bars = steps / barSteps
     return `${bars} ${bars === 1 ? 'bar' : 'bars'}`
   }
-  const beats = steps / 4
+  const beats = steps / STEPS_PER_BEAT
   return `${beats} ${beats === 1 ? 'beat' : 'beats'}`
 }
 
@@ -35,6 +37,7 @@ export function BeatsPlayhead({ start, steps }: BeatsPlayheadProps) {
   const loopFrom = loop ? Math.max(0, loop.from - start) : 0
   const loopTo = loop ? Math.min(steps, loop.to - start) : 0
   const selecting = usePlayback(({ state }) => state.selecting)
+  const beatsPerBar = usePlayback(({ state }) => state.beatsPerBar)
   const selectFrom = selecting ? Math.max(0, selecting.from - start) : 0
   const selectTo = selecting ? Math.min(steps, selecting.to - start) : 0
   // The length is labelled once, on the line the selection starts in.
@@ -63,7 +66,11 @@ export function BeatsPlayhead({ start, steps }: BeatsPlayheadProps) {
         >
           {isSelectStart ? (
             <span className="absolute bottom-0.5 left-0.5 rounded bg-amber-500 px-1.5 text-[11px] leading-5 font-semibold whitespace-nowrap text-white">
-              Loop {loopLength(selecting.to - selecting.from)}
+              Loop{' '}
+              {loopLength({
+                steps: selecting.to - selecting.from,
+                beatsPerBar,
+              })}
             </span>
           ) : null}
         </div>

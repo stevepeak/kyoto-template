@@ -212,7 +212,12 @@ export function SongsTable() {
             <thead>
               <tr className="border-b border-border bg-muted/50 text-left text-xs font-medium tracking-wide text-muted-foreground uppercase">
                 <th scope="col" className="px-4 py-3 font-medium">
-                  Song
+                  <span className="inline-flex items-baseline gap-1">
+                    <span className="text-[10px] tabular-nums">
+                      {matches.length}
+                    </span>
+                    {matches.length === 1 ? 'Song' : 'Songs'}
+                  </span>
                 </th>
                 <th scope="col" className="px-4 py-3 font-medium">
                   Artist

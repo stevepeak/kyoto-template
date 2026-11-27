@@ -49,6 +49,7 @@ const EMPTY_SONG: SongFormValues = {
   key: null,
   capo: 0,
   bpm: null,
+  beatsPerBar: 4,
   barsPerRow: 2,
   type: null,
   youtubeUrl: null,
@@ -98,6 +99,8 @@ export type SongFormValues = {
   capo: number
   /** Tempo for the metronome; `null` until set. */
   bpm: number | null
+  /** The time signature: quarter-note beats in a bar, e.g. 3 for 3/4. */
+  beatsPerBar: number
   /** How many bars each row of the Beats view shows. */
   barsPerRow: number
   type: schema.SongType | null
@@ -187,6 +190,7 @@ export function SongForm({ songId, initial }: SongFormProps) {
   const [playback] = useState(() => {
     return createPlaybackStore({
       bpm: values.bpm ?? DEFAULT_BPM,
+      beatsPerBar: values.beatsPerBar,
       onBpmChange: (bpm) => {
         set({ bpm }, { label: `Set the tempo to ${bpm} bpm`, group: 'bpm' })
       },
@@ -197,6 +201,9 @@ export function SongForm({ songId, initial }: SongFormProps) {
   useEffect(() => {
     playback.setBpm(values.bpm ?? DEFAULT_BPM)
   }, [playback, values.bpm])
+  useEffect(() => {
+    playback.setBeatsPerBar(values.beatsPerBar)
+  }, [playback, values.beatsPerBar])
   // Space plays and pauses, unless it's typing a space.
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -466,6 +473,13 @@ export function SongForm({ songId, initial }: SongFormProps) {
             change((d) => ({ ...d, lyrics: sheet }), options)
           }}
           capo={values.capo}
+          beatsPerBar={values.beatsPerBar}
+          onBeatsPerBarChange={(beatsPerBar) => {
+            set(
+              { beatsPerBar },
+              { label: `Set the time signature to ${beatsPerBar}/4` },
+            )
+          }}
           barsPerRow={values.barsPerRow}
           onBarsPerRowChange={(barsPerRow) => {
             set(

@@ -34,20 +34,37 @@ function firstLine(sheet: LyricSheet): LyricLine {
   if (!l) throw new Error('no line')
   return l
 }
-const steps = (l: LyricLine) => lineRhythm(l).syllables.map((s) => s.step)
-const texts = (l: LyricLine) => lineRhythm(l).syllables.map((s) => s.text)
+function steps(l: LyricLine) {
+  return lineRhythm({ line: l, beatsPerBar: 4 }).syllables.map((s) => s.step)
+}
+function texts(l: LyricLine) {
+  return lineRhythm({ line: l, beatsPerBar: 4 }).syllables.map((s) => s.text)
+}
 
 test('countAt says the step the way you count it', () => {
-  expect(countAt(0)).toEqual({ count: '1', bar: 1 })
-  expect(countAt(6)).toEqual({ count: '2&', bar: 1 })
-  expect(countAt(19)).toEqual({ count: '1a', bar: 2 })
+  expect(countAt({ step: 0, beatsPerBar: 4 })).toEqual({ count: '1', bar: 1 })
+  expect(countAt({ step: 6, beatsPerBar: 4 })).toEqual({ count: '2&', bar: 1 })
+  expect(countAt({ step: 19, beatsPerBar: 4 })).toEqual({ count: '1a', bar: 2 })
+  // In 3/4 a bar is twelve 16ths.
+  expect(countAt({ step: 8, beatsPerBar: 3 })).toEqual({ count: '3', bar: 1 })
+  expect(countAt({ step: 13, beatsPerBar: 3 })).toEqual({
+    count: '1e',
+    bar: 2,
+  })
+})
+
+test('a bar of 3/4 is twelve 16ths', () => {
+  const l = line({ id: 'a', text: 'one two', bars: 2 })
+  expect(lineRhythm({ line: l, beatsPerBar: 3 }).steps).toBe(24)
 })
 
 describe('lineRhythm', () => {
   test('splits on spaces and at splits inside words', () => {
     const l = line({ text: 'on the harbor', splits: [10] })
     expect(texts(l)).toEqual(['on', 'the', 'har', 'bor'])
-    expect(lineRhythm(l).syllables[2]?.continues).toBe(true)
+    expect(
+      lineRhythm({ line: l, beatsPerBar: 4 }).syllables[2]?.continues,
+    ).toBe(true)
   })
 
   test('ignores splits that are not inside a word', () => {
@@ -74,7 +91,7 @@ describe('lineRhythm', () => {
         { id: 'C', name: 'C', at: 0, step: 4 },
       ],
     })
-    expect(lineRhythm(l).chords).toEqual([
+    expect(lineRhythm({ line: l, beatsPerBar: 4 }).chords).toEqual([
       { id: 'C', name: 'C', step: 4 },
       { id: 'G', name: 'G', step: 16 },
     ])
@@ -86,6 +103,7 @@ describe('moveSyllable', () => {
 
   test('stops at its neighbours', () => {
     const moved = moveSyllable({
+      beatsPerBar: 4,
       sheet: sheetOf(l),
       lineId: 'a',
       start: 2,
@@ -97,6 +115,7 @@ describe('moveSyllable', () => {
 
   test('ripple moves the rest of the line, up to its end', () => {
     const moved = moveSyllable({
+      beatsPerBar: 4,
       sheet: sheetOf(l),
       lineId: 'a',
       start: 2,
@@ -116,12 +135,15 @@ test('moveChord stays between its neighbours', () => {
     ],
   })
   const moved = moveChord({
+    beatsPerBar: 4,
     sheet: sheetOf(l),
     lineId: 'a',
     chordId: 'G',
     step: 20,
   })
-  expect(lineRhythm(firstLine(moved)).chords[0]?.step).toBe(15)
+  expect(
+    lineRhythm({ line: firstLine(moved), beatsPerBar: 4 }).chords[0]?.step,
+  ).toBe(15)
 })
 
 describe('splitSyllable / joinSyllable', () => {
@@ -129,7 +151,7 @@ describe('splitSyllable / joinSyllable', () => {
 
   test('a split piece lands halfway to the next syllable', () => {
     const split = firstLine(
-      splitSyllable({ sheet: sheetOf(l), lineId: 'a', at: 3 }),
+      splitSyllable({ beatsPerBar: 4, sheet: sheetOf(l), lineId: 'a', at: 3 }),
     )
     expect(texts(split)).toEqual(['har', 'bor', 'wall'])
     expect(steps(split)).toEqual([0, 8, 16])
@@ -137,13 +159,20 @@ describe('splitSyllable / joinSyllable', () => {
 
   test('splitting outside a word does nothing', () => {
     const sheet = sheetOf(l)
-    expect(splitSyllable({ sheet, lineId: 'a', at: 6 })).toEqual(sheet)
+    expect(
+      splitSyllable({ beatsPerBar: 4, sheet, lineId: 'a', at: 6 }),
+    ).toEqual(sheet)
   })
 
   test('joining undoes a split and keeps the first piece’s time', () => {
-    const split = splitSyllable({ sheet: sheetOf(l), lineId: 'a', at: 3 })
+    const split = splitSyllable({
+      beatsPerBar: 4,
+      sheet: sheetOf(l),
+      lineId: 'a',
+      at: 3,
+    })
     const joined = firstLine(
-      joinSyllable({ sheet: split, lineId: 'a', start: 3 }),
+      joinSyllable({ beatsPerBar: 4, sheet: split, lineId: 'a', start: 3 }),
     )
     expect(texts(joined)).toEqual(['harbor', 'wall'])
     expect(steps(joined)).toEqual([0, 16])
@@ -151,7 +180,9 @@ describe('splitSyllable / joinSyllable', () => {
 
   test('a word can’t be joined across a space', () => {
     const sheet = sheetOf(l)
-    expect(joinSyllable({ sheet, lineId: 'a', start: 7 })).toEqual(sheet)
+    expect(
+      joinSyllable({ beatsPerBar: 4, sheet, lineId: 'a', start: 7 }),
+    ).toEqual(sheet)
   })
 })
 
@@ -181,42 +212,81 @@ describe('strokes', () => {
 
   test('set one per step, sorted, and clear', () => {
     let sheet = sheetOf(line({ text: 'a b' }))
-    sheet = setStroke({ sheet, lineId: 'a', step: 6, direction: 'up' })
-    sheet = setStroke({ sheet, lineId: 'a', step: 0, direction: 'down' })
-    sheet = setStroke({ sheet, lineId: 'a', step: 6, direction: 'down' })
+    sheet = setStroke({
+      beatsPerBar: 4,
+      sheet,
+      lineId: 'a',
+      step: 6,
+      direction: 'up',
+    })
+    sheet = setStroke({
+      beatsPerBar: 4,
+      sheet,
+      lineId: 'a',
+      step: 0,
+      direction: 'down',
+    })
+    sheet = setStroke({
+      beatsPerBar: 4,
+      sheet,
+      lineId: 'a',
+      step: 6,
+      direction: 'down',
+    })
     expect(sheet.lines[0]?.strokes).toEqual([
       { step: 0, direction: 'down' },
       { step: 6, direction: 'down' },
     ])
-    sheet = setStroke({ sheet, lineId: 'a', step: 0, direction: null })
+    sheet = setStroke({
+      beatsPerBar: 4,
+      sheet,
+      lineId: 'a',
+      step: 0,
+      direction: null,
+    })
     expect(sheet.lines[0]?.strokes).toEqual([{ step: 6, direction: 'down' }])
   })
 
   test('ignore steps off the line', () => {
     const sheet = sheetOf(line({ text: 'a' }))
-    expect(setStroke({ sheet, lineId: 'a', step: 99, direction: 'down' })).toBe(
-      sheet,
-    )
+    expect(
+      setStroke({
+        beatsPerBar: 4,
+        sheet,
+        lineId: 'a',
+        step: 99,
+        direction: 'down',
+      }),
+    ).toBe(sheet)
   })
 })
 
 describe('bars', () => {
   test('adding a bar lengthens the line and leaves the words in place', () => {
     const sheet = sheetOf(line({ text: 'one two three four' }))
-    const before = lineRhythm(firstLine(sheet)).syllables.map((s) => s.step)
-    const longer = firstLine(addBar({ sheet, lineId: 'a' }))
+    const before = lineRhythm({
+      line: firstLine(sheet),
+      beatsPerBar: 4,
+    }).syllables.map((s) => s.step)
+    const longer = firstLine(addBar({ beatsPerBar: 4, sheet, lineId: 'a' }))
     expect(longer.bars).toBe(3)
-    expect(lineRhythm(longer).steps).toBe(48)
-    expect(lineRhythm(longer).syllables.map((s) => s.step)).toEqual(before)
+    expect(lineRhythm({ line: longer, beatsPerBar: 4 }).steps).toBe(48)
+    expect(
+      lineRhythm({ line: longer, beatsPerBar: 4 }).syllables.map((s) => s.step),
+    ).toEqual(before)
     // The new bar takes moves.
     const moved = moveSyllable({
+      beatsPerBar: 4,
       sheet: { lines: [longer] },
       lineId: 'a',
       start: 14,
       step: 40,
       ripple: false,
     })
-    expect(lineRhythm(firstLine(moved)).syllables.at(-1)?.step).toBe(40)
+    expect(
+      lineRhythm({ line: firstLine(moved), beatsPerBar: 4 }).syllables.at(-1)
+        ?.step,
+    ).toBe(40)
   })
 
   test('removing the last bar pulls its contents back and drops its strums', () => {
@@ -235,15 +305,21 @@ describe('bars', () => {
         ],
       }),
     )
-    const shorter = firstLine(removeBar({ sheet, lineId: 'a' }))
+    const shorter = firstLine(removeBar({ beatsPerBar: 4, sheet, lineId: 'a' }))
     expect(shorter.bars).toBe(2)
-    expect(lineRhythm(shorter).syllables.map((s) => s.step)).toEqual([0, 31])
+    expect(
+      lineRhythm({ line: shorter, beatsPerBar: 4 }).syllables.map(
+        (s) => s.step,
+      ),
+    ).toEqual([0, 31])
     expect(shorter.chords[0]?.step).toBe(31)
     expect(shorter.strokes).toEqual([{ step: 0, direction: 'down' }])
   })
 
   test('a line keeps at least one bar', () => {
     const sheet = sheetOf(line({ text: 'one', bars: 1 }))
-    expect(firstLine(removeBar({ sheet, lineId: 'a' })).bars).toBe(1)
+    expect(
+      firstLine(removeBar({ beatsPerBar: 4, sheet, lineId: 'a' })).bars,
+    ).toBe(1)
   })
 })

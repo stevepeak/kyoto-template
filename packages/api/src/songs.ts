@@ -1,4 +1,4 @@
-import { and, asc, eq, schema } from '@app/db'
+import { and, asc, eq, schema, sql } from '@app/db'
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
@@ -62,6 +62,8 @@ export const songFields = z.object({
   capo: z.number().int().min(0).max(11),
   // The metronome's range (`apps/web/components/songbook/playback-store.ts`).
   bpm: z.number().int().min(30).max(240).nullable().default(null),
+  /** The time signature: quarter-note beats in a bar, e.g. 3 for 3/4. */
+  beatsPerBar: z.number().int().min(2).max(7).default(4),
   barsPerRow: z.number().int().min(1).max(8).default(2),
   type: z.enum(schema.SONG_TYPES).nullable().default(null),
   youtubeUrl: optionalUrl.default(null),
@@ -98,6 +100,9 @@ export const songsRouter = router({
         type: schema.song.type,
         isPublic: schema.song.isPublic,
         tags: schema.song.tags,
+        hasLyrics: sql<boolean>`${schema.song.lyrics} is not null`.mapWith(
+          Boolean,
+        ),
       })
       .from(schema.song)
       .where(eq(schema.song.userId, ctx.user.id))

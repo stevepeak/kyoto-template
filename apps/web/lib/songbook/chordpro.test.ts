@@ -63,12 +63,12 @@ describe('chordpro', () => {
   test('reading its own text back changes nothing', () => {
     expect(
       chordProToSheet({ text: sheetToChordPro(sheet), previous: sheet }),
-    ).toEqual(sheet)
+    ).toEqual({ sheet, respelled: [], warnings: [] })
   })
 
   test('a line with new words loses its rhythm; the rest keep theirs', () => {
     const text = sheetToChordPro(sheet).replace('shivaya', 'shivayah')
-    const next = chordProToSheet({ text, previous: sheet })
+    const next = chordProToSheet({ text, previous: sheet }).sheet
     const [first, ...rest] = next?.lines ?? []
     expect(first).toMatchObject({
       text: 'Om namah shivayah',
@@ -89,7 +89,8 @@ describe('chordpro', () => {
 
   test('a moved chord loses its timing; an unmoved one keeps it', () => {
     const text = sheetToChordPro(sheet).replace('[C]shivaya', 'shi[C]vaya')
-    const [first] = chordProToSheet({ text, previous: sheet })?.lines ?? []
+    const [first] =
+      chordProToSheet({ text, previous: sheet }).sheet?.lines ?? []
     expect(first?.id).toBe('l-1')
     expect(first?.chords).toMatchObject([
       { id: 'c-1', name: 'G', at: 0, step: 0 },
@@ -97,22 +98,54 @@ describe('chordpro', () => {
     ])
   })
 
-  test('spells chords as the catalog does and ignores empty ones', () => {
-    const [first] =
-      chordProToSheet({ text: '[a#m]Hari [ ]om', previous: null })?.lines ?? []
-    expect(first?.text).toBe('Hari om')
-    expect(first?.chords).toMatchObject([{ name: 'Bbm', at: 0 }])
+  test('spells chords as the catalog does and reports what it changed', () => {
+    const result = chordProToSheet({
+      text: '[a#m]Hari [ ]om [a#m]om [G]',
+      previous: null,
+    })
+    const [first] = result.sheet?.lines ?? []
+    expect(first?.text).toBe('Hari om om')
+    expect(first?.chords).toMatchObject([
+      { name: 'Bbm', at: 0 },
+      { name: 'Bbm', at: 8 },
+      { name: 'G', at: 11 },
+    ])
+    expect(result.respelled).toEqual([{ from: 'a#m', to: 'Bbm' }])
+    expect(result.warnings).toEqual(['Line 1: an empty chord was dropped.'])
   })
 
   test('a trailing section still starts a line; empty text is no lyrics', () => {
     const next = chordProToSheet({
       text: 'Om\n{section: Outro}',
       previous: null,
-    })
+    }).sheet
     expect(next?.lines.map((l) => [l.text, l.section])).toEqual([
       ['Om', null],
       ['', 'Outro'],
     ])
-    expect(chordProToSheet({ text: '\n\n', previous: sheet })).toBeNull()
+    expect(chordProToSheet({ text: '\n\n', previous: sheet }).sheet).toBeNull()
+  })
+
+  test('two sections in a row keep both', () => {
+    const next = chordProToSheet({
+      text: '{section: Intro}\n{section: Verse}\nOm',
+      previous: null,
+    }).sheet
+    expect(next?.lines.map((l) => [l.text, l.section])).toEqual([
+      ['', 'Intro'],
+      ['Om', 'Verse'],
+    ])
+  })
+
+  test('warns about directives it drops or does not know', () => {
+    const { sheet: next, warnings } = chordProToSheet({
+      text: '{pron: ohm}\nOm\n{comment: x2}',
+      previous: null,
+    })
+    expect(next?.lines.map((l) => l.text)).toEqual(['Om', '{comment: x2}'])
+    expect(warnings).toEqual([
+      'Line 1: {pron} has no line above it, so it was dropped.',
+      'Line 3: "{comment: x2}" isn\'t a directive this songbook knows (only {section: …} and {pron: …}), so it was kept as a lyric line.',
+    ])
   })
 })

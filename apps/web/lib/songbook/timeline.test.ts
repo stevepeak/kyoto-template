@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
 import type { LyricLine } from './lyrics'
-import { STEPS_PER_BAR } from './rhythm'
 import {
   ballAt,
   beatRows,
@@ -32,29 +31,30 @@ function line(
 describe('songTimeline', () => {
   test('lines follow each other and blank lines take no time', () => {
     const timeline = songTimeline({
-      lines: [
-        line({ id: 'a', text: 'one two', bars: 3 }),
-        line({ id: 'gap', text: '' }),
-        line({
-          id: 'b',
-          text: '',
-          chords: [{ id: 'c', name: 'G', at: 0, step: 0 }],
-        }),
-      ],
+      beatsPerBar: 4,
+      sheet: {
+        lines: [
+          line({ id: 'a', text: 'one two', bars: 3 }),
+          line({ id: 'gap', text: '' }),
+          line({
+            id: 'b',
+            text: '',
+            chords: [{ id: 'c', name: 'G', at: 0, step: 0 }],
+          }),
+        ],
+      },
     })
     expect(timeline.lines.map((t) => [t.line.id, t.start])).toEqual([
       ['a', 0],
-      ['b', STEPS_PER_BAR * 3],
+      ['b', 16 * 3],
     ])
-    expect(timeline.length).toBe(STEPS_PER_BAR * 5)
+    expect(timeline.length).toBe(16 * 5)
     expect(lineStart({ timeline, lineId: 'gap' })).toBeNull()
-    expect(
-      lineAt({ timeline, position: STEPS_PER_BAR * 3 + 3.5 }),
-    ).toMatchObject({
+    expect(lineAt({ timeline, position: 16 * 3 + 3.5 })).toMatchObject({
       timed: { line: { id: 'b' } },
       step: 3.5,
     })
-    expect(lineAt({ timeline, position: STEPS_PER_BAR * 5 })).toBeNull()
+    expect(lineAt({ timeline, position: 16 * 5 })).toBeNull()
   })
 })
 
@@ -88,7 +88,8 @@ describe('stepAtColumn', () => {
       ],
       chords: [{ id: 'c', name: 'G', at: 6, step: 12 }],
     })
-    const rhythm = songTimeline({ lines: [l] }).lines[0]?.rhythm
+    const rhythm = songTimeline({ sheet: { lines: [l] }, beatsPerBar: 4 })
+      .lines[0]?.rhythm
     if (!rhythm) throw new Error('no rhythm')
     expect(stepAtColumn({ rhythm, line: l, column: 2 })).toBe(0)
     expect(stepAtColumn({ rhythm, line: l, column: 5 })).toBe(8)
@@ -99,16 +100,19 @@ describe('stepAtColumn', () => {
 describe('ballHits', () => {
   test('lands on each syllable, and on the beat through long rests', () => {
     const timeline = songTimeline({
-      lines: [
-        line({
-          id: 'a',
-          text: 'la la',
-          timing: [
-            { at: 0, step: 8 },
-            { at: 3, step: 10 },
-          ],
-        }),
-      ],
+      beatsPerBar: 4,
+      sheet: {
+        lines: [
+          line({
+            id: 'a',
+            text: 'la la',
+            timing: [
+              { at: 0, step: 8 },
+              { at: 3, step: 10 },
+            ],
+          }),
+        ],
+      },
     })
     expect(ballHits(timeline)).toEqual([
       // Counting in on the first syllable.
@@ -150,11 +154,12 @@ describe('beatRows', () => {
     ],
   }
   const rowsOf = (barsPerRow: number) => {
-    return beatRows({ timeline: songTimeline(sheet), barsPerRow }).map(
-      (row) => {
-        return row.map((s) => [s.timed.line.id, s.from, s.steps])
-      },
-    )
+    return beatRows({
+      timeline: songTimeline({ sheet, beatsPerBar: 4 }),
+      barsPerRow,
+    }).map((row) => {
+      return row.map((s) => [s.timed.line.id, s.from, s.steps])
+    })
   }
 
   test('wraps the bars into rows, a long line running into the next', () => {

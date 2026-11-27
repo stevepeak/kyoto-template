@@ -3,6 +3,7 @@
 // animation frame. Positions are 16ths from the start of the song (see
 // `lib/songbook/timeline.ts`).
 
+import { STEPS_PER_BEAT, stepsPerBar } from '@/lib/songbook/rhythm'
 import { type Loop, wrapPosition } from '@/lib/songbook/timeline'
 
 export type PlaybackState = {
@@ -10,6 +11,9 @@ export type PlaybackState = {
   /** Played or paused somewhere; false once stopped back at the start. */
   readonly isStarted: boolean
   readonly bpm: number
+  /** The song's time signature; the click accents the first beat of each
+   * bar. */
+  readonly beatsPerBar: number
   readonly isClickOn: boolean
   readonly loop: Loop | null
   /** A loop being dragged out, shown until it's let go. */
@@ -21,6 +25,9 @@ export type PlaybackStore = {
   getState: () => PlaybackState
   /** Where the song is now, in 16ths; fractional between steps. */
   getPosition: () => number
+  /** Goes up each time listeners are told something changed, so a view
+   * reads the position once per change (see `usePlayback`). */
+  getVersion: () => number
   play: () => void
   pause: () => void
   /** Pauses and goes back to the start. */
@@ -33,6 +40,7 @@ export type PlaybackStore = {
   /** Asks for a new tempo, e.g. from the metronome's controls; it's played
    * once the song takes it (see `setBpm`). */
   changeBpm: (bpm: number) => void
+  setBeatsPerBar: (beatsPerBar: number) => void
   setClickOn: (isClickOn: boolean) => void
   /** Plays `loop` over and over from its start; null ends it. */
   setLoop: (loop: Loop | null) => void
@@ -74,6 +82,7 @@ function clampBpm(bpm: number): number {
 
 export function createPlaybackStore(args: {
   bpm: number
+  beatsPerBar: number
   /** The tempo was changed from the controls; the song saves it. */
   onBpmChange: (bpm: number) => void
 }): PlaybackStore {
@@ -81,12 +90,14 @@ export function createPlaybackStore(args: {
     isPlaying: false,
     isStarted: false,
     bpm: args.bpm,
+    beatsPerBar: args.beatsPerBar,
     isClickOn: true,
     loop: null,
     selecting: null,
   }
   let length = 0
   const listeners = new Set<() => void>()
+  let version = 0
 
   let ctx: AudioContext | null = null
   // While playing, the position is `anchor.position` at audio time
@@ -99,13 +110,14 @@ export function createPlaybackStore(args: {
   let frame: number | null = null
 
   const emit = () => {
+    version++
     for (const listener of listeners) listener()
   }
   const setState = (patch: Partial<PlaybackState>) => {
     state = { ...state, ...patch }
     emit()
   }
-  const stepsPerSecond = () => (state.bpm / 60) * 4
+  const stepsPerSecond = () => (state.bpm / 60) * STEPS_PER_BEAT
 
   const rawAt = (time: number) => {
     return anchor.position + Math.max(0, time - anchor.time) * stepsPerSecond()
@@ -124,8 +136,16 @@ export function createPlaybackStore(args: {
       const step = Math.round(
         wrapPosition({ position: nextTick, loop: state.loop }),
       )
-      if (state.isClickOn && step % 4 === 0 && time >= ctx.currentTime) {
-        click({ ctx, time, isAccent: step % 16 === 0 })
+      if (
+        state.isClickOn &&
+        step % STEPS_PER_BEAT === 0 &&
+        time >= ctx.currentTime
+      ) {
+        click({
+          ctx,
+          time,
+          isAccent: step % stepsPerBar(state.beatsPerBar) === 0,
+        })
       }
       nextTick++
     }
@@ -192,6 +212,7 @@ export function createPlaybackStore(args: {
     },
     getState: () => state,
     getPosition,
+    getVersion: () => version,
     play,
     pause,
     stop,
@@ -217,6 +238,9 @@ export function createPlaybackStore(args: {
       setState({ bpm: next })
     },
     changeBpm: (bpm) => args.onBpmChange(clampBpm(bpm)),
+    setBeatsPerBar: (beatsPerBar) => {
+      if (beatsPerBar !== state.beatsPerBar) setState({ beatsPerBar })
+    },
     setClickOn: (isClickOn) => setState({ isClickOn }),
     setLoop: (loop) => {
       setState({ loop })

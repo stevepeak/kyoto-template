@@ -52,7 +52,7 @@ export type LyricLine = {
   /** Strums, one per step at most, sorted by step. Not anchored to the text,
    * so they stay put as the words are edited. */
   strokes: Stroke[]
-  /** How many bars of 4/4 the line lasts. */
+  /** How many bars the line lasts, each of the song's `beatsPerBar`. */
   bars: number
 }
 
@@ -83,6 +83,8 @@ export const song = sqliteTable(
     capo: integer('capo').notNull().default(0),
     /** Tempo in beats per minute, for the metronome; `null` until set. */
     bpm: integer('bpm'),
+    /** The time signature: quarter-note beats in a bar, e.g. 3 for 3/4. */
+    beatsPerBar: integer('beats_per_bar').notNull().default(4),
     /** How many bars each row of the Beats view shows. */
     barsPerRow: integer('bars_per_row').notNull().default(2),
     type: text('type', { enum: SONG_TYPES }),
@@ -406,4 +408,27 @@ export const eventArtist = sqliteTable(
     primaryKey({ columns: [t.eventId, t.artistId] }),
     index('event_artist_artist_idx').on(t.artistId),
   ],
+)
+
+/** Someone to tell about new events — the user's distribution list. */
+export const fan = sqliteTable(
+  'fan',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    name: text('name'),
+    email: text('email'),
+    phone: text('phone'),
+    /** About them, as Markdown — where you met, what they like. */
+    notes: text('notes'),
+    instagramUrl: text('instagram_url'),
+    facebookUrl: text('facebook_url'),
+    /** Any other link, e.g. their website, with an optional title. */
+    linkUrl: text('link_url'),
+    linkTitle: text('link_title'),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (t) => [index('fan_user_created_idx').on(t.userId, t.createdAt)],
 )

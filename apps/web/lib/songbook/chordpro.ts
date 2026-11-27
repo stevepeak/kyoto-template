@@ -58,37 +58,79 @@ type ParsedLine = {
   pronunciation: string | null
 }
 
-function parseLine(raw: string): Omit<ParsedLine, 'section' | 'pronunciation'> {
+/** What reading the text noticed, for whoever wrote it to check. */
+type Report = {
+  respelled: Map<string, string>
+  warnings: string[]
+}
+
+function parseLine(args: {
+  raw: string
+  row: number
+  report: Report
+}): Omit<ParsedLine, 'section' | 'pronunciation'> {
+  const { raw, report } = args
   const chords: { name: string; at: number }[] = []
   let text = ''
   let last = 0
   for (const match of raw.matchAll(CHORD)) {
     text += raw.slice(last, match.index)
-    chords.push({ name: spellChord(match[1] ?? ''), at: text.length })
+    const written = match[1]?.trim() ?? ''
+    const name = spellChord(written)
+    if (name) {
+      chords.push({ name, at: text.length })
+      if (name !== written) report.respelled.set(written, name)
+    } else {
+      report.warnings.push(`Line ${args.row}: an empty chord was dropped.`)
+    }
     last = match.index + match[0].length
   }
   text += raw.slice(last)
   // Trailing spaces only placed chords past the end of the words.
-  return { text: text.trimEnd(), chords: chords.filter((c) => c.name) }
+  return { text: text.trimEnd(), chords }
 }
 
-function parse(text: string): ParsedLine[] {
+/** A line that looks like a `{directive}` but isn't one we know. */
+const OTHER_DIRECTIVE = /^\{[^}]*\}$/
+
+function parse(args: { text: string; report: Report }): ParsedLine[] {
+  const { report } = args
   const lines: ParsedLine[] = []
   let section: string | null = null
-  const rows = text.replaceAll(/\r\n?/g, '\n').replaceAll(/^\n+|\n+$/g, '')
-  for (const raw of rows ? rows.split('\n') : []) {
-    const directive = DIRECTIVE.exec(raw.trim())
+  const rows = args.text.replaceAll(/\r\n?/g, '\n').replaceAll(/^\n+|\n+$/g, '')
+  for (const [index, raw] of (rows ? rows.split('\n') : []).entries()) {
+    const row = index + 1
+    const trimmed = raw.trim()
+    const directive = DIRECTIVE.exec(trimmed)
     if (directive) {
       const value = directive[2]?.trim() || null
       if (directive[1]?.toLowerCase() === 'section') {
+        // Two labels in a row: the first is a section with no lines yet.
+        if (section) {
+          lines.push({ text: '', chords: [], section, pronunciation: null })
+        }
         section = value
       } else {
         const previous = lines.at(-1)
         if (previous) previous.pronunciation = value
+        else {
+          report.warnings.push(
+            `Line ${row}: {pron} has no line above it, so it was dropped.`,
+          )
+        }
       }
       continue
     }
-    lines.push({ ...parseLine(raw), section, pronunciation: null })
+    if (OTHER_DIRECTIVE.test(trimmed)) {
+      report.warnings.push(
+        `Line ${row}: "${trimmed}" isn't a directive this songbook knows (only {section: …} and {pron: …}), so it was kept as a lyric line.`,
+      )
+    }
+    lines.push({
+      ...parseLine({ raw, row, report }),
+      section,
+      pronunciation: null,
+    })
     section = null
   }
   // A section label with no line after it still starts one.
@@ -96,6 +138,17 @@ function parse(text: string): ParsedLine[] {
     lines.push({ text: '', chords: [], section, pronunciation: null })
   }
   return lines
+}
+
+/** A sheet read from text, with what the reading changed or couldn't use. */
+export type ChordProResult = {
+  /** `null` for empty text. */
+  sheet: LyricSheet | null
+  /** Chords written one way and stored as the catalog spells them, e.g.
+   * `D#m` → `Ebm`. */
+  respelled: { from: string; to: string }[]
+  /** Text that was dropped or read differently than it may have been meant. */
+  warnings: string[]
 }
 
 /**
@@ -106,9 +159,14 @@ function parse(text: string): ParsedLine[] {
 export function chordProToSheet(args: {
   text: string
   previous: LyricSheet | null
-}): LyricSheet | null {
-  const parsed = parse(args.text)
-  if (parsed.length === 0) return null
+}): ChordProResult {
+  const report: Report = { respelled: new Map(), warnings: [] }
+  const parsed = parse({ text: args.text, report })
+  const result = {
+    respelled: [...report.respelled].map(([from, to]) => ({ from, to })),
+    warnings: report.warnings,
+  }
+  if (parsed.length === 0) return { sheet: null, ...result }
 
   const unused = new Map<string, LyricLine[]>()
   for (const line of args.previous?.lines ?? []) {
@@ -142,5 +200,5 @@ export function chordProToSheet(args: {
       bars: DEFAULT_BARS,
     }
   })
-  return { lines }
+  return { sheet: { lines }, ...result }
 }

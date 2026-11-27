@@ -169,6 +169,27 @@
       "when": 1795739983365,
       "tag": "0023_zippy_ulik",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1795741087146,
+      "tag": "0024_thick_steve_rogers",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "6",
+      "when": 1795741760051,
+      "tag": "0025_simple_hellion",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "6",
+      "when": 1795741865247,
+      "tag": "0026_lying_veda",
+      "breakpoints": true
     }
   ]
 }

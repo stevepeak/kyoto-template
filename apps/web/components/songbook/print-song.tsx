@@ -94,6 +94,8 @@ export type PrintableSong = {
   artist: string | null
   key: string | null
   bpm: number | null
+  /** The time signature: quarter-note beats in a bar, e.g. 3 for 3/4. */
+  beatsPerBar: number
   meaning: string | null
   lyrics: LyricSheet
 }
@@ -166,8 +168,7 @@ export function PrintedSong({
   const signature = [
     song.key ? `Key ${song.key}` : null,
     song.bpm ? `${song.bpm} bpm` : null,
-    // TODO: a per-song time signature (see `STEPS_PER_BAR`).
-    '4/4',
+    `${song.beatsPerBar}/4`,
   ]
     .filter(Boolean)
     .join(' · ')

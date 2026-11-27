@@ -113,6 +113,7 @@ export const eventsRouter = router({
         artist: schema.song.artist,
         key: schema.song.key,
         bpm: schema.song.bpm,
+        beatsPerBar: schema.song.beatsPerBar,
         capo: schema.song.capo,
         meaning: schema.song.meaning,
         lyrics: schema.song.lyrics,

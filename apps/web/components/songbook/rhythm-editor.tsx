@@ -10,7 +10,7 @@ import {
   countAt,
   lineRhythm,
   MAX_BARS,
-  STEPS_PER_BAR,
+  stepsPerBar,
 } from '@/lib/songbook/rhythm'
 import { beatRows, type Timeline } from '@/lib/songbook/timeline'
 
@@ -30,13 +30,17 @@ interface RhythmEditorProps {
   onChange: (sheet: LyricSheet, change: ChangeOptions) => void
   /** Chords show as the guitar shapes for this capo; 0 as they sound. */
   capo: number
+  /** Laid out in the song's time signature (`timeline.beatsPerBar`). */
   timeline: Timeline
+  onBeatsPerBarChange: (beatsPerBar: number) => void
   /** How many bars each row shows. */
   barsPerRow: number
   onBarsPerRowChange: (barsPerRow: number) => void
 }
 
 const BARS_PER_ROW_CHOICES = [1, 2, 3, 4, 6, 8]
+/** Time signatures, as beats in a bar of quarter notes: 2/4 … 7/4. */
+const BEATS_PER_BAR_CHOICES = [2, 3, 4, 5, 6, 7]
 /** Wide enough per bar that a 16th fits a chip's first letter. */
 const REM_PER_BAR = 22
 
@@ -45,11 +49,13 @@ function describe(args: {
   sheet: LyricSheet
   target: RhythmTarget | null
   capo: number
+  beatsPerBar: number
 }): string | null {
   const { target } = args
   const line = args.sheet.lines.find((l) => l.id === target?.lineId)
   if (!target || !line) return null
-  const { syllables, chords } = lineRhythm(line)
+  const { beatsPerBar } = args
+  const { syllables, chords } = lineRhythm({ line, beatsPerBar })
   const found =
     target.kind === 'syllable'
       ? syllables.find((s) => s.start === target.start)
@@ -59,7 +65,7 @@ function describe(args: {
     'text' in found
       ? found.text
       : capoShape({ name: found.name, capo: args.capo })
-  const { count, bar } = countAt(found.step)
+  const { count, bar } = countAt({ step: found.step, beatsPerBar })
   return `“${name}” on ${count} · bar ${bar}`
 }
 
@@ -70,9 +76,11 @@ export function RhythmEditor({
   onChange,
   capo,
   timeline,
+  onBeatsPerBarChange,
   barsPerRow,
   onBarsPerRowChange,
 }: RhythmEditorProps) {
+  const { beatsPerBar } = timeline
   const [selected, setSelected] = useState<RhythmTarget | null>(null)
   const [isShowingStrums, setIsShowingStrums] = useState(true)
   const [splitting, setSplitting] = useState<{
@@ -90,7 +98,7 @@ export function RhythmEditor({
     chipsRef.current.get(key)?.focus()
   })
 
-  const readout = describe({ sheet, target: selected, capo })
+  const readout = describe({ sheet, target: selected, capo, beatsPerBar })
 
   // Double-click the ruler or between chips to play from there; the chips
   // keep double-click for splitting. Dragging along the ruler loops.
@@ -113,7 +121,7 @@ export function RhythmEditor({
   })
 
   const rows = beatRows({ timeline, barsPerRow })
-  const rowSteps = barsPerRow * STEPS_PER_BAR
+  const rowSteps = barsPerRow * stepsPerBar(beatsPerBar)
   // The song's last line grows from a placeholder after it, filling out the
   // last row or starting a new one.
   const lastLine = timeline.lines.at(-1)?.line
@@ -126,7 +134,7 @@ export function RhythmEditor({
         type="button"
         style={{ width: `${(placeholderSteps / rowSteps) * 100}%` }}
         onClick={() => {
-          onChange(addBar({ sheet, lineId: lastLine.id }), {
+          onChange(addBar({ sheet, lineId: lastLine.id, beatsPerBar }), {
             label: `Added bar ${lastLine.bars + 1}`,
           })
         }}
@@ -140,6 +148,22 @@ export function RhythmEditor({
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-4 self-start text-sm text-muted-foreground">
+        <label className="flex items-center gap-2">
+          Time
+          <select
+            value={beatsPerBar}
+            onChange={(event) => {
+              onBeatsPerBarChange(Number(event.target.value))
+            }}
+            className="rounded-md border border-input bg-background px-2 py-1 text-sm text-foreground"
+          >
+            {BEATS_PER_BAR_CHOICES.map((beats) => (
+              <option key={beats} value={beats}>
+                {beats}/4
+              </option>
+            ))}
+          </select>
+        </label>
         <label className="flex items-center gap-2">
           Bars per row
           <select
@@ -193,6 +217,7 @@ export function RhythmEditor({
                       <RhythmLine
                         sheet={sheet}
                         segment={segment}
+                        beatsPerBar={beatsPerBar}
                         hasLabels={hasLabels}
                         isShowingStrums={isShowingStrums}
                         isLastLine={line.id === lastLine?.id}

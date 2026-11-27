@@ -35,6 +35,8 @@ export function MetronomeBar() {
   const isClickOn = usePlayback(({ state }) => state.isClickOn)
   const loop = usePlayback(({ state }) => state.selecting ?? state.loop)
   const isSelecting = usePlayback(({ state }) => state.selecting !== null)
+  const beatsPerBar = usePlayback(({ state }) => state.beatsPerBar)
+  const barOf = (position: number) => barAt({ position, beatsPerBar })
   const tapsRef = useRef<number[]>([])
 
   const tap = (time: number) => {
@@ -142,10 +144,10 @@ export function MetronomeBar() {
           <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 py-0.5 pr-1 pl-2 text-xs font-medium text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
             <Repeat className="h-3 w-3" aria-hidden="true" />
             {/* `to` is exclusive, so the loop ends in the bar before it. */}
-            {isSelecting ? 'Selecting' : 'Loop'} bar {barAt(loop.from)}
-            {barAt(loop.to - 1) === barAt(loop.from)
+            {isSelecting ? 'Selecting' : 'Loop'} bar {barOf(loop.from)}
+            {barOf(loop.to - 1) === barOf(loop.from)
               ? ''
-              : `–${barAt(loop.to - 1)}`}
+              : `–${barOf(loop.to - 1)}`}
             <button
               type="button"
               onClick={() => store.setLoop(null)}

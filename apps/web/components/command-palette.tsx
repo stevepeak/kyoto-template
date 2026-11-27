@@ -2,10 +2,13 @@
 
 import { Command } from 'cmdk'
 import {
+  CalendarDays,
   type LucideIcon,
   LogOut,
+  MicVocal,
   Monitor,
   Moon,
+  Music,
   Search,
   Sun,
 } from 'lucide-react'
@@ -16,6 +19,7 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { ADMIN_NAV_ITEMS, NAV_ITEMS } from '@/components/app-shell/nav'
 import { SETTINGS_GROUPS } from '@/components/settings/settings-nav'
 import { authClient } from '@/lib/auth-client'
+import { trpc } from '@/lib/trpc'
 
 export const THEME_OPTIONS: {
   value: string
@@ -64,7 +68,11 @@ interface CommandPaletteProps {
   isAdmin: boolean
 }
 
-/** The ⌘K / Ctrl+K palette: jump to a page, switch theme, sign out. */
+/**
+ * The ⌘K / Ctrl+K palette: find a song, event or artist, jump to a page,
+ * switch theme, sign out. Records load when the palette first opens and cmdk
+ * filters them client-side.
+ */
 export function CommandPalette({
   open,
   onOpenChange,
@@ -72,6 +80,9 @@ export function CommandPalette({
 }: CommandPaletteProps) {
   const router = useRouter()
   const { theme, setTheme } = useTheme()
+  const songs = trpc.songs.list.useQuery(undefined, { enabled: open })
+  const events = trpc.events.list.useQuery(undefined, { enabled: open })
+  const artists = trpc.artists.list.useQuery(undefined, { enabled: open })
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -131,6 +142,73 @@ export function CommandPalette({
             </Command.Item>
           ))}
         </Command.Group>
+
+        {songs.data && songs.data.length > 0 && (
+          <Command.Group heading="Songs" className={groupClass}>
+            {songs.data.map((song) => (
+              <Command.Item
+                key={song.id}
+                value={`song ${song.id} ${song.title}`}
+                keywords={[song.artist ?? '', ...song.tags]}
+                onSelect={() => run(() => router.push(`/songs/${song.id}`))}
+                className={itemClass}
+              >
+                <Music className="h-4 w-4 text-gray-500" aria-hidden="true" />
+                <span className="truncate">{song.title}</span>
+                {song.artist && (
+                  <span className="ml-auto truncate text-xs text-gray-400">
+                    {song.artist}
+                  </span>
+                )}
+              </Command.Item>
+            ))}
+          </Command.Group>
+        )}
+
+        {events.data && events.data.length > 0 && (
+          <Command.Group heading="Events" className={groupClass}>
+            {events.data.map((event) => (
+              <Command.Item
+                key={event.id}
+                value={`event ${event.id} ${event.name}`}
+                keywords={[event.location ?? '', event.date ?? '']}
+                onSelect={() => run(() => router.push(`/events/${event.id}`))}
+                className={itemClass}
+              >
+                <CalendarDays
+                  className="h-4 w-4 text-gray-500"
+                  aria-hidden="true"
+                />
+                <span className="truncate">{event.name}</span>
+                {event.date && (
+                  <span className="ml-auto shrink-0 text-xs text-gray-400">
+                    {event.date}
+                  </span>
+                )}
+              </Command.Item>
+            ))}
+          </Command.Group>
+        )}
+
+        {artists.data && artists.data.length > 0 && (
+          <Command.Group heading="Artists" className={groupClass}>
+            {artists.data.map((artist) => (
+              <Command.Item
+                key={artist.id}
+                value={`artist ${artist.id} ${artist.name}`}
+                keywords={[artist.email ?? '']}
+                onSelect={() => run(() => router.push(`/artists/${artist.id}`))}
+                className={itemClass}
+              >
+                <MicVocal
+                  className="h-4 w-4 text-gray-500"
+                  aria-hidden="true"
+                />
+                <span className="truncate">{artist.name}</span>
+              </Command.Item>
+            ))}
+          </Command.Group>
+        )}
 
         {SETTINGS_GROUPS.map((group) => (
           <Command.Group

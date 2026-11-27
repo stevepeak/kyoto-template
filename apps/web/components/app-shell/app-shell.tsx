@@ -20,6 +20,7 @@ import {
   type NavItem,
   SIDEBAR_COLLAPSED_COOKIE,
 } from './nav'
+import { RailTooltip } from './rail-tooltip'
 
 function isActive(pathname: string, href: string): boolean {
   return href === '/' ? pathname === '/' : pathname.startsWith(href)
@@ -84,23 +85,24 @@ function NavLink({
   collapsed: boolean
 }) {
   return (
-    <Link
-      href={href}
-      onClick={onNavigate}
-      aria-current={active ? 'page' : undefined}
-      title={collapsed ? label : undefined}
-      className={`flex items-center gap-2 rounded-md px-2 py-1.5 text-sm ${
-        collapsed ? 'justify-center' : ''
-      } ${
-        active
-          ? 'bg-gray-100 font-medium text-gray-900'
-          : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
-      }`}
-    >
-      <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-      <span className={collapsed ? 'sr-only' : undefined}>{label}</span>
-      {!collapsed && trailing}
-    </Link>
+    <RailTooltip label={label} enabled={collapsed}>
+      <Link
+        href={href}
+        onClick={onNavigate}
+        aria-current={active ? 'page' : undefined}
+        className={`flex items-center gap-2 rounded-md px-2 py-1.5 text-sm ${
+          collapsed ? 'justify-center' : ''
+        } ${
+          active
+            ? 'bg-gray-100 font-medium text-gray-900'
+            : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
+        }`}
+      >
+        <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+        <span className={collapsed ? 'sr-only' : undefined}>{label}</span>
+        {!collapsed && trailing}
+      </Link>
+    </RailTooltip>
   )
 }
 
@@ -178,15 +180,16 @@ export function AppShell({
           isCollapsed ? 'justify-center' : 'justify-between px-4'
         }`}
       >
-        <Link
-          href="/"
-          className="flex items-center gap-2 text-sm font-semibold text-gray-900"
-          aria-label={isCollapsed ? PRODUCT_NAME : undefined}
-          title={isCollapsed ? PRODUCT_NAME : undefined}
-        >
-          <AppLogo className="h-7 w-7 shrink-0" />
-          {!isCollapsed && PRODUCT_NAME}
-        </Link>
+        <RailTooltip label={PRODUCT_NAME} enabled={isCollapsed}>
+          <Link
+            href="/"
+            className="flex items-center gap-2 text-sm font-semibold text-gray-900"
+            aria-label={isCollapsed ? PRODUCT_NAME : undefined}
+          >
+            <AppLogo className="h-7 w-7 shrink-0" />
+            {!isCollapsed && PRODUCT_NAME}
+          </Link>
+        </RailTooltip>
         <button
           type="button"
           onClick={() => setMobileOpen(false)}
@@ -198,26 +201,27 @@ export function AppShell({
       </div>
 
       <div className="px-2">
-        <button
-          type="button"
-          onClick={() => {
-            setMobileOpen(false)
-            setPaletteOpen(true)
-          }}
-          aria-label={isCollapsed ? 'Search' : undefined}
-          title={isCollapsed ? 'Search' : undefined}
-          className={`flex w-full items-center gap-2 rounded-md border border-gray-200 px-2 py-1.5 text-sm text-gray-500 hover:bg-gray-50 hover:text-gray-900 ${
-            isCollapsed ? 'justify-center' : ''
-          }`}
-        >
-          <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
-          {!isCollapsed && (
-            <>
-              <span className="flex-1 text-left">Search…</span>
-              <ShortcutHint keyName="K" />
-            </>
-          )}
-        </button>
+        <RailTooltip label="Search" enabled={isCollapsed}>
+          <button
+            type="button"
+            onClick={() => {
+              setMobileOpen(false)
+              setPaletteOpen(true)
+            }}
+            aria-label={isCollapsed ? 'Search' : undefined}
+            className={`flex w-full items-center gap-2 rounded-md border border-gray-200 px-2 py-1.5 text-sm text-gray-500 hover:bg-gray-50 hover:text-gray-900 ${
+              isCollapsed ? 'justify-center' : ''
+            }`}
+          >
+            <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
+            {!isCollapsed && (
+              <>
+                <span className="flex-1 text-left">Search…</span>
+                <ShortcutHint keyName="K" />
+              </>
+            )}
+          </button>
+        </RailTooltip>
       </div>
 
       <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-2 py-2">

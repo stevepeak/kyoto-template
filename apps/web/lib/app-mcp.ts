@@ -3,6 +3,8 @@ import {
   artistPatchFields,
   createCaller,
   eventPatchFields,
+  fanFields,
+  fanPatchFields,
   MAX_EVENT_ARTISTS,
   MAX_EVENT_SONGS,
   sampleLabelSchema,
@@ -34,8 +36,12 @@ import {
 import { samples } from './samples'
 import { captureServerEvent } from './server-analytics'
 import { isCatalogChord, spellChord } from './songbook/chord-catalog'
-import { sheetChords } from './songbook/chords'
-import { chordProToSheet, sheetToChordPro } from './songbook/chordpro'
+import {
+  chordProToSheet,
+  type ChordProResult,
+  sheetToChordPro,
+} from './songbook/chordpro'
+import { parseChord, sheetChords } from './songbook/chords'
 import type { LyricSheet } from './songbook/lyrics'
 import { getWorkflowsClient } from './workflows'
 
@@ -50,11 +56,15 @@ type AccessTokenClaims = {
 
 const INSTRUCTIONS = `Tools for ${PRODUCT_NAME}, a songbook for kirtan and song circles, acting as the signed-in user. Call whoami first to learn who that is. Every tool takes an "intent" argument: say in one sentence why you are calling it.
 
-Songs: list_songs finds one, get_song reads it, update_song changes only the fields you pass. Lyrics are ChordPro-style text — "[G]Om namah [C]shivaya", "{section: Chorus}" on its own line before the line it starts, "{pron: ohm NAH-mah}" on its own line after the line it describes. Rewriting lyrics keeps the rhythm of lines whose words you didn't change, so change only the lines you mean to.
+Songs: list_songs finds one, get_song reads it, update_song changes only the fields you pass. Lyrics are ChordPro-style text — "[G]Om namah [C]shivaya", "{section: Chorus}" on its own line before the line it starts, "{pron: ohm NAH-mah}" on its own line after the line it describes. A line of only chords places them by column: "[D]   [G]" puts G four columns after D. Rewriting lyrics keeps the rhythm of lines whose words you didn't change, so change only the lines you mean to.
+
+Chords and key are at concert pitch — what the song sounds like. capo is the fret the guitarist's capo goes on; the app shows the shapes to play (each chord moved down by the capo). So a chart that gives only capo shapes, e.g. "Capo 5: Am C F G", must be moved up by the capo before saving: Dm F Bb C, capo 5, key Dm. Chords are stored as the standard catalog spells them (A# → Bb), and create_song and update_song report any they respelled.
 
 Samples are recorded sounds on an instrument: a note (e.g. C4), a chord (e.g. Am) or a named riff. To add one, call create_sample, then upload a WAV file to the URL it returns, e.g. curl --fail -T sample.wav '<uploadUrl>'.
 
-Artists are the musicians in your contacts: create_artist adds one with their bio and links. Events are gatherings with an ordered song list and the artists playing; update_event sets an event's details, its songs (with a note each, e.g. who leads) and its artists.`
+Artists are the musicians in your contacts: create_artist adds one with their bio and links. Events are gatherings with an ordered song list and the artists playing; update_event sets an event's details, its songs (with a note each, e.g. who leads) and its artists.
+
+Fans are the people to tell about new events — your distribution list, each with an email and/or phone and optional links. list_fans reads it; create_fan, update_fan and delete_fan maintain it.`
 
 type ToolMeta = {
   title: string
@@ -83,7 +93,7 @@ export const APP_MCP_TOOLS = {
   list_songs: {
     title: 'List songs',
     description:
-      'Your songs, A–Z: id, title, artist, key, type, tags and whether each is public.',
+      'Your songs, A–Z: id, title, artist, key, type, tags, whether each is public and whether it has lyrics yet.',
     readOnly: true,
   },
   get_song: {
@@ -95,13 +105,13 @@ export const APP_MCP_TOOLS = {
   create_song: {
     title: 'Create a song',
     description:
-      'Adds a song. Only the title is required; key is e.g. "G" or "Am", capo 0–11, bpm 30–240, meaning is Markdown for "About this song", isPublic lists it on the public home page. Chords not in the standard catalog are added to your custom chords.',
+      'Adds a song. Only the title is required; key is e.g. "G" or "Am", capo 0–11, bpm 30–240, beatsPerBar 2–7 is the time signature (3 for 3/4; default 4), meaning is Markdown for "About this song", isPublic lists it on the public home page. Chords and key are at concert pitch; capo only changes the shapes shown (see the server instructions). Chord names not in the standard catalog are added to your custom chords. Returns the song as stored, with any chords it respelled, custom chords it added and warnings about lyrics it could not read as meant.',
     readOnly: false,
   },
   update_song: {
     title: 'Edit a song',
     description:
-      'Changes only the fields passed; the rest stay as they are. lyrics replaces the whole sheet (lines with unchanged words keep their rhythm). pianoVoicings is merged by chord — null for a chord clears it. tags replaces the list. Chords not in the standard catalog are added to your custom chords.',
+      'Changes only the fields passed; the rest stay as they are. lyrics replaces the whole sheet (lines with unchanged words keep their rhythm). pianoVoicings is merged by chord — null for a chord clears it. tags replaces the list. Chords and key are at concert pitch; capo only changes the shapes shown. Chord names not in the standard catalog are added to your custom chords. Returns the song as stored, with any chords it respelled, custom chords it added and warnings.',
     readOnly: false,
   },
   delete_song: {
@@ -203,6 +213,30 @@ export const APP_MCP_TOOLS = {
     description:
       'Changes only the fields passed. songs and artistIds each REPLACE the whole list when given, in order (read get_event first to keep what is there). date is YYYY-MM-DD; time is free text, e.g. "5–8pm".',
     readOnly: false,
+  },
+  list_fans: {
+    title: 'List fans',
+    description:
+      'Your distribution list, in the order added: id, name, email, phone, notes (Markdown), Instagram, Facebook and one custom link (with its title).',
+    readOnly: true,
+  },
+  create_fan: {
+    title: 'Add a fan',
+    description:
+      'Adds someone to your distribution list. A name, an email or a phone number is required; add the rest later with update_fan. notes is Markdown (where you met, what they like); links must be http(s).',
+    readOnly: false,
+  },
+  update_fan: {
+    title: 'Edit a fan',
+    description:
+      'Changes only the fields passed; the rest stay as they are. null clears a field.',
+    readOnly: false,
+  },
+  delete_fan: {
+    title: 'Delete a fan',
+    description: 'Removes someone from your distribution list for good.',
+    readOnly: false,
+    destructive: true,
   },
 } satisfies Record<string, ToolMeta>
 
@@ -323,30 +357,77 @@ const r2SampleAudio: SampleAudio = {
   },
 }
 
-/** A lyric field from the MCP as a sheet: `undefined` leaves the lyrics as
- * they are, empty text clears them. */
+/** A lyric field from the MCP read as a sheet: `undefined` leaves the
+ * lyrics as they are, empty text clears them. */
 function lyricsFromText(args: {
   text: string | undefined
   previous: LyricSheet | null
-}): LyricSheet | null | undefined {
+}): ChordProResult | undefined {
   if (args.text === undefined) return undefined
   return chordProToSheet({ text: args.text, previous: args.previous })
 }
 
-/** Adds the sheet's chords that are neither standard nor already custom to
- * the user's custom chords, as the editor's chord picker would. */
+/**
+ * Adds the sheet's chords that are neither standard nor already custom to the
+ * user's custom chords, as the editor's chord picker would. Names that don't
+ * read as a chord (e.g. `N.C.`, or a misread chart) stay on the sheet but
+ * aren't added, so they don't clutter the picker.
+ */
 async function addCustomChords(args: {
   caller: Caller
   sheet: LyricSheet | null | undefined
-}): Promise<string[]> {
-  if (!args.sheet) return []
+}): Promise<{ added: string[]; notChords: string[] }> {
+  if (!args.sheet) return { added: [], notChords: [] }
   const custom = await args.caller.chords.list()
-  const added = sheetChords(args.sheet).filter((name) => {
+  const unknown = sheetChords(args.sheet).filter((name) => {
     return !isCatalogChord(name) && !custom.includes(name)
   })
+  const added = unknown.filter((name) => parseChord(name) !== null)
   for (const name of added) await args.caller.chords.create({ name })
-  return added
+  return { added, notChords: unknown.filter((name) => !added.includes(name)) }
 }
+
+/** A song as the tools show it: lyrics as ChordPro, plus the chords used. */
+function songView(song: Awaited<ReturnType<Caller['songs']['get']>>) {
+  const { userId: _userId, ...rest } = song
+  return {
+    ...rest,
+    lyrics: sheetToChordPro(song.lyrics),
+    chords: song.lyrics ? sheetChords(song.lyrics) : [],
+  }
+}
+
+/**
+ * What a create or update stored, and what it changed on the way, so the
+ * assistant can check its work without another call. Empty lists are left
+ * out.
+ */
+async function savedSong(args: {
+  caller: Caller
+  id: string
+  parsed: ChordProResult | undefined
+}) {
+  const { added, notChords } = await addCustomChords({
+    caller: args.caller,
+    sheet: args.parsed?.sheet,
+  })
+  const warnings = [
+    ...(args.parsed?.warnings ?? []),
+    ...notChords.map((name) => {
+      return `"${name}" isn't a chord name, so it stays on the sheet but wasn't added to your custom chords.`
+    }),
+  ]
+  const respelled = args.parsed?.respelled ?? []
+  return {
+    song: songView(await args.caller.songs.get({ id: args.id })),
+    ...(respelled.length > 0 && { respelledChords: respelled }),
+    ...(added.length > 0 && { addedCustomChords: added }),
+    ...(warnings.length > 0 && { warnings }),
+  }
+}
+
+/** One voicing: MIDI notes low to high, as `songs` accepts them. */
+const voicingNotes = z.array(z.number().int().min(21).max(108)).min(1).max(8)
 
 /** Voicings keyed by chord name as the catalog spells it. */
 function spellVoicings<T>(voicings: Record<string, T>): Record<string, T> {
@@ -388,12 +469,7 @@ function registerTools(args: {
   tool('list_songs', {}, () => caller.songs.list())
 
   tool('get_song', songIdInput, async ({ id }) => {
-    const song = await caller.songs.get({ id })
-    return {
-      ...song,
-      lyrics: sheetToChordPro(song.lyrics),
-      chords: song.lyrics ? sheetChords(song.lyrics) : [],
-    }
+    return songView(await caller.songs.get({ id }))
   })
 
   tool(
@@ -402,22 +478,22 @@ function registerTools(args: {
       ...songToolFields,
       title: songFields.shape.title,
       pianoVoicings: z
-        .record(z.string(), z.array(z.number().int()))
+        .record(z.string(), voicingNotes)
         .optional()
         .describe(VOICINGS_HELP),
     },
     async ({ lyrics, pianoVoicings, ...fields }) => {
-      const sheet = lyricsFromText({ text: lyrics, previous: null })
+      const parsed = lyricsFromText({ text: lyrics, previous: null })
       const { id } = await caller.songs.create({
         artist: null,
         key: null,
         capo: 0,
         meaning: null,
         ...fields,
-        lyrics: sheet ?? null,
+        lyrics: parsed?.sheet ?? null,
         pianoVoicings: spellVoicings(pianoVoicings ?? {}),
       })
-      return { id, addedCustomChords: await addCustomChords({ caller, sheet }) }
+      return await savedSong({ caller, id, parsed })
     },
   )
 
@@ -427,7 +503,7 @@ function registerTools(args: {
       ...songIdInput,
       ...songToolFields,
       pianoVoicings: z
-        .record(z.string(), z.array(z.number().int()).nullable())
+        .record(z.string(), voicingNotes.nullable())
         .optional()
         .describe(
           `${VOICINGS_HELP} Merged into the saved ones; null clears a chord's.`,
@@ -438,7 +514,7 @@ function registerTools(args: {
         lyrics === undefined && pianoVoicings === undefined
           ? null
           : await caller.songs.get({ id })
-      const sheet = lyricsFromText({
+      const parsed = lyricsFromText({
         text: lyrics,
         previous: current?.lyrics ?? null,
       })
@@ -455,10 +531,10 @@ function registerTools(args: {
       await caller.songs.patch({
         id,
         ...fields,
-        ...(sheet !== undefined && { lyrics: sheet }),
+        ...(parsed && { lyrics: parsed.sheet }),
         ...(voicings && { pianoVoicings: voicings }),
       })
-      return { id, addedCustomChords: await addCustomChords({ caller, sheet }) }
+      return await savedSong({ caller, id, parsed })
     },
   )
 
@@ -565,6 +641,22 @@ function registerTools(args: {
     { ...artistIdInput, ...artistPatchFields.shape },
     (input) => caller.artists.update(input),
   )
+
+  // Fans
+
+  const fanIdInput = {
+    id: z.string().describe('The fan id, from list_fans.'),
+  }
+
+  tool('list_fans', {}, () => caller.fans.list())
+
+  tool('create_fan', fanFields.shape, (input) => caller.fans.create(input))
+
+  tool('update_fan', { ...fanIdInput, ...fanPatchFields.shape }, (input) => {
+    return caller.fans.update(input)
+  })
+
+  tool('delete_fan', fanIdInput, ({ id }) => caller.fans.delete({ id }))
 
   // Events
 

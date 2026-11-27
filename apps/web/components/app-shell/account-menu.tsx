@@ -11,6 +11,8 @@ import { ShareDialog } from '@/components/share/share-dialog'
 import { authClient } from '@/lib/auth-client'
 import { PRIVACY_HREF, TERMS_HREF } from '@/lib/legal/links'
 
+import { RailTooltip } from './rail-tooltip'
+
 export type AccountUser = {
   name: string | null
   email: string
@@ -197,28 +199,29 @@ export function AccountMenu({ user, collapsed }: AccountMenuProps) {
         </div>
       )}
 
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-label={collapsed ? 'Account' : undefined}
-        title={collapsed ? (user.name ?? user.email) : undefined}
-        className={`flex w-full items-center gap-2 rounded-md hover:bg-gray-100 ${
-          collapsed ? 'justify-center p-1' : 'p-2'
-        }`}
-      >
-        <Avatar user={user} />
-        {!collapsed && (
-          <>
-            <UserLabel user={user} />
-            <ChevronsUpDown
-              className="h-4 w-4 shrink-0 text-gray-400"
-              aria-hidden="true"
-            />
-          </>
-        )}
-      </button>
+      <RailTooltip label={user.name ?? user.email} enabled={collapsed && !open}>
+        <button
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          aria-label={collapsed ? 'Account' : undefined}
+          className={`flex w-full items-center gap-2 rounded-md hover:bg-gray-100 ${
+            collapsed ? 'justify-center p-1' : 'p-2'
+          }`}
+        >
+          <Avatar user={user} />
+          {!collapsed && (
+            <>
+              <UserLabel user={user} />
+              <ChevronsUpDown
+                className="h-4 w-4 shrink-0 text-gray-400"
+                aria-hidden="true"
+              />
+            </>
+          )}
+        </button>
+      </RailTooltip>
       {isSharing ? <ShareDialog onClose={() => setIsSharing(false)} /> : null}
     </div>
   )

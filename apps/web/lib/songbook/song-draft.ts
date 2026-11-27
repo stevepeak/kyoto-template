@@ -15,6 +15,8 @@ const draftSchema: z.ZodType<SongFormValues> = z.object({
   capo: z.number(),
   // Drafts kept before tempo was saved have none.
   bpm: z.number().nullable().default(null),
+  // Drafts kept before time signatures were saved are in 4/4.
+  beatsPerBar: z.number().default(4),
   // Drafts kept before the Beats view's rows were set have two bars a row.
   barsPerRow: z.number().default(2),
   // The server checks the enum on save.

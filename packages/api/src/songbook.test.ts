@@ -440,3 +440,52 @@ describe('artists', () => {
     ).rejects.toThrow('NOT_FOUND')
   })
 })
+
+describe('fans', () => {
+  test('each user sees and edits only their own fans', async () => {
+    const { asAda, asBob } = await setup()
+    await expect(
+      asAda.fans.create({ name: ' ', email: '', phone: ' ' }),
+    ).rejects.toThrow('Add a name, an email or a phone number')
+    await expect(asAda.fans.create({ email: 'not-an-email' })).rejects.toThrow()
+
+    const { id } = await asAda.fans.create({
+      name: 'Sita',
+      email: 'Sita@Test.com',
+    })
+    await asAda.fans.update({
+      id,
+      phone: '555-0100',
+      notes: 'Met at jam',
+      instagramUrl: 'https://instagram.com/sita',
+      linkUrl: 'https://sita.example',
+      linkTitle: 'Blog',
+    })
+    await expect(
+      asAda.fans.update({ id, facebookUrl: 'javascript:alert(1)' }),
+    ).rejects.toThrow()
+    expect(await asAda.fans.list()).toEqual([
+      {
+        id,
+        name: 'Sita',
+        email: 'sita@test.com',
+        phone: '555-0100',
+        notes: 'Met at jam',
+        instagramUrl: 'https://instagram.com/sita',
+        facebookUrl: null,
+        linkUrl: 'https://sita.example',
+        linkTitle: 'Blog',
+      },
+    ])
+
+    expect(await asBob.fans.list()).toEqual([])
+    await expect(asBob.fans.update({ id, name: 'x' })).rejects.toThrow(
+      'NOT_FOUND',
+    )
+    await asBob.fans.delete({ id })
+    expect(await asAda.fans.list()).toHaveLength(1)
+
+    await asAda.fans.delete({ id })
+    expect(await asAda.fans.list()).toEqual([])
+  })
+})

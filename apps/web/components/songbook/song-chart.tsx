@@ -40,6 +40,9 @@ interface SongChartProps {
   onChange: (sheet: LyricSheet, change: ChangeOptions) => void
   /** Chords show as the guitar shapes for this capo; 0 as they sound. */
   capo: number
+  /** The time signature: quarter-note beats in a bar, e.g. 3 for 3/4. */
+  beatsPerBar: number
+  onBeatsPerBarChange: (beatsPerBar: number) => void
   /** How many bars each row of the Beats view shows. */
   barsPerRow: number
   onBarsPerRowChange: (barsPerRow: number) => void
@@ -55,6 +58,8 @@ export function SongChart({
   sheet,
   onChange,
   capo,
+  beatsPerBar,
+  onBeatsPerBarChange,
   barsPerRow,
   onBarsPerRowChange,
   pianoVoicings,
@@ -62,7 +67,9 @@ export function SongChart({
 }: SongChartProps) {
   const [view, setView] = useState<ChartView>('chords')
   const playback = usePlaybackStore()
-  const timeline = useMemo(() => songTimeline(sheet), [sheet])
+  const timeline = useMemo(() => {
+    return songTimeline({ sheet, beatsPerBar })
+  }, [sheet, beatsPerBar])
   useEffect(() => {
     playback.setLength(timeline.length)
   }, [playback, timeline.length])
@@ -134,6 +141,7 @@ export function SongChart({
           onChange={onChange}
           capo={capo}
           timeline={timeline}
+          onBeatsPerBarChange={onBeatsPerBarChange}
           barsPerRow={barsPerRow}
           onBarsPerRowChange={onBarsPerRowChange}
         />

@@ -8,6 +8,7 @@ import {
   MicVocal,
   Music,
   Piano,
+  Users,
   Workflow,
 } from 'lucide-react'
 
@@ -23,6 +24,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: '/instruments', label: 'Instruments', icon: Piano },
   { href: '/events', label: 'Events', icon: CalendarDays },
   { href: '/artists', label: 'Artists', icon: MicVocal },
+  { href: '/fans', label: 'Fans', icon: Users },
   { href: '/chats', label: 'Chats', icon: MessagesSquare },
 ]
 

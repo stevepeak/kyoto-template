@@ -17,7 +17,8 @@ import {
   removeBar,
   setStroke,
   splitSyllable,
-  STEPS_PER_BAR,
+  STEPS_PER_BEAT,
+  stepsPerBar,
 } from '@/lib/songbook/rhythm'
 import type { RowSegment } from '@/lib/songbook/timeline'
 
@@ -111,6 +112,8 @@ interface RhythmLineProps {
   sheet: LyricSheet
   /** The stretch of the line this shows, within one row. */
   segment: RowSegment
+  /** The song's time signature: beats in a bar. */
+  beatsPerBar: number
   /** Some stretch in the row starts a section, so each leaves room for its
    * label. */
   hasLabels: boolean
@@ -137,6 +140,7 @@ interface RhythmLineProps {
 export function RhythmLine({
   sheet,
   segment,
+  beatsPerBar,
   hasLabels,
   isShowingStrums,
   isLastLine,
@@ -151,7 +155,8 @@ export function RhythmLine({
 }: RhythmLineProps) {
   const { timed, from } = segment
   const { line, start } = timed
-  const { syllables, chords, steps } = lineRhythm(line)
+  const { syllables, chords, steps } = lineRhythm({ line, beatsPerBar })
+  const countOf = (step: number) => countAt({ step, beatsPerBar })
   const end = from + segment.steps
   const ruler = Array.from({ length: segment.steps }, (_, i) => from + i)
   const inSegment = <T extends { step: number }>(items: T[]) => {
@@ -178,8 +183,8 @@ export function RhythmLine({
   })()
 
   const strum = (step: number, direction: StrokeDirection | null) => {
-    const { count, bar } = countAt(step)
-    onChange(setStroke({ sheet, lineId, step, direction }), {
+    const { count, bar } = countOf(step)
+    onChange(setStroke({ sheet, lineId, beatsPerBar, step, direction }), {
       label: direction
         ? `Strummed ${direction} on ${count}, bar ${bar}`
         : `Cleared the strum on ${count}, bar ${bar}`,
@@ -189,7 +194,7 @@ export function RhythmLine({
   const join = (start: number) => {
     const previous = syllables.findLast((s) => s.start < start)
     const syllable = syllables.find((s) => s.start === start)
-    onChange(joinSyllable({ sheet, lineId, start }), {
+    onChange(joinSyllable({ sheet, lineId, beatsPerBar, start }), {
       label: `Joined “${previous?.text ?? ''}${syllable?.text ?? ''}”`,
     })
     if (previous) focusLater(keyOf(previous.start))
@@ -218,14 +223,17 @@ export function RhythmLine({
           aria-hidden="true"
         >
           {ruler.map((step) => {
-            const isBeat = step % 4 === 0
+            const beat = Math.floor(step / STEPS_PER_BEAT)
+            const isBeat = step % STEPS_PER_BEAT === 0
             const isHere = step === selectedStep
-            const isShaded = Math.floor(step / 4) % 2 === 0
+            const isShaded = beat % 2 === 0
             return (
               <span
                 key={step}
                 className={`h-5 text-center text-[11px] leading-5 ${
-                  step % STEPS_PER_BAR === 0 ? 'border-l-2 border-border' : ''
+                  step % stepsPerBar(beatsPerBar) === 0
+                    ? 'border-l-2 border-border'
+                    : ''
                 } ${
                   isHere
                     ? 'bg-blue-600 font-semibold text-white'
@@ -236,7 +244,9 @@ export function RhythmLine({
                       }`
                 }`}
               >
-                {isBeat ? (Math.floor(step / 4) % 4) + 1 : COUNTS[step % 4]}
+                {isBeat
+                  ? (beat % beatsPerBar) + 1
+                  : COUNTS[step % STEPS_PER_BEAT]}
               </span>
             )
           })}
@@ -250,7 +260,7 @@ export function RhythmLine({
               className="flex"
             >
               {group.items.map((chord) => {
-                const { count, bar } = countAt(chord.step)
+                const { count, bar } = countOf(chord.step)
                 const name = capoShape({ name: chord.name, capo })
                 return (
                   <button
@@ -274,6 +284,7 @@ export function RhythmLine({
                             moveChord({
                               sheet,
                               lineId,
+                              beatsPerBar,
                               chordId: chord.id,
                               step: chord.step + delta,
                             }),
@@ -297,6 +308,7 @@ export function RhythmLine({
                         moveChord({
                           sheet,
                           lineId,
+                          beatsPerBar,
                           chordId: chord.id,
                           step: chord.step + delta,
                         }),
@@ -322,7 +334,7 @@ export function RhythmLine({
           <div style={gridStyle} className={GRID_CLASS}>
             {ruler.map((step) => {
               const direction = strokeAt.get(step) ?? null
-              const { count, bar } = countAt(step)
+              const { count, bar } = countOf(step)
               const Arrow = direction === 'up' ? ArrowUp : ArrowDown
               return (
                 <button
@@ -364,7 +376,7 @@ export function RhythmLine({
               className="flex gap-1"
             >
               {group.items.map((syllable) => {
-                const { count, bar } = countAt(syllable.step)
+                const { count, bar } = countOf(syllable.step)
                 const label = `${syllable.text}${syllable.continues ? '-' : ''}`
                 if (splittingStart === syllable.start) {
                   return (
@@ -376,6 +388,7 @@ export function RhythmLine({
                           splitSyllable({
                             sheet,
                             lineId,
+                            beatsPerBar,
                             at: syllable.start + index,
                           }),
                           { label: `Split “${syllable.text}”` },
@@ -433,6 +446,7 @@ export function RhythmLine({
                               moveSyllable({
                                 sheet,
                                 lineId,
+                                beatsPerBar,
                                 start: syllable.start,
                                 step: syllable.step + delta,
                                 ripple,
@@ -455,6 +469,7 @@ export function RhythmLine({
                             moveSyllable({
                               sheet,
                               lineId,
+                              beatsPerBar,
                               start: syllable.start,
                               step: syllable.step + delta,
                               ripple: event.shiftKey,
@@ -500,7 +515,7 @@ export function RhythmLine({
               aria-label={`Remove bar ${line.bars} of this line`}
               title="Remove the line's last bar"
               onClick={() => {
-                onChange(removeBar({ sheet, lineId }), {
+                onChange(removeBar({ sheet, lineId, beatsPerBar }), {
                   label: `Removed bar ${line.bars}`,
                 })
               }}
@@ -516,7 +531,7 @@ export function RhythmLine({
               aria-label="Add a bar after this line"
               title="Add a bar after this line"
               onClick={() => {
-                onChange(addBar({ sheet, lineId }), {
+                onChange(addBar({ sheet, lineId, beatsPerBar }), {
                   label: `Added bar ${line.bars + 1}`,
                 })
               }}
