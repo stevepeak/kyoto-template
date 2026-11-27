@@ -50,9 +50,11 @@ export function useChordDrag(args: {
     const startX = event.clientX
     const startY = event.clientY
     let target: ChordDrop | null = null
-    chip.setPointerCapture(event.pointerId)
 
+    // The preview re-renders the chip, which can move or replace its element
+    // and so drop pointer capture; the drag follows the pointer on the window.
     const move = (e: globalThis.PointerEvent) => {
+      if (e.pointerId !== event.pointerId) return
       if (
         !target &&
         Math.hypot(e.clientX - startX, e.clientY - startY) < DRAG_THRESHOLD
@@ -72,17 +74,19 @@ export function useChordDrag(args: {
       }
       setDrag(target)
     }
-    const up = () => {
-      chip.removeEventListener('pointermove', move)
-      chip.removeEventListener('pointerup', up)
-      chip.removeEventListener('pointercancel', up)
+    const up = (e: globalThis.PointerEvent) => {
+      if (e.pointerId !== event.pointerId) return
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', up)
       setDrag(null)
+      if (e.type === 'pointercancel') return
       if (target) args.onDrop(target)
       else args.onClick(chordId)
     }
-    chip.addEventListener('pointermove', move)
-    chip.addEventListener('pointerup', up)
-    chip.addEventListener('pointercancel', up)
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
   }
 
   return { drag, startDrag }

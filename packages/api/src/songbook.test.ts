@@ -44,7 +44,7 @@ describe('songs', () => {
         {
           id: 'l1',
           text: 'Om namah shivaya',
-          chords: [{ id: 'c1', name: 'G', step: 4 }],
+          chords: [{ id: 'c1', name: 'G', at: 0, step: 4 }],
           section: 'Chorus',
         },
       ],
@@ -103,6 +103,10 @@ describe('songs', () => {
     await asAda.songs.update({ ...songInput('Om Namah'), id, capo: 0 })
     const updated = await asAda.songs.get({ id })
     expect(updated).toMatchObject({ title: 'Om Namah', capo: 0 })
+
+    // "No capo" (0) and "never picked" (null) are kept apart.
+    await asAda.songs.update({ ...songInput('Om Namah'), id, capo: null })
+    expect((await asAda.songs.get({ id })).capo).toBeNull()
 
     await asAda.songs.delete({ id })
     await expect(asAda.songs.get({ id })).rejects.toThrow('NOT_FOUND')

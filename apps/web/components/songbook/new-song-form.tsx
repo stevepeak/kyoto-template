@@ -28,7 +28,7 @@ export function NewSongForm() {
       title: trimmed,
       artist: null,
       key: null,
-      capo: 0,
+      capo: null,
       meaning: null,
     })
   }

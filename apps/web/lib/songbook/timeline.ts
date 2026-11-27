@@ -1,7 +1,8 @@
 // The whole song laid out in time, for playing along. Every line that has
 // syllables or chords takes its bars, one after another; blank lines
 // between verses take no time. A position is a count of 16ths from the start
-// of the song, and may be fractional between steps.
+// of the song, and may be fractional between steps. A line's pickup (see
+// `rhythm.ts`) is played in the last bar of the line before.
 
 import type { LyricLine, LyricSheet } from './lyrics'
 import {
@@ -9,6 +10,7 @@ import {
   lineRhythm,
   STEPS_PER_BEAT,
   stepsPerBar,
+  takesTime,
 } from './rhythm'
 
 /** A line as it's played: where it starts in the song and its rhythm. */
@@ -39,8 +41,12 @@ export function songTimeline(args: {
   const lines: TimedLine[] = []
   let length = 0
   for (const line of args.sheet.lines) {
-    const rhythm = lineRhythm({ line, beatsPerBar })
-    if (rhythm.syllables.length === 0 && rhythm.chords.length === 0) continue
+    if (!takesTime(line)) continue
+    const rhythm = lineRhythm({
+      line,
+      beatsPerBar,
+      canPickUp: lines.length > 0,
+    })
     lines.push({ line, start: length, rhythm })
     length += rhythm.steps
   }
@@ -153,18 +159,17 @@ export function syllableKey(args: { lineId: string; start: number }): string {
 
 /** Every landing of the bouncing ball through the song, in order. */
 export function ballHits(timeline: Timeline): BallHit[] {
-  const sung: BallHit[] = []
-  for (const { line, start, rhythm } of timeline.lines) {
-    for (const syllable of rhythm.syllables) {
-      const position = start + syllable.step
-      // Syllables on one step are sung together; the ball lands on the first.
-      if (sung.at(-1)?.position === position) continue
-      sung.push({
-        position,
-        key: syllableKey({ lineId: line.id, start: syllable.start }),
-      })
-    }
-  }
+  const all: BallHit[] = timeline.lines.flatMap(({ line, start, rhythm }) => {
+    return rhythm.syllables.map((syllable) => ({
+      position: start + syllable.step,
+      key: syllableKey({ lineId: line.id, start: syllable.start }),
+    }))
+  })
+  // A pickup is sung before the end of the line above it.
+  const sung = all
+    .toSorted((a, b) => a.position - b.position)
+    // Syllables on one step are sung together; the ball lands on the first.
+    .filter((hit, i, hits) => hits[i - 1]?.position !== hit.position)
   const first = sung[0]
   if (!first) return []
 

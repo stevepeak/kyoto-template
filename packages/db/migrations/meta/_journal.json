@@ -190,6 +190,13 @@
       "when": 1795741865247,
       "tag": "0026_lying_veda",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "6",
+      "when": 1795790310502,
+      "tag": "0027_sturdy_ulik",
+      "breakpoints": true
     }
   ]
 }

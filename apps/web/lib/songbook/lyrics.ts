@@ -1,9 +1,9 @@
 // A lyric sheet: lines of text with chords played in time.
 //
-// A chord's `step` is when it's played, in 16ths from the start of the line;
-// where it's drawn over the words follows from that (`chord-layout.ts`).
-// Editing the words leaves chords on their beat. Placing a chord on a letter
-// (the Chords view) plays it when that letter is sung.
+// A chord sits over a letter (`at`, set in the Chords view) and is played at
+// its `step` (set in the Beats view); the two don't move each other. A chord
+// newly placed on a letter is first played when that letter is sung. Editing
+// the words moves chords with their letters and leaves them on their beat.
 //
 // A line with a `section` (e.g. "Chorus") starts that section; it runs until
 // the next line with one. A line's `pronunciation` is shown under its lyric,
@@ -118,7 +118,7 @@ export function plainAlt(markdown: string): string {
     .trim()
 }
 
-/** Moves character anchors (splits, timing) to follow a text edit
+/** Moves character anchors (splits, timing, chords) to follow a text edit
  * from `before` to `after`. */
 export function shiftAnchors<T extends { at: number }>(args: {
   anchors: T[]
@@ -179,6 +179,7 @@ export function setLineText(args: {
           ...edit,
         }).map(({ at }) => at),
         timing: shiftAnchors({ anchors: line.timing, ...edit }),
+        chords: shiftAnchors({ anchors: line.chords, ...edit }),
       }
     },
   })
@@ -204,15 +205,16 @@ export function splitLine(args: {
   const bar = stepsPerBar(beatsPerBar)
   // Where the new line's part is played from.
   const from = syllables.find((s) => s.start >= args.at)?.step ?? steps
-  const hasTail = from < steps || line.chords.some((c) => c.step >= from)
-  const startBar = Math.floor(from / bar)
+  const hasTail = from < steps || line.chords.some((c) => c.at >= args.at)
+  // A pickup stays a pickup on the new line.
+  const startBar = Math.max(0, Math.floor(from / bar))
   const offset = startBar * bar
   const timing = pinnedTiming(syllables)
 
   const head: LyricLine = {
     ...line,
     text: line.text.slice(0, args.at),
-    chords: line.chords.filter((c) => c.step < from),
+    chords: line.chords.filter((c) => c.at < args.at),
     splits: line.splits.filter((at) => at < args.at),
     timing: timing.filter((t) => t.at < args.at),
     strokes: line.strokes.filter((s) => s.step < from),
@@ -223,8 +225,12 @@ export function splitLine(args: {
     text: line.text.slice(args.at),
     ...(hasTail && {
       chords: line.chords
-        .filter((c) => c.step >= from)
-        .map((c) => ({ ...c, step: c.step - offset })),
+        .filter((c) => c.at >= args.at)
+        .map((c) => ({
+          ...c,
+          at: c.at - args.at,
+          step: Math.max(0, c.step - offset),
+        })),
       splits: line.splits
         .filter((at) => at > args.at)
         .map((at) => at - args.at),
@@ -270,7 +276,11 @@ export function mergeWithPrevious(args: {
     note: [previous.note, line.note].filter(Boolean).join(' · ') || null,
     chords: [
       ...previous.chords,
-      ...line.chords.map((c) => ({ ...c, step: c.step + offset })),
+      ...line.chords.map((c) => ({
+        ...c,
+        at: c.at + caret,
+        step: c.step + offset,
+      })),
     ],
     splits: [...previous.splits, ...line.splits.map((at) => at + caret)],
     timing: [
@@ -419,7 +429,8 @@ export function addChord(args: {
       lineId: args.lineId,
       update: (line) => {
         const step = chordStep({ ...args, line, chordId: null })
-        return { ...line, chords: [...line.chords, { id, name: '', step }] }
+        const chord = { id, name: '', at: args.at, step }
+        return { ...line, chords: [...line.chords, chord] }
       },
     }),
     chordId: id,
@@ -443,8 +454,8 @@ export function renameChord(args: {
   }
 }
 
-/** Moves a chord over character `at` of any line; it's then played when
- * that letter is sung. */
+/** Moves a chord over character `at` of any line. On its own line it keeps
+ * its beat; moved to another, it's played when that letter is sung. */
 export function placeChord(args: {
   sheet: LyricSheet
   chordId: string
@@ -459,10 +470,21 @@ export function placeChord(args: {
 
   return {
     lines: args.sheet.lines.map((line) => {
-      const chords = line.chords.filter((c) => c.id !== args.chordId)
+      const isHere = line.chords.some((c) => c.id === chord.id)
+      // On its own line it keeps its place in the list (and its element on
+      // screen, so a drag doesn't lose the pointer).
+      if (line.id === args.lineId && isHere) {
+        return {
+          ...line,
+          chords: line.chords.map((c) => {
+            return c.id === chord.id ? { ...c, at: args.at } : c
+          }),
+        }
+      }
+      const chords = line.chords.filter((c) => c.id !== chord.id)
       if (line.id === args.lineId) {
         const step = chordStep({ ...args, line, chordId: chord.id })
-        chords.push({ ...chord, step })
+        chords.push({ ...chord, at: args.at, step })
       }
       return { ...line, chords }
     }),

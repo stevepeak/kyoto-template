@@ -89,8 +89,8 @@ describe('lineRhythm', () => {
     const l = line({
       text: 'a b',
       chords: [
-        { id: 'G', name: 'G', step: 16 },
-        { id: 'C', name: 'C', step: 4 },
+        { id: 'G', name: 'G', at: 0, step: 16 },
+        { id: 'C', name: 'C', at: 0, step: 4 },
       ],
     })
     expect(lineRhythm({ line: l, beatsPerBar: 4 }).chords).toEqual([
@@ -102,7 +102,7 @@ describe('lineRhythm', () => {
   test('a chord past the end of a shortened line plays on its last 16th', () => {
     const l = line({
       text: 'a b',
-      chords: [{ id: 'C', name: 'C', step: 40 }],
+      chords: [{ id: 'C', name: 'C', at: 0, step: 40 }],
     })
     expect(
       lineRhythm({ line: l, beatsPerBar: 4 }).chords.map((c) => c.step),
@@ -142,8 +142,8 @@ test('moveChord stays between its neighbours', () => {
   const l = line({
     text: 'a b',
     chords: [
-      { id: 'G', name: 'G', step: 0 },
-      { id: 'C', name: 'C', step: 16 },
+      { id: 'G', name: 'G', at: 0, step: 0 },
+      { id: 'C', name: 'C', at: 0, step: 16 },
     ],
   })
   const moved = moveChord({
@@ -310,7 +310,7 @@ describe('bars', () => {
           { at: 0, step: 0 },
           { at: 4, step: 40 },
         ],
-        chords: [{ id: 'c', name: 'G', step: 44 }],
+        chords: [{ id: 'c', name: 'G', at: 0, step: 44 }],
         strokes: [
           { step: 0, direction: 'down' },
           { step: 36, direction: 'up' },
@@ -333,5 +333,73 @@ describe('bars', () => {
     expect(
       firstLine(removeBar({ beatsPerBar: 4, sheet, lineId: 'a' })).bars,
     ).toBe(1)
+  })
+})
+
+describe('pickups', () => {
+  const before = line({ id: 'a', text: 'Brahmaadesh Tresha Guru', bars: 1 })
+  const after = line({ id: 'b', text: 'It Wahe Guru', bars: 1 })
+  const sheet: LyricSheet = { lines: [before, after] }
+  const second = (s: LyricSheet) => s.lines[1] ?? after
+
+  test('a line’s first word moves back into the line before, up to a bar', () => {
+    const moved = moveSyllable({
+      sheet,
+      lineId: 'b',
+      beatsPerBar: 4,
+      start: 0,
+      step: -2,
+      ripple: false,
+    })
+    expect(steps(second(moved))[0]).toBe(-2)
+    expect(texts(second(moved))).toEqual(['It', 'Wahe', 'Guru'])
+    // The rest stay where they were.
+    expect(steps(second(moved)).slice(1)).toEqual(steps(after).slice(1))
+
+    const tooFar = moveSyllable({
+      sheet,
+      lineId: 'b',
+      beatsPerBar: 4,
+      start: 0,
+      step: -40,
+      ripple: false,
+    })
+    expect(steps(second(tooFar))[0]).toBe(-16)
+  })
+
+  test('the song’s first line has nothing before it to pick up in', () => {
+    const moved = moveSyllable({
+      sheet,
+      lineId: 'a',
+      beatsPerBar: 4,
+      start: 0,
+      step: -2,
+      ripple: false,
+    })
+    expect(steps(firstLine(moved))[0]).toBe(0)
+  })
+
+  test('a chord can be a pickup too', () => {
+    const withChord = {
+      lines: [
+        before,
+        { ...after, chords: [{ id: 'c', name: 'A', at: 0, step: 0 }] },
+      ],
+    }
+    const moved = moveChord({
+      sheet: withChord,
+      lineId: 'b',
+      beatsPerBar: 4,
+      chordId: 'c',
+      step: -4,
+    })
+    expect(second(moved).chords[0]?.step).toBe(-4)
+  })
+
+  test('a pickup is counted in the bar before', () => {
+    expect(countAt({ step: -2, beatsPerBar: 4 })).toEqual({
+      count: '4&',
+      bar: 0,
+    })
   })
 })

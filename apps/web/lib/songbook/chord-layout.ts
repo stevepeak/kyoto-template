@@ -1,20 +1,17 @@
-// Where chords are drawn over the words, worked out from when they're played.
+// Where chords are drawn over the words.
 //
-// A chord's `step` is the one source of truth (the Beats view edits it). The
-// Chords view, Karaoke, print and ChordPro text draw a chord that lands with a
-// syllable over that syllable's first letter. A chord played after a syllable
-// starts, while it's held or before the next one, belongs to no lyric: it's
-// drawn just after the syllable — in the space after its word ("Jio  G  D"),
-// or on its last letter where the word goes on. A line without words draws its
-// chords one column per 8th note.
+// A chord is drawn over the character it was placed on in the Chords view
+// (its `at`), not worked out from when it's played: the Beats view times it
+// (`step`) without moving it. The line is spread out so chords never touch:
+// each starts at least `CHORD_GAP` spaces after the one before it ends. Where
+// a chord has to move right, the words open up under it so it stays on its
+// letter — with dashes inside a word ("Wa-he") or spaces between words.
 //
-// Then the line is spread out so chords never touch: each starts at least
-// `CHORD_GAP` spaces after the one before it ends. Where a chord has to move
-// right, the words open up under it so it stays on its syllable — with dashes
-// inside a word ("Wa-he") or spaces between words.
+// `stepAtChar` guesses when a chord newly placed on a letter is played: when
+// that letter is sung. The Beats view can then move it.
 
 import type { LyricLine } from './lyrics'
-import { type LineRhythm, lineRhythm } from './rhythm'
+import type { LineRhythm } from './rhythm'
 
 /** Spaces between one chord's end and the next one's start. One reads as
  * touching once chords are drawn as chips, so it takes two. */
@@ -32,31 +29,8 @@ function syllableWidth(syllable: Syllable): number {
   return syllable.text.length + (syllable.continues ? 0 : 1)
 }
 
-/** The syllable sung at `step`, its index, and how long it lasts. */
-function syllableAt(args: { timing: Timing; step: number }) {
-  const { syllables, steps } = args.timing
-  const index = Math.max(
-    0,
-    syllables.findLastIndex((s) => s.step <= args.step),
-  )
-  const syllable = syllables[index]
-  if (!syllable) return null
-  const end = syllables[index + 1]?.step ?? steps
-  return { syllable, span: Math.max(1, end - syllable.step) }
-}
-
-/** The character a chord played at `step` is drawn over: the syllable's
- * first letter when it lands with it, its last column when it comes later. */
-export function chordAt(args: { timing: Timing; step: number }): number {
-  const sung = syllableAt(args)
-  if (!sung) return Math.round(args.step / STEPS_PER_COLUMN)
-  const { syllable } = sung
-  if (args.step <= syllable.step) return syllable.start
-  return syllable.start + syllableWidth(syllable) - 1
-}
-
-/** When a chord drawn over character `at` is played: the inverse of
- * `chordAt`, so a chord dropped on a letter is drawn back on it. */
+/** When a chord placed over character `at` is first played: when that
+ * letter's syllable is sung, or past its letters, while it's held. */
 export function stepAtChar(args: { timing: Timing; at: number }): number {
   const { syllables, steps } = args.timing
   const last = steps - 1
@@ -147,33 +121,24 @@ export function spreadLine(args: {
   return { text: shown, runs, chordColumns, columns }
 }
 
-export type ChordLayout = Spread & {
-  /** The character each chord is drawn over, by id, before spreading. */
-  chordAts: Map<string, number>
-}
-
 /**
- * A line's chords drawn over its words from when they're played, spread out
- * so none touch. `chordName` is the label shown (e.g. the capo shape); chords
- * still waiting for a name are laid out too, for the editor.
+ * A line's chords drawn over the letters they were placed on, spread out so
+ * none touch. `chordName` is the label shown (e.g. the capo shape); chords
+ * still waiting for a name are laid out too, for the editor. Chords on one
+ * letter keep the order they're played in.
  */
 export function layoutLine(args: {
   line: LyricLine
-  beatsPerBar: number
   chordName?: (name: string) => string
-}): ChordLayout {
-  const { line } = args
-  const timing = lineRhythm({ line, beatsPerBar: args.beatsPerBar })
-  const chordAts = new Map<string, number>()
-  const chords = line.chords
-    .toSorted((a, b) => a.step - b.step)
-    .map((chord) => {
-      const at = chordAt({ timing, step: chord.step })
-      chordAts.set(chord.id, at)
-      const name = args.chordName?.(chord.name) ?? chord.name
-      return { id: chord.id, at, name }
-    })
-  return { ...spreadLine({ text: line.text, chords }), chordAts }
+}): Spread {
+  const chords = args.line.chords
+    .toSorted((a, b) => a.at - b.at || a.step - b.step)
+    .map((chord) => ({
+      id: chord.id,
+      at: chord.at,
+      name: args.chordName?.(chord.name) ?? chord.name,
+    }))
+  return spreadLine({ text: args.line.text, chords })
 }
 
 /** The lyric character under a shown column: where a chord dropped there

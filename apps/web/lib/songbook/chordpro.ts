@@ -25,7 +25,6 @@
 // TODO: a text form for rhythm, if assistants should edit it too.
 
 import { spellChord } from './chord-catalog'
-import { layoutLine } from './chord-layout'
 import {
   type Chord,
   chordStep,
@@ -48,16 +47,13 @@ const CHORD = /\[([^[\]]+)\]/g
 const DEFAULT_BARS = 2
 
 /** The sheet as text; `null` lyrics are empty text. */
-export function sheetToChordPro(args: {
-  sheet: LyricSheet | null
-  beatsPerBar: number
-}): string {
-  const { sheet, beatsPerBar } = args
+export function sheetToChordPro(args: { sheet: LyricSheet | null }): string {
+  const { sheet } = args
   if (!sheet) return ''
   const out: string[] = []
   for (const line of sheet.lines) {
     if (line.section) out.push(`{section: ${line.section}}`)
-    out.push(lineToText({ line, beatsPerBar }))
+    out.push(lineToText(line))
     if (line.pronunciation) out.push(`{pron: ${line.pronunciation}}`)
     if (line.alt) out.push(`{alt: ${oneLine(line.alt)}}`)
     if (line.note) out.push(`{comment: ${oneLine(line.note)}}`)
@@ -70,21 +66,10 @@ function oneLine(text: string): string {
   return text.replaceAll(/\s*\n\s*/g, ' ')
 }
 
-/** Each chord's character in the line's text, as the Chords view draws it. */
-function chordAts(args: {
-  line: LyricLine
-  beatsPerBar: number
-}): Map<string, number> {
-  return layoutLine(args).chordAts
-}
-
-function lineToText(args: { line: LyricLine; beatsPerBar: number }): string {
-  const { line } = args
-  const ats = chordAts(args)
+function lineToText(line: LyricLine): string {
   const chords = line.chords
     .filter((c) => c.name.trim())
-    .map((c) => ({ name: c.name, at: ats.get(c.id) ?? 0 }))
-    .sort((a, b) => a.at - b.at)
+    .toSorted((a, b) => a.at - b.at || a.step - b.step)
   let text = ''
   let i = 0
   for (const chord of chords) {
@@ -254,16 +239,16 @@ export function chordProToSheet(args: {
         }
     // A chord still written where it was keeps its timing; the rest are
     // played when the letter they're written over is sung.
-    const oldAts = match ? chordAts({ line: match, beatsPerBar }) : new Map()
     const oldChords = [...(match?.chords ?? [])]
     for (const chord of parsedLine.chords) {
       const index = oldChords.findIndex((old) => {
-        return old.name === chord.name && oldAts.get(old.id) === chord.at
+        return old.name === chord.name && old.at === chord.at
       })
       const [old] = index === -1 ? [] : oldChords.splice(index, 1)
       const next: Chord = old ?? {
         id: crypto.randomUUID(),
         name: chord.name,
+        at: chord.at,
         step: chordStep({ line, at: chord.at, beatsPerBar, chordId: null }),
       }
       line.chords = [...line.chords, next]

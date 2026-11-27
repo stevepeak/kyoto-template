@@ -38,6 +38,8 @@ const QUALITY_INTERVALS: Record<string, readonly number[]> = {
   sus2: [0, 2, 7],
   sus4: [0, 5, 7],
   add9: [0, 2, 4, 7],
+  // Power chord: no third.
+  '5': [0, 7],
   '6': [0, 4, 7, 9],
   m6: [0, 3, 7, 9],
   // Without its fifth, so it fits under one hand.

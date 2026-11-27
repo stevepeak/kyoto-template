@@ -41,7 +41,7 @@ describe('songTimeline', () => {
           line({
             id: 'b',
             text: '',
-            chords: [{ id: 'c', name: 'G', step: 0 }],
+            chords: [{ id: 'c', name: 'G', at: 0, step: 0 }],
           }),
         ],
       },
@@ -57,6 +57,50 @@ describe('songTimeline', () => {
       step: 3.5,
     })
     expect(lineAt({ timeline, position: 16 * 5 })).toBeNull()
+  })
+})
+
+describe('pickups', () => {
+  test('are sung at the end of the line before, in order', () => {
+    const timeline = songTimeline({
+      sheet: {
+        lines: [
+          line({ id: 'a', text: 'one two', bars: 1 }),
+          line({
+            id: 'b',
+            text: 'It Wahe',
+            bars: 1,
+            timing: [
+              { at: 0, step: -2 },
+              { at: 3, step: 0 },
+            ],
+          }),
+        ],
+      },
+      beatsPerBar: 4,
+    })
+    expect(timeline.lines[1]?.start).toBe(16)
+    expect(ballHits(timeline).map((h) => [h.position, h.key])).toEqual([
+      [0, 'a:0'],
+      [4, 'a:0'],
+      [8, 'a:4'],
+      [14, 'b:0'],
+      [16, 'b:3'],
+      // Then the beat through the rest of the line.
+      [20, 'b:3'],
+      [24, 'b:3'],
+      [28, 'b:3'],
+    ])
+  })
+
+  test('the first line can’t start before the song', () => {
+    const timeline = songTimeline({
+      sheet: {
+        lines: [line({ id: 'a', text: 'one', timing: [{ at: 0, step: -2 }] })],
+      },
+      beatsPerBar: 4,
+    })
+    expect(timeline.lines[0]?.rhythm.syllables[0]?.step).toBe(0)
   })
 })
 

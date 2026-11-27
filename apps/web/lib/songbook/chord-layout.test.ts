@@ -1,12 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import {
-  chordAt,
-  columnToAt,
-  layoutLine,
-  spreadLine,
-  stepAtChar,
-} from './chord-layout'
+import { columnToAt, layoutLine, spreadLine, stepAtChar } from './chord-layout'
 import type { LyricLine } from './lyrics'
 import { lineRhythm } from './rhythm'
 
@@ -26,15 +20,16 @@ function line(args: Partial<LyricLine> & { text: string }): LyricLine {
   }
 }
 
+/** Chords by name and the letter they're placed on; all played on the 1. */
 function chords(...list: [string, number][]) {
-  return list.map(([name, step], i) => ({ id: `c${i}`, name, step }))
+  return list.map(([name, at], i) => ({ id: `c${i}`, name, at, step: 0 }))
 }
 
 /** The chord row and the words, as they'd be printed. */
 function render(l: LyricLine): [string, string] {
-  const layout = layoutLine({ line: l, beatsPerBar: 4 })
+  const layout = layoutLine({ line: l })
   let row = ''
-  for (const chord of l.chords.toSorted((a, b) => a.step - b.step)) {
+  for (const chord of l.chords.toSorted((a, b) => a.at - b.at)) {
     const column = layout.chordColumns.get(chord.id) ?? 0
     row = row.padEnd(column) + chord.name
   }
@@ -42,102 +37,40 @@ function render(l: LyricLine): [string, string] {
 }
 
 describe('layoutLine', () => {
-  test('draws a chord over the syllable sung when it is played', () => {
-    // "Om" on the 1, "namah" on the 1 of bar 2.
-    const l = line({ text: 'Om namah', chords: chords(['G', 0], ['C', 16]) })
-    expect(render(l)).toEqual(['G  C', 'Om namah'])
+  test('draws a chord over the letter it was placed on', () => {
+    const l = line({ text: 'Om namah', chords: chords(['G', 0], ['C', 4]) })
+    expect(render(l)).toEqual(['G   C', 'Om namah'])
   })
 
-  test('a chord played while a syllable is held is drawn after it', () => {
-    // "Jio" lasts the whole two bars; D comes in halfway, with no lyric.
-    const l = line({ text: 'Jio', chords: chords(['C', 0], ['D', 16]) })
-    expect(render(l)).toEqual(['C  D', 'Jio'])
-  })
-
-  test('a chord after a word opens a space before the next', () => {
-    // "Om" on the 1, F on the 3, "namah" on the 1 of bar 2.
+  test('when a chord is played doesn’t move it', () => {
     const l = line({
       text: 'Om namah',
-      timing: [
-        { at: 0, step: 0 },
-        { at: 3, step: 16 },
+      chords: [
+        { id: 'g', name: 'G', at: 0, step: 20 },
+        { id: 'c', name: 'C', at: 4, step: 2 },
       ],
-      chords: chords(['G', 0], ['F', 8], ['C', 16]),
     })
-    expect(render(l)).toEqual(['G  F  C', 'Om    namah'])
+    expect(render(l)).toEqual(['G   C', 'Om namah'])
   })
 
-  test('breaks a word apart where its syllables carry chords', () => {
-    // "Wa" on the 1, "he" on the 3: the C and G would touch over "Wahe".
+  test('breaks a word apart where chords would touch', () => {
     const l = line({
       text: 'Wahe Guru',
-      splits: [2],
-      timing: [
-        { at: 0, step: 0 },
-        { at: 2, step: 8 },
-        { at: 5, step: 16 },
-      ],
-      chords: chords(['C', 0], ['G', 8], ['D', 16]),
+      chords: chords(['C', 0], ['G', 2], ['D', 5]),
     })
     expect(render(l)).toEqual(['C  G  D', 'Wa-he Guru'])
   })
 
-  test('lays out "Wahe Guru" as the Beats view plays it', () => {
-    const l = line({
-      text: 'Wahe Guru, Wahe Guru, Wahe Guru, Wahe Jio',
-      bars: 8,
-      splits: [2, 13, 24],
-      timing: [
-        { at: 0, step: 0 },
-        { at: 2, step: 8 },
-        { at: 5, step: 16 },
-        { at: 11, step: 32 },
-        { at: 13, step: 40 },
-        { at: 16, step: 48 },
-        { at: 22, step: 64 },
-        { at: 24, step: 72 },
-        { at: 27, step: 80 },
-        { at: 33, step: 88 },
-        { at: 38, step: 96 },
-      ],
-      chords: chords(
-        ['C', 0],
-        ['G', 8],
-        ['D', 16],
-        ['C', 32],
-        ['G', 40],
-        ['D', 48],
-        ['C', 64],
-        ['G', 72],
-        ['D', 80],
-        ['C', 96],
-        ['G', 104],
-        ['D', 112],
-      ),
-    })
-    expect(render(l)).toEqual([
-      'C  G  D     C  G  D     C  G  D          C  G  D',
-      'Wa-he Guru, Wa-he Guru, Wa-he Guru, Wahe Jio',
-    ])
-  })
-
-  test('a line without words draws a column per 8th note', () => {
-    const l = line({ text: '', chords: chords(['D', 0], ['G', 8]) })
+  test('chords past the words keep their column', () => {
+    const l = line({ text: '', chords: chords(['D', 0], ['G', 4]) })
     expect(render(l)).toEqual(['D   G', ''])
   })
 })
 
-describe('chordAt / stepAtChar', () => {
+describe('stepAtChar', () => {
   const timing = lineRhythm({
     line: line({ text: 'how sweet', bars: 2 }),
     beatsPerBar: 4,
-  })
-
-  test('a syllable start or the space after it is drawn back there', () => {
-    for (const at of [0, 3, 4, 9]) {
-      const step = stepAtChar({ timing, at })
-      expect(chordAt({ timing, step })).toBe(at)
-    }
   })
 
   test('a letter inside a syllable is played with it', () => {
@@ -147,6 +80,10 @@ describe('chordAt / stepAtChar', () => {
 
   test('a syllable start is played with it', () => {
     expect(stepAtChar({ timing, at: 4 })).toBe(16)
+  })
+
+  test('the space after a word is played while it’s held', () => {
+    expect(stepAtChar({ timing, at: 3 })).toBe(8)
   })
 })
 

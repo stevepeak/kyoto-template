@@ -66,6 +66,9 @@ const EASY_SHAPES = new Set([
   'Dsus4',
   'Esus4',
   'Cadd9',
+  'A5',
+  'D5',
+  'E5',
 ])
 
 /** Common barre chords — playable, but harder than an open shape. */

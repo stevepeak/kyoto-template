@@ -7,6 +7,7 @@ import {
   insertText,
   mergeWithPrevious,
   placeChord,
+  setLineText,
   plainAlt,
   renameChord,
   setAlt,
@@ -20,8 +21,8 @@ import {
 
 const BEATS = { beatsPerBar: 4 }
 
-function chord(args: { step: number }): Chord {
-  return { id: `c${args.step}`, name: 'G', step: args.step }
+function chord(args: { step: number; at?: number }): Chord {
+  return { id: `c${args.step}`, name: 'G', at: args.at ?? 0, step: args.step }
 }
 const steps = (chords: Chord[]) => chords.map((c) => c.step)
 
@@ -99,7 +100,7 @@ function sheet(): LyricSheet {
         id: 'b',
         text: 'how sweet',
         // Over "sweet", on the 1 of bar 2.
-        chords: [chord({ step: 16 })],
+        chords: [chord({ step: 16, at: 4 })],
         section: null,
         pronunciation: null,
         alt: null,
@@ -179,9 +180,9 @@ describe('insertText', () => {
       'very sweet',
     ])
     expect(result.caret).toBe(5)
-    // The chord stays on its beat, in the first line.
-    expect(steps(result.sheet.lines[1]?.chords ?? [])).toEqual([16])
-    expect(result.sheet.lines[2]?.chords).toEqual([])
+    // The chord stays over "sweet", now on the new line.
+    expect(result.sheet.lines[1]?.chords).toEqual([])
+    expect(ats(result.sheet.lines[2]?.chords ?? [])).toEqual([5])
   })
 })
 
@@ -335,5 +336,45 @@ describe('plainAlt', () => {
     expect(
       plainAlt('**Hari** om <span style="color: red">_namah_</span>\\*'),
     ).toBe('Hari om namah*')
+  })
+})
+
+describe('placeChord', () => {
+  test('on its own line moves where it’s drawn, not when it’s played', () => {
+    const moved = placeChord({
+      sheet: sheet(),
+      chordId: 'c16',
+      lineId: 'b',
+      at: 1,
+      ...BEATS,
+    })
+    expect(moved.lines[1]?.chords).toEqual([
+      { id: 'c16', name: 'G', at: 1, step: 16 },
+    ])
+  })
+
+  test('onto another line it’s played when its letter is sung', () => {
+    const moved = placeChord({
+      sheet: sheet(),
+      chordId: 'c16',
+      lineId: 'a',
+      at: 0,
+      ...BEATS,
+    })
+    expect(moved.lines[0]?.chords.map((c) => [c.at, c.step])).toEqual([
+      [0, 0],
+      [0, 1],
+    ])
+  })
+
+  test('editing the words keeps chords over their letters', () => {
+    const edited = setLineText({
+      sheet: sheet(),
+      lineId: 'b',
+      text: 'oh how sweet',
+    })
+    expect(edited.lines[1]?.chords).toEqual([
+      { id: 'c16', name: 'G', at: 7, step: 16 },
+    ])
   })
 })

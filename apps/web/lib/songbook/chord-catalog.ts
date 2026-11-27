@@ -15,6 +15,8 @@ const QUALITIES = [
   'sus2',
   'sus4',
   'add9',
+  // Power chord: root and fifth, no third.
+  '5',
   '6',
   'm6',
   '9',

@@ -75,7 +75,8 @@ export type SongFormValues = {
   title: string
   artist: string | null
   key: string | null
-  capo: number
+  /** 0 is "no capo" chosen; `null` is never picked (one is suggested). */
+  capo: number | null
   /** Tempo for the metronome; `null` until set. */
   bpm: number | null
   /** The time signature: quarter-note beats in a bar, e.g. 3 for 3/4. */
@@ -280,7 +281,7 @@ export function SongForm({ songId, initial }: SongFormProps) {
   return (
     <form
       onSubmit={handleSubmit}
-      data-capo={values.capo > 0 ? '' : undefined}
+      data-capo={values.capo ? '' : undefined}
       className="flex flex-col gap-5"
     >
       {/* Page bar: back on the left, save + actions on the right. Sticks to
@@ -419,7 +420,16 @@ export function SongForm({ songId, initial }: SongFormProps) {
         sheet={lyrics}
         capo={values.capo}
         onCapoChange={(capo) => {
-          set({ capo }, { label: capo ? `Set capo ${capo}` : 'Removed capo' })
+          set(
+            { capo },
+            {
+              label: capo
+                ? `Set capo ${capo}`
+                : capo === 0
+                  ? 'Set no capo'
+                  : 'Turned the capo off',
+            },
+          )
         }}
       />
 
@@ -430,7 +440,7 @@ export function SongForm({ songId, initial }: SongFormProps) {
           onChange={(sheet, options) => {
             change((d) => ({ ...d, lyrics: sheet }), options)
           }}
-          capo={values.capo}
+          capo={values.capo ?? 0}
           beatsPerBar={values.beatsPerBar}
           onBeatsPerBarChange={(beatsPerBar) => {
             set(

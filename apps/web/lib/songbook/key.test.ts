@@ -12,7 +12,7 @@ function sheet(lines: string[]): LyricSheet {
       chords: names
         .split(' ')
         .filter(Boolean)
-        .map((name, j) => ({ id: `c${i}-${j}`, name, step: j * 4 })),
+        .map((name, j) => ({ id: `c${i}-${j}`, name, at: 0, step: j * 4 })),
       section: null,
       pronunciation: null,
       alt: null,

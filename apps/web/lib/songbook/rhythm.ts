@@ -15,8 +15,31 @@
 //
 // A line lasts its own number of `bars`. The song sets how many beats are in
 // a bar (`beatsPerBar`, e.g. 3 for 3/4); a beat is always four 16ths.
+//
+// A line can start early: a syllable or chord on a negative step is a pickup,
+// sung up to a bar before the line starts — in the last bar of the line
+// before — while it stays part of its own line's words. The song's first line
+// has nothing before it, so it can't.
 
 import type { LyricLine, LyricSheet, StrokeDirection } from './lyrics'
+
+/** Whether a line takes any time: it has words or a named chord. Blank lines
+ * between verses don't. */
+export function takesTime(line: LyricLine): boolean {
+  return /\S/.test(line.text) || line.chords.some((c) => c.name.trim())
+}
+
+/** The earliest step a line's syllables and chords may sit on: a bar early,
+ * as a pickup, unless nothing is played before it. */
+function minStep(args: { beatsPerBar: number; canPickUp: boolean }): number {
+  return args.canPickUp ? -stepsPerBar(args.beatsPerBar) : 0
+}
+
+/** Whether a line has one before it to pick up in. */
+function canPickUp(args: { sheet: LyricSheet; lineId: string }): boolean {
+  const index = args.sheet.lines.findIndex((l) => l.id === args.lineId)
+  return args.sheet.lines.slice(0, Math.max(0, index)).some(takesTime)
+}
 
 export const STEPS_PER_BEAT = 4
 export const DEFAULT_BEATS_PER_BAR = 4
@@ -67,9 +90,10 @@ export function countAt(args: { step: number; beatsPerBar: number }): {
   bar: number
 } {
   const { step, beatsPerBar } = args
-  const beat = (Math.floor(step / STEPS_PER_BEAT) % beatsPerBar) + 1
+  const beats = Math.floor(step / STEPS_PER_BEAT)
+  const beat = (((beats % beatsPerBar) + beatsPerBar) % beatsPerBar) + 1
   return {
-    count: `${beat}${COUNTS[step % STEPS_PER_BEAT] ?? ''}`,
+    count: `${beat}${COUNTS[((step % STEPS_PER_BEAT) + STEPS_PER_BEAT) % STEPS_PER_BEAT] ?? ''}`,
     bar: Math.floor(step / stepsPerBar(beatsPerBar)) + 1,
   }
 }
@@ -114,24 +138,33 @@ function spread(args: {
   count: number
   from: number | null
   to: number
+  min: number
 }): number[] {
   const { count, from, to } = args
+  // At the start of the line a run starts on the 1, or as early as it may
+  // when it leads into a pickup.
+  const base = to < 0 ? args.min : 0
   return Array.from({ length: count }, (_, k) => {
-    // After a placed syllable the run starts one slot later; at the start of
-    // the line it starts on the 1.
+    // After a placed syllable the run starts one slot later.
     return from === null
-      ? Math.floor((to * k) / count)
+      ? base + Math.floor(((to - base) * k) / count)
       : from + Math.floor(((to - from) * (k + 1)) / (count + 1))
   })
 }
 
-/** The line's syllables and chords, each placed in time. */
+/** The line's syllables and chords, each placed in time. Without
+ * `canPickUp` (the song's first line) none start before the line does. */
 export function lineRhythm(args: {
   line: LyricLine
   beatsPerBar: number
+  canPickUp?: boolean
 }): LineRhythm {
   const { line } = args
   const length = lineSteps(args)
+  const min = minStep({
+    beatsPerBar: args.beatsPerBar,
+    canPickUp: args.canPickUp ?? true,
+  })
   const pieces = syllablePieces(line)
   const placed = new Map(line.timing.map((t) => [t.at, t.step]))
   const steps: (number | null)[] = pieces.map(
@@ -149,14 +182,14 @@ export function lineRhythm(args: {
     while (j < steps.length && steps[j] === null) j++
     const from = i > 0 ? (steps[i - 1] ?? null) : null
     const to = j < steps.length ? (steps[j] ?? length) : length
-    for (const [k, step] of spread({ count: j - i, from, to }).entries()) {
+    for (const [k, step] of spread({ count: j - i, from, to, min }).entries()) {
       steps[i + k] = step
     }
     i = j
   }
 
   // Never backwards, and always on the grid.
-  let last = 0
+  let last = min
   const syllables = pieces.map((piece, index) => {
     const step = clamp({
       value: steps[index] ?? 0,
@@ -174,10 +207,23 @@ export function lineRhythm(args: {
     .map((chord) => ({
       id: chord.id,
       name: chord.name,
-      step: clamp({ value: chord.step, min: 0, max: length - 1 }),
+      step: clamp({ value: chord.step, min, max: length - 1 }),
     }))
     .sort((a, b) => a.step - b.step)
   return { syllables, chords, steps: length }
+}
+
+/** A line's rhythm where it sits in the sheet. */
+function rhythmIn(args: {
+  sheet: LyricSheet
+  line: LyricLine
+  beatsPerBar: number
+}): LineRhythm {
+  return lineRhythm({
+    line: args.line,
+    beatsPerBar: args.beatsPerBar,
+    canPickUp: canPickUp({ sheet: args.sheet, lineId: args.line.id }),
+  })
 }
 
 function updateLine(args: {
@@ -214,7 +260,8 @@ export function moveSyllable(args: {
     sheet: args.sheet,
     lineId: args.lineId,
     update: (line) => {
-      const { syllables, steps } = lineRhythm({
+      const { syllables, steps } = rhythmIn({
+        sheet: args.sheet,
         line,
         beatsPerBar: args.beatsPerBar,
       })
@@ -222,7 +269,11 @@ export function moveSyllable(args: {
       const syllable = syllables[index]
       if (!syllable) return line
 
-      const min = syllables[index - 1]?.step ?? 0
+      const first = minStep({
+        beatsPerBar: args.beatsPerBar,
+        canPickUp: canPickUp(args),
+      })
+      const min = syllables[index - 1]?.step ?? first
       let moved: Syllable[]
       if (args.ripple) {
         const lastStep = syllables.at(-1)?.step ?? 0
@@ -256,13 +307,18 @@ export function moveChord(args: {
     sheet: args.sheet,
     lineId: args.lineId,
     update: (line) => {
-      const { chords, steps } = lineRhythm({
+      const { chords, steps } = rhythmIn({
+        sheet: args.sheet,
         line,
         beatsPerBar: args.beatsPerBar,
       })
       const index = chords.findIndex((c) => c.id === args.chordId)
       if (index === -1) return line
-      const min = (chords[index - 1]?.step ?? -1) + 1
+      const first = minStep({
+        beatsPerBar: args.beatsPerBar,
+        canPickUp: canPickUp(args),
+      })
+      const min = (chords[index - 1]?.step ?? first - 1) + 1
       const max = (chords[index + 1]?.step ?? steps) - 1
       const step = clamp({ value: args.step, min, max: Math.max(min, max) })
       return {
@@ -291,7 +347,8 @@ export function splitSyllable(args: {
     update: (line) => {
       if (!isInsideWord({ text: line.text, at: args.at })) return line
       if (line.splits.includes(args.at)) return line
-      const { syllables, steps } = lineRhythm({
+      const { syllables, steps } = rhythmIn({
+        sheet: args.sheet,
         line,
         beatsPerBar: args.beatsPerBar,
       })
@@ -327,7 +384,11 @@ export function joinSyllable(args: {
     lineId: args.lineId,
     update: (line) => {
       if (!line.splits.includes(args.start)) return line
-      const { syllables } = lineRhythm({ line, beatsPerBar: args.beatsPerBar })
+      const { syllables } = rhythmIn({
+        sheet: args.sheet,
+        line,
+        beatsPerBar: args.beatsPerBar,
+      })
       return {
         ...line,
         splits: line.splits.filter((at) => at !== args.start),
@@ -390,7 +451,8 @@ export function addBar(args: {
       return {
         ...line,
         timing: pinnedTiming(
-          lineRhythm({ line, beatsPerBar: args.beatsPerBar }).syllables,
+          rhythmIn({ sheet: args.sheet, line, beatsPerBar: args.beatsPerBar })
+            .syllables,
         ),
         bars: line.bars + 1,
       }
@@ -411,7 +473,8 @@ export function removeBar(args: {
     update: (line) => {
       if (line.bars <= 1) return line
       const shorter = { ...line, bars: line.bars - 1 }
-      const { syllables, chords } = lineRhythm({
+      const { syllables, chords } = rhythmIn({
+        sheet: args.sheet,
         line: shorter,
         beatsPerBar: args.beatsPerBar,
       })

@@ -15,13 +15,15 @@ export const SONG_TYPES = ['kirtan', 'song', 'native', 'mantra'] as const
 export type SongType = (typeof SONG_TYPES)[number]
 
 /**
- * A chord played at `step`, in 16ths from the start of the line. Its place
- * over the lyric is drawn from that: over the syllable sung then (see
- * `apps/web/lib/songbook/chord-layout.ts`).
+ * A chord drawn over the lyric character at index `at` (the Chords view
+ * places it there), and played at `step`, in 16ths from the start of the line
+ * (the Beats view times it). The two are set apart: moving one leaves the
+ * other.
  */
 export type Chord = {
   id: string
   name: string
+  at: number
   step: number
 }
 
@@ -85,7 +87,9 @@ export const song = sqliteTable(
     artist: text('artist'),
     /** The key the song is played in, e.g. `G` or `Am`. */
     key: text('key'),
-    capo: integer('capo').notNull().default(0),
+    /** The capo fret; 0 when the user chose none, `null` when never picked
+     * (the app then suggests one from the chords). */
+    capo: integer('capo'),
     /** Tempo in beats per minute, for the metronome; `null` until set. */
     bpm: integer('bpm'),
     /** The time signature: quarter-note beats in a bar, e.g. 3 for 3/4. */

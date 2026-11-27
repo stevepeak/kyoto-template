@@ -399,10 +399,7 @@ function songView(song: Awaited<ReturnType<Caller['songs']['get']>>) {
   const { userId: _userId, ...rest } = song
   return {
     ...rest,
-    lyrics: sheetToChordPro({
-      sheet: song.lyrics,
-      beatsPerBar: song.beatsPerBar,
-    }),
+    lyrics: sheetToChordPro({ sheet: song.lyrics }),
     chords: song.lyrics ? sheetChords(song.lyrics) : [],
   }
 }
@@ -500,7 +497,7 @@ function registerTools(args: {
       })
       const { id } = await caller.songs.create({
         artist: null,
-        capo: 0,
+        capo: null,
         meaning: null,
         ...fields,
         // The key follows the chords, when there are any.

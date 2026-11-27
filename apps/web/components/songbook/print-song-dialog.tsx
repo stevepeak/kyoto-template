@@ -31,8 +31,8 @@ const TEXT_WIDTH_PX = 8.5 * 96 - 2 * 48
 interface PrintSongDialogProps {
   songId: string
   song: PrintableSong
-  /** The capo the chart is viewed with; 0 uses the suggested one. */
-  capo: number
+  /** The song's capo; `null` uses the suggested one, 0 none. */
+  capo: number | null
   onClose: () => void
 }
 

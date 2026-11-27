@@ -26,9 +26,9 @@ const sheet = {
       id: 'l-1',
       text: 'Om namah shivaya',
       chords: [
-        { id: 'c-1', name: 'G', step: 0 },
-        // "shi" is sung on the 1 of bar 3.
-        { id: 'c-2', name: 'C', step: 32 },
+        { id: 'c-1', name: 'G', at: 0, step: 0 },
+        // Over "shi", sung on the 1 of bar 3.
+        { id: 'c-2', name: 'C', at: 9, step: 32 },
       ],
       section: 'Verse',
       pronunciation: 'ohm NAH-mah shi-VAH-yah',
@@ -42,9 +42,8 @@ const sheet = {
       id: 'l-3',
       text: '',
       chords: [
-        { id: 'c-3', name: 'Am', step: 0 },
-        // Two beats later: four 8th-note columns.
-        { id: 'c-4', name: 'D', step: 8 },
+        { id: 'c-3', name: 'Am', at: 0, step: 0 },
+        { id: 'c-4', name: 'D', at: 4, step: 8 },
       ],
     }),
   ],
@@ -52,7 +51,7 @@ const sheet = {
 
 describe('chordpro', () => {
   test('writes sections, chords, pronunciation and chord-only lines', () => {
-    expect(sheetToChordPro({ sheet, beatsPerBar: 4 })).toBe(
+    expect(sheetToChordPro({ sheet })).toBe(
       [
         '{section: Verse}',
         '[G]Om namah [C]shivaya',
@@ -61,13 +60,13 @@ describe('chordpro', () => {
         '[Am]    [D]',
       ].join('\n'),
     )
-    expect(sheetToChordPro({ sheet: null, beatsPerBar: 4 })).toBe('')
+    expect(sheetToChordPro({ sheet: null })).toBe('')
   })
 
   test('reading its own text back changes nothing', () => {
     expect(
       chordProToSheet({
-        text: sheetToChordPro({ sheet, beatsPerBar: 4 }),
+        text: sheetToChordPro({ sheet }),
         previous: sheet,
         beatsPerBar: 4,
       }),
@@ -75,10 +74,7 @@ describe('chordpro', () => {
   })
 
   test('a line with new words loses its rhythm; the rest keep theirs', () => {
-    const text = sheetToChordPro({ sheet, beatsPerBar: 4 }).replace(
-      'shivaya',
-      'shivayah',
-    )
+    const text = sheetToChordPro({ sheet }).replace('shivaya', 'shivayah')
     const next = chordProToSheet({
       text,
       previous: sheet,
@@ -104,10 +100,7 @@ describe('chordpro', () => {
   })
 
   test('a moved chord is played where it now is; an unmoved one keeps its timing', () => {
-    const text = sheetToChordPro({ sheet, beatsPerBar: 4 }).replace(
-      '[C]shivaya',
-      'shi[C]vaya',
-    )
+    const text = sheetToChordPro({ sheet }).replace('[C]shivaya', 'shi[C]vaya')
     const [first] =
       chordProToSheet({ text, previous: sheet, beatsPerBar: 4 }).sheet?.lines ??
       []
@@ -211,7 +204,6 @@ describe('chordpro', () => {
           line({ id: 'l-2', text: 'Shivaya' }),
         ],
       },
-      beatsPerBar: 4,
     })
     expect(text).toBe('Om\n{alt: Hari om}\n{comment: x2}\nShivaya')
   })

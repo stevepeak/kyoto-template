@@ -9,7 +9,7 @@ import {
   addBar,
   countAt,
   joinSyllable,
-  lineRhythm,
+  type LineRhythm,
   MAX_BARS,
   moveChord,
   moveSyllable,
@@ -20,18 +20,18 @@ import {
   STEPS_PER_BEAT,
   stepsPerBar,
 } from '@/lib/songbook/rhythm'
-import type { RowSegment } from '@/lib/songbook/timeline'
+import type { RowSegment, TimedLine } from '@/lib/songbook/timeline'
 
 import { BeatsPlayhead } from './beats-playhead'
 import { startStepDrag } from './step-drag'
 import { SyllableSplitter } from './syllable-splitter'
 import type { ChangeOptions } from './use-undo-history'
 
-/** Each stretch of a line in the Beats view marks its grid with the line's
- * id, for seeking and dragging… */
+/** Each stretch of a line in the Beats view marks its grid, for seeking and
+ * dragging… */
 export const PLAY_LINE_ATTR = 'data-play-line'
-/** …and with the 16th of the line it starts on, and how many it shows. */
-const FROM_ATTR = 'data-beats-from'
+/** …with where in the song it starts, and how many 16ths it shows. */
+const POSITION_ATTR = 'data-beats-position'
 const STEPS_ATTR = 'data-beats-steps'
 /** The count along the top of a line, where dragging selects a loop. */
 export const RULER_ATTR = 'data-beats-ruler'
@@ -42,6 +42,10 @@ export type RhythmTarget =
   | { lineId: string; kind: 'chord'; chordId: string }
 
 const COUNTS = ['', 'e', '&', 'a']
+
+/** A syllable or chord in a stretch: the line it belongs to, and the 16th it
+ * sits on in this stretch's line. A pickup belongs to the next line. */
+type Placed<T> = { owner: TimedLine; item: T; step: number }
 
 /** Gathers items that share a step, so they sit in one cell. */
 function byStep<T extends { step: number }>(
@@ -88,22 +92,17 @@ const GRID_CLASS = 'grid'
 const BAR_BUTTON_CLASS =
   'flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-xs text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-blue-500'
 
-/** The 16th of a line under a point, from the stretches of it on screen;
- * null when the point isn't over that line. */
-export function lineStepAt(args: {
-  lineId: string
-  x: number
-  y: number
-}): number | null {
+/** The 16th of the song under a point; null when it isn't over a line. */
+export function songPositionAt(args: { x: number; y: number }): number | null {
   const grid = document
     .elementFromPoint(args.x, args.y)
     ?.closest(`[${CSS.escape(PLAY_LINE_ATTR)}]`)
-  if (!grid || grid.getAttribute(PLAY_LINE_ATTR) !== args.lineId) return null
-  const from = Number(grid.getAttribute(FROM_ATTR))
+  if (!grid) return null
+  const position = Number(grid.getAttribute(POSITION_ATTR))
   const steps = Number(grid.getAttribute(STEPS_ATTR))
   const rect = grid.getBoundingClientRect()
   const step = Math.floor(((args.x - rect.left) / rect.width) * steps)
-  return from + Math.min(steps - 1, Math.max(0, step))
+  return position + Math.min(steps - 1, Math.max(0, step))
 }
 const CHIP_CLASS =
   'h-7 cursor-grab touch-none rounded px-1 text-left text-sm whitespace-nowrap select-none outline-none ring-inset hover:ring-1 hover:ring-blue-500/60 focus-visible:ring-2 focus-visible:ring-blue-500 active:cursor-grabbing'
@@ -112,6 +111,8 @@ interface RhythmLineProps {
   sheet: LyricSheet
   /** The stretch of the line this shows, within one row. */
   segment: RowSegment
+  /** The line played after this one; its pickup shows in this one's end. */
+  next: TimedLine | null
   /** The song's time signature: beats in a bar. */
   beatsPerBar: number
   /** Some stretch in the row starts a section or has a note, so each leaves
@@ -119,15 +120,13 @@ interface RhythmLineProps {
   hasLabels: boolean
   /** Off hides the strum row; strums stay in the sheet. */
   isShowingStrums: boolean
-  /** The song's last line grows from the placeholder after it instead. */
-  isLastLine: boolean
   onChange: (sheet: LyricSheet, change: ChangeOptions) => void
   capo: number
   selected: RhythmTarget | null
   onSelect: (target: RhythmTarget) => void
-  /** The syllable opened up for splitting, by its first letter. */
-  splittingStart: number | null
-  onSplitting: (start: number | null) => void
+  /** The syllable opened up for splitting, by its line and first letter. */
+  splitting: { lineId: string; start: number } | null
+  onSplitting: (target: { lineId: string; start: number } | null) => void
   /** Registers a chip so focus can move to it after a split or join. */
   chipRef: (key: string, chip: HTMLElement | null) => void
   /** Focus moves to this chip once the next render lands. */
@@ -136,50 +135,85 @@ interface RhythmLineProps {
 
 /** A stretch of one line laid out in time, within a row of the Beats view:
  * a ruler of 16ths, the chords, the strums, then the syllables. Drag either
- * along the line, onto its other rows too; it snaps to the nearest 16th. */
+ * along the line, onto its other rows too, or back into the line before as a
+ * pickup; it snaps to the nearest 16th. */
 export function RhythmLine({
   sheet,
   segment,
+  next,
   beatsPerBar,
   hasLabels,
   isShowingStrums,
-  isLastLine,
   onChange,
   capo,
   selected,
   onSelect,
-  splittingStart,
+  splitting,
   onSplitting,
   chipRef,
   focusLater,
 }: RhythmLineProps) {
   const { timed, from } = segment
   const { line, start } = timed
-  const { syllables, chords, steps } = lineRhythm({ line, beatsPerBar })
+  const { steps } = timed.rhythm
   const countOf = (step: number) => countAt({ step, beatsPerBar })
   const end = from + segment.steps
   const ruler = Array.from({ length: segment.steps }, (_, i) => from + i)
-  const inSegment = <T extends { step: number }>(items: T[]) => {
-    return items.filter((i) => i.step >= from && i.step < end)
+  // This line's own, then the next line's pickup at the end of this one.
+  const placed = <T extends { step: number }>(
+    pick: (rhythm: LineRhythm) => T[],
+  ): Placed<T>[] => {
+    const own = pick(timed.rhythm).map((item) => {
+      return { owner: timed, item, step: item.step }
+    })
+    const pickup = next
+      ? pick(next.rhythm)
+          .filter((item) => item.step < 0)
+          .map((item) => ({ owner: next, item, step: steps + item.step }))
+      : []
+    return [...own, ...pickup]
+      .filter((p) => p.step >= from && p.step < end)
+      .toSorted((a, b) => a.step - b.step)
   }
   const gridStyle = {
     gridTemplateColumns: `repeat(${segment.steps}, minmax(0, 1fr))`,
   }
   const isLineEnd = end === steps
   const lineId = line.id
-  const stepAt = ({ x, y }: { x: number; y: number }) => {
-    return lineStepAt({ lineId, x, y })
+  // The 16th of `owner` under a point, which may be in another line's stretch.
+  const stepAtFor = (owner: TimedLine) => {
+    return ({ x, y }: { x: number; y: number }) => {
+      const position = songPositionAt({ x, y })
+      return position === null ? null : position - owner.start
+    }
   }
   const strokeAt = new Map(line.strokes.map((s) => [s.step, s.direction]))
-  const keyOf = (start: number) => `${lineId}:${start}`
-  const chordKeyOf = (chordId: string) => `${lineId}:chord:${chordId}`
+  const keyOf = (owner: string, start: number) => `${owner}:${start}`
+  const chordKeyOf = (owner: string, chordId: string) => {
+    return `${owner}:chord:${chordId}`
+  }
 
+  const placedSyllables = placed((r) => r.syllables)
+  const placedChords = placed((r) => r.chords)
   const selectedStep = (() => {
-    if (selected?.lineId !== lineId) return null
+    if (!selected) return null
     if (selected.kind === 'syllable') {
-      return syllables.find((s) => s.start === selected.start)?.step ?? null
+      return (
+        placedSyllables.find((p) => {
+          return (
+            p.owner.line.id === selected.lineId &&
+            p.item.start === selected.start
+          )
+        })?.step ?? null
+      )
     }
-    return chords.find((c) => c.id === selected.chordId)?.step ?? null
+    return (
+      placedChords.find((p) => {
+        return (
+          p.owner.line.id === selected.lineId && p.item.id === selected.chordId
+        )
+      })?.step ?? null
+    )
   })()
 
   const strum = (step: number, direction: StrokeDirection | null) => {
@@ -191,13 +225,15 @@ export function RhythmLine({
     })
   }
 
-  const join = (start: number) => {
+  const join = (owner: TimedLine, start: number) => {
+    const { syllables } = owner.rhythm
+    const ownerId = owner.line.id
     const previous = syllables.findLast((s) => s.start < start)
     const syllable = syllables.find((s) => s.start === start)
-    onChange(joinSyllable({ sheet, lineId, beatsPerBar, start }), {
+    onChange(joinSyllable({ sheet, lineId: ownerId, beatsPerBar, start }), {
       label: `Joined “${previous?.text ?? ''}${syllable?.text ?? ''}”`,
     })
-    if (previous) focusLater(keyOf(previous.start))
+    if (previous) focusLater(keyOf(ownerId, previous.start))
   }
 
   return (
@@ -215,7 +251,7 @@ export function RhythmLine({
       <div
         {...{
           [PLAY_LINE_ATTR]: line.id,
-          [FROM_ATTR]: from,
+          [POSITION_ATTR]: start + from,
           [STEPS_ATTR]: segment.steps,
         }}
         className="relative font-mono"
@@ -258,19 +294,21 @@ export function RhythmLine({
         </div>
 
         <div style={gridStyle} className={GRID_CLASS}>
-          {byStep(inSegment(chords), end).map((group) => (
+          {byStep(placedChords, end).map((group) => (
             <div
               key={group.step}
               style={cellStyle(group, from)}
               className="flex"
             >
-              {group.items.map((chord) => {
-                const { count, bar } = countOf(chord.step)
+              {group.items.map(({ owner, item: chord, step }) => {
+                const { count, bar } = countOf(step)
                 const name = capoShape({ name: chord.name, capo })
+                const lineId = owner.line.id
+                const stepAt = stepAtFor(owner)
                 return (
                   <button
-                    key={chord.id}
-                    ref={(chip) => chipRef(chordKeyOf(chord.id), chip)}
+                    key={`${lineId}:${chord.id}`}
+                    ref={(chip) => chipRef(chordKeyOf(lineId, chord.id), chip)}
                     type="button"
                     aria-label={`Chord ${name}, on ${count}, bar ${bar}`}
                     onFocus={() => {
@@ -301,7 +339,7 @@ export function RhythmLine({
                           )
                           // The move can land the chip in a new element;
                           // keep focus on it.
-                          focusLater(chordKeyOf(chord.id))
+                          focusLater(chordKeyOf(lineId, chord.id))
                         },
                       })
                     }}
@@ -323,7 +361,7 @@ export function RhythmLine({
                           group: `nudge:${chord.id}`,
                         },
                       )
-                      focusLater(chordKeyOf(chord.id))
+                      focusLater(chordKeyOf(lineId, chord.id))
                     }}
                     className={`${CHIP_CLASS} font-bold ${
                       chord.name === NO_CHORD
@@ -378,19 +416,25 @@ export function RhythmLine({
         ) : null}
 
         <div style={gridStyle} className={GRID_CLASS}>
-          {byStep(inSegment(syllables), end).map((group) => (
+          {byStep(placedSyllables, end).map((group) => (
             <div
               key={group.step}
               style={cellStyle(group, from)}
               className="flex gap-1"
             >
-              {group.items.map((syllable) => {
-                const { count, bar } = countOf(syllable.step)
+              {group.items.map(({ owner, item: syllable, step }) => {
+                const { count, bar } = countOf(step)
                 const label = `${syllable.text}${syllable.continues ? '-' : ''}`
-                if (splittingStart === syllable.start) {
+                const lineId = owner.line.id
+                const stepAt = stepAtFor(owner)
+                const chipKey = keyOf(lineId, syllable.start)
+                if (
+                  splitting?.lineId === lineId &&
+                  splitting.start === syllable.start
+                ) {
                   return (
                     <SyllableSplitter
-                      key={syllable.start}
+                      key={chipKey}
                       text={syllable.text}
                       onSplit={(index) => {
                         onChange(
@@ -403,35 +447,30 @@ export function RhythmLine({
                           { label: `Split “${syllable.text}”` },
                         )
                         onSplitting(null)
-                        focusLater(keyOf(syllable.start))
+                        focusLater(chipKey)
                       }}
                       onDone={() => {
                         onSplitting(null)
-                        focusLater(keyOf(syllable.start))
+                        focusLater(chipKey)
                       }}
                     />
                   )
                 }
                 return (
-                  <span
-                    key={syllable.start}
-                    className="group/syllable relative flex"
-                  >
+                  <span key={chipKey} className="group/syllable relative flex">
                     {syllable.isWordStart ? null : (
                       <button
                         type="button"
                         tabIndex={-1}
                         aria-label={`Join “${syllable.text}” to the syllable before`}
-                        onClick={() => join(syllable.start)}
+                        onClick={() => join(owner, syllable.start)}
                         className="absolute top-1/2 -left-2.5 z-10 flex size-4 -translate-y-1/2 items-center justify-center rounded-full bg-background text-muted-foreground opacity-0 shadow-sm ring-1 ring-border transition-opacity group-hover/syllable:opacity-100 hover:text-foreground"
                       >
                         <Link2 className="size-3" aria-hidden="true" />
                       </button>
                     )}
                     <button
-                      ref={(chip) => {
-                        return chipRef(keyOf(syllable.start), chip)
-                      }}
+                      ref={(chip) => chipRef(chipKey, chip)}
                       type="button"
                       aria-label={`${label}, on ${count}, bar ${bar}`}
                       onFocus={() => {
@@ -443,7 +482,7 @@ export function RhythmLine({
                       }}
                       onDoubleClick={() => {
                         if (syllable.text.length > 1) {
-                          onSplitting(syllable.start)
+                          onSplitting({ lineId, start: syllable.start })
                         }
                       }}
                       onPointerDown={(event) => {
@@ -466,7 +505,7 @@ export function RhythmLine({
                                 merge: true,
                               },
                             )
-                            focusLater(keyOf(syllable.start))
+                            focusLater(chipKey)
                           },
                         })
                       }}
@@ -488,19 +527,19 @@ export function RhythmLine({
                               group: `nudge:${lineId}:${syllable.start}`,
                             },
                           )
-                          focusLater(keyOf(syllable.start))
+                          focusLater(chipKey)
                         } else if (
                           event.key === 'Enter' &&
                           syllable.text.length > 1
                         ) {
                           event.preventDefault()
-                          onSplitting(syllable.start)
+                          onSplitting({ lineId, start: syllable.start })
                         } else if (
                           event.key === 'Backspace' &&
                           !syllable.isWordStart
                         ) {
                           event.preventDefault()
-                          join(syllable.start)
+                          join(owner, syllable.start)
                         }
                       }}
                       className={`${CHIP_CLASS} text-foreground`}
@@ -514,7 +553,7 @@ export function RhythmLine({
           ))}
         </div>
       </div>
-      {isLineEnd && !isLastLine ? (
+      {isLineEnd ? (
         // Grows or shrinks the line by a bar; the song after it moves along.
         <div className="flex items-center gap-2 pt-1 opacity-0 transition-opacity group-hover/segment:opacity-100 focus-within:opacity-100">
           <span aria-hidden="true" className="h-px flex-1 bg-border" />

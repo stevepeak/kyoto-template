@@ -112,18 +112,21 @@ export type PrintableSong = {
 }
 
 /**
- * What a song has to print: its chords, the capo it's printed with (the one
- * it's viewed with, else the suggested one; 0 for none) and which parts it
- * has anything for.
+ * What a song has to print: its chords, the capo it's printed with (the
+ * song's; the suggested one when it has none picked; 0 for none) and which
+ * parts it has anything for.
  */
-export function songPrintInfo(args: { song: PrintableSong; capo: number }): {
+export function songPrintInfo(args: {
+  song: PrintableSong
+  capo: number | null
+}): {
   chords: string[]
   capoFret: number
   isAvailable: PrintParts
 } {
   const { song } = args
   const chords = sheetChords(song.lyrics)
-  const capoFret = args.capo > 0 ? args.capo : (suggestCapo({ chords }) ?? 0)
+  const capoFret = args.capo ?? suggestCapo({ chords }) ?? 0
   const lyricLines = song.lyrics.lines.filter((line) => line.text.trim())
   const isAvailable: PrintParts = {
     title: Boolean(song.title.trim()),
@@ -150,8 +153,8 @@ export function songPrintInfo(args: { song: PrintableSong; capo: number }): {
 
 interface PrintedSongProps {
   song: PrintableSong
-  /** The capo the chart is viewed with; 0 uses the suggested one. */
-  capo: number
+  /** The song's capo; `null` uses the suggested one, 0 none. */
+  capo: number | null
   shown: PrintParts
   /** Where the QR code points. */
   songUrl: string
@@ -248,7 +251,6 @@ export function PrintedSong({
         <PrintLyrics
           lines={song.lyrics.lines}
           chordName={chordName}
-          beatsPerBar={song.beatsPerBar}
           showChords={isOn('lineChords')}
           showWords={isOn('words')}
           showPronunciation={isOn('pronunciation')}
@@ -396,7 +398,6 @@ interface PrintLineProps extends LineShown {
 function PrintLine({
   line,
   chordName,
-  beatsPerBar,
   showChords,
   showWords,
   showPronunciation,
@@ -418,7 +419,6 @@ function PrintLine({
   // Chords too close together open up the words under them.
   const spread = layoutLine({
     line: { ...line, chords },
-    beatsPerBar,
     chordName,
   })
   const columnOf = (id: string) => spread.chordColumns.get(id) ?? 0

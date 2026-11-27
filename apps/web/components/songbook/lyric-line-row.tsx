@@ -27,8 +27,6 @@ export const LYRIC_TEXT_ATTR = 'data-lyric-text'
 
 interface LyricLineRowProps {
   line: LyricLine
-  /** The song's time signature, which places chords over the words. */
-  beatsPerBar: number
   /** The line as it's played, or null if it takes no time. */
   timed: TimedLine | null
   isOnlyLine: boolean
@@ -69,12 +67,11 @@ const ADD_BUTTON_CLASS =
 
 /** One line of the sheet: a strip of chords over an editable lyric, both in
  * the same monospace font so a column is a `ch`. Chords are drawn over the
- * syllable sung when they're played (see `layoutLine`), with the words opened
- * up so none touch; while the lyric is typed in (or a chord dragged) it shows
+ * letter they were placed on (see `layoutLine`), with the words opened up so
+ * none touch; while the lyric is typed in (or a chord dragged) it shows
  * as it is, one column per letter. */
 export function LyricLineRow({
   line,
-  beatsPerBar,
   timed,
   isOnlyLine,
   editingChordId,
@@ -99,13 +96,11 @@ export function LyricLineRow({
 }: LyricLineRowProps) {
   const lyricRef = useRef<HTMLInputElement | null>(null)
   const [isTyping, setIsTyping] = useState(false)
-  const layout = layoutLine({ line, beatsPerBar })
+  const layout = layoutLine({ line })
   const spread = isTyping || draggingChordId ? null : layout
   const isOpenedUp = spread !== null && spread.text !== line.text
-  const chordColumn = (chord: { id: string }) => {
-    return spread
-      ? (spread.chordColumns.get(chord.id) ?? 0)
-      : (layout.chordAts.get(chord.id) ?? 0)
+  const chordColumn = (chord: { id: string; at: number }) => {
+    return spread ? (spread.chordColumns.get(chord.id) ?? chord.at) : chord.at
   }
   const toColumn = (at: number) => {
     if (!spread) return at
@@ -219,7 +214,10 @@ export function LyricLineRow({
               }}
               onMouseMove={handleStripMove}
               onMouseLeave={hideHint}
-              className="relative h-6 cursor-none rounded hover:bg-muted/60"
+              // The ♪ hint stands in for the cursor, except while dragging.
+              className={`relative h-6 rounded hover:bg-muted/60 ${
+                draggingChordId ? 'cursor-grabbing' : 'cursor-none'
+              }`}
             >
               <span
                 aria-hidden="true"

@@ -6,15 +6,19 @@ import { optionalText, optionalUrl, patchShape } from './fields'
 import { saveTags, tagName } from './tags'
 import { protectedProcedure, router } from './trpc'
 
+// Chords and syllables may sit before their line starts, as a pickup.
+const timedStep = z.number().int().min(-100).max(1_000)
+
 const chordSchema = z.object({
   id: z.string().max(64),
   name: z.string().trim().min(1).max(20),
-  step: z.number().int().min(0).max(1_000),
+  at: z.number().int().min(0).max(1_000),
+  step: timedStep,
 })
 
 const syllableTimeSchema = z.object({
   at: z.number().int().min(0).max(1_000),
-  step: z.number().int().min(0).max(1_000),
+  step: timedStep,
 })
 
 const strokeSchema = z.object({
@@ -60,7 +64,8 @@ export const songFields = z.object({
   title: z.string().trim().min(1).max(200),
   artist: optionalText(200),
   key: optionalText(10),
-  capo: z.number().int().min(0).max(11),
+  /** 0 is "no capo" chosen; `null` is never picked, so one is suggested. */
+  capo: z.number().int().min(0).max(11).nullable().default(null),
   // The metronome's range (`apps/web/components/songbook/playback-store.ts`).
   bpm: z.number().int().min(30).max(240).nullable().default(null),
   /** The time signature: quarter-note beats in a bar, e.g. 3 for 3/4. */

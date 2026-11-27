@@ -14,8 +14,6 @@ export type TextRow = { kind: RowKind; segs: Seg[] }
 /** Which parts of a line are printed, and how. */
 export type LineShown = {
   chordName: (name: string) => string
-  /** The song's time signature, which places chords over the words. */
-  beatsPerBar: number
   showChords: boolean
   showWords: boolean
   showPronunciation: boolean
@@ -87,7 +85,6 @@ function lineRows(args: { line: LyricLine; shown: LineShown }): TextRow[] {
   // Chords too close together open up the words under them.
   const spread = layoutLine({
     line: { ...line, text: line.text.trimEnd(), chords },
-    beatsPerBar: shown.beatsPerBar,
   })
   if (chords.length > 0) {
     const segs: Seg[] = []

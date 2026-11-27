@@ -189,7 +189,6 @@ export function LyricsEditor({
         <LyricLineRow
           key={line.id}
           line={line}
-          beatsPerBar={beatsPerBar}
           timed={timeline.lines.find((t) => t.line.id === line.id) ?? null}
           isOnlyLine={shown.lines.length === 1}
           editingChordId={editingChordId}

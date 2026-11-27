@@ -156,7 +156,7 @@ function lyricBlocks(args: {
  */
 export function songDoc(args: {
   song: PrintableSong
-  capo: number
+  capo: number | null
   shown: PrintParts
   level: 1 | 2
   widthCh: number
@@ -217,7 +217,6 @@ export function songDoc(args: {
         chordName: (name) => {
           return isCapoOn ? capoShape({ name, capo: capoFret }) : name
         },
-        beatsPerBar: song.beatsPerBar,
         showChords: isOn('lineChords'),
         showWords: isOn('words'),
         showPronunciation: isOn('pronunciation'),

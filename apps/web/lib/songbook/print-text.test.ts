@@ -7,7 +7,7 @@ import { type LineShown, runRows, type TextRow } from './print-text'
 let nextId = 0
 function line(args: {
   text: string
-  /** Each chord's name and step; lines are two bars of 4/4. */
+  /** Each chord's name and the letter it's over. */
   chords?: [string, number][]
   pronunciation?: string
   alt?: string
@@ -18,10 +18,11 @@ function line(args: {
   return {
     id: `l${nextId++}`,
     text: args.text,
-    chords: (args.chords ?? []).map(([name, step]) => ({
+    chords: (args.chords ?? []).map(([name, at]) => ({
       id: `c${nextId++}`,
       name,
-      step,
+      at,
+      step: 0,
     })),
     section: null,
     pronunciation: args.pronunciation ?? null,
@@ -36,7 +37,6 @@ function line(args: {
 
 const SHOWN: LineShown = {
   chordName: (name) => name,
-  beatsPerBar: 4,
   showChords: true,
   showWords: true,
   showPronunciation: true,
@@ -53,7 +53,7 @@ function unit(lines: LyricLine[], times = 1): PrintUnit {
 }
 
 describe('runRows', () => {
-  test('spaces chords over their syllables', () => {
+  test('spaces chords over their letters', () => {
     const rows = runRows({
       run: [
         unit([
@@ -61,8 +61,7 @@ describe('runRows', () => {
             text: 'Om namah',
             chords: [
               ['G', 0],
-              // "namah" is sung on the 1 of bar 2.
-              ['C', 16],
+              ['C', 3],
             ],
           }),
         ]),
@@ -80,15 +79,9 @@ describe('runRows', () => {
         unit([
           line({
             text: 'ab',
-            // "a" on the 1, "b" on the 1 of bar 2.
-            splits: [1],
-            timing: [
-              { at: 0, step: 0 },
-              { at: 1, step: 16 },
-            ],
             chords: [
               ['Am7', 0],
-              ['D', 16],
+              ['D', 1],
             ],
           }),
         ]),

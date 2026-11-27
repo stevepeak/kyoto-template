@@ -47,6 +47,16 @@ describe('songVoicings', () => {
     expect([...voicings.keys()]).toEqual(['C'])
   })
 
+  test('plays a power chord as root and fifth, no third', () => {
+    const voicings = songVoicings({ chords: ['C5'], saved: {} })
+    expect(
+      voicings
+        .get('C5')
+        ?.notes.map((note) => note % 12)
+        .toSorted(),
+    ).toEqual([0, 7])
+  })
+
   test('plays a slash chord with its bass lowest', () => {
     const voicings = songVoicings({ chords: ['D/F#', 'Am/G'], saved: {} })
     expect(voicings.get('D/F#')?.notes[0]).toBe(54)

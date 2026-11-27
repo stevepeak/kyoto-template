@@ -78,8 +78,8 @@ test('sheetChords lists each chord once, in playing order', () => {
         strokes: [],
         bars: 2,
         chords: [
-          { id: '2', name: 'Fm', step: 4 },
-          { id: '1', name: 'Eb', step: 0 },
+          { id: '2', name: 'Fm', at: 0, step: 4 },
+          { id: '1', name: 'Eb', at: 0, step: 0 },
         ],
       },
       {
@@ -94,8 +94,8 @@ test('sheetChords lists each chord once, in playing order', () => {
         strokes: [],
         bars: 2,
         chords: [
-          { id: '3', name: 'Eb', step: 0 },
-          { id: '4', name: 'G', step: 3 },
+          { id: '3', name: 'Eb', at: 0, step: 0 },
+          { id: '4', name: 'G', at: 0, step: 3 },
         ],
       },
     ],
@@ -106,9 +106,9 @@ test('sheetChords lists each chord once, in playing order', () => {
 describe('sheetChords', () => {
   test('leaves out no chord', () => {
     const chords = [
-      { id: 'a', name: 'G', step: 0 },
-      { id: 'b', name: 'N.C.', step: 2 },
-      { id: 'c', name: 'C', step: 4 },
+      { id: 'a', name: 'G', at: 0, step: 0 },
+      { id: 'b', name: 'N.C.', at: 0, step: 2 },
+      { id: 'c', name: 'C', at: 0, step: 4 },
     ]
     expect(
       sheetChords({

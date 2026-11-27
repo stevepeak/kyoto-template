@@ -155,7 +155,7 @@ describe('app MCP', () => {
     expect(await call('get_song', { id })).toMatchObject({
       title: 'Om Namah Shivaya',
       key: 'G',
-      capo: 0,
+      capo: null,
       lyrics: '{section: Verse}\n[G]Om namah [C]shivaya\n[D/F#]Shiva',
       chords: ['G', 'C', 'D/F#'],
       pianoVoicings: { F: [57, 60, 65] },
@@ -223,7 +223,7 @@ describe('app MCP', () => {
       lyrics: '{pron: before any line}\n[D#m]Hei [nc]ja [Riff]\n{comment: x2}',
     })
     expect(created).toMatchObject({
-      song: { lyrics: '[Ebm]Hei [N.C.]ja[Riff]\n{comment: x2}' },
+      song: { lyrics: '[Ebm]Hei [N.C.]ja [Riff]\n{comment: x2}' },
       respelledChords: [
         { from: 'D#m', to: 'Ebm' },
         { from: 'nc', to: 'N.C.' },

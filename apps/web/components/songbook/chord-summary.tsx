@@ -10,25 +10,28 @@ import { CapoDialog } from './capo-dialog'
 
 interface ChordSummaryProps {
   sheet: LyricSheet
-  /** The capo being viewed; 0 shows the chords as they sound. */
-  capo: number
-  onCapoChange: (capo: number) => void
+  /** The song's capo: a fret shows its shapes; 0 is "no capo" chosen (no
+   * shapes row); `null` is none picked, so the suggestion is offered. */
+  capo: number | null
+  onCapoChange: (capo: number | null) => void
 }
 
 /** The song's chords at a glance, with the guitar shapes for a capo. The
  * capo is suggested from the chords; clicking it plays the chart with it,
  * and "Change" picks another. */
 export function ChordSummary({ sheet, capo, onCapoChange }: ChordSummaryProps) {
-  // A capo picked in the dialog stays in the row when switched off; picking
-  // "No capo" (0) drops the shapes row. `null` falls back to the suggestion.
+  // A capo picked in the dialog stays in the row when switched off (until a
+  // reload, when the suggestion returns). "No capo" (0) drops the row.
   const [pickedCapo, setPickedCapo] = useState<number | null>(null)
   const [isPicking, setIsPicking] = useState(false)
   const chords = sheetChords(sheet)
   if (chords.length === 0) return null
 
   const suggested = suggestCapo({ chords })
-  const isCapoOn = capo > 0
-  const shownCapo = isCapoOn ? capo : (pickedCapo ?? suggested)
+  const isCapoOn = capo !== null && capo > 0
+  const shownCapo = isCapoOn
+    ? capo
+    : (pickedCapo ?? (capo === 0 ? null : suggested))
   const changeButton = (
     <button
       type="button"
@@ -67,7 +70,7 @@ export function ChordSummary({ sheet, capo, onCapoChange }: ChordSummaryProps) {
             <button
               type="button"
               aria-pressed={isCapoOn}
-              onClick={() => onCapoChange(isCapoOn ? 0 : shownCapo)}
+              onClick={() => onCapoChange(isCapoOn ? null : shownCapo)}
               title={
                 isCapoOn
                   ? 'Show the chords as they sound'
@@ -99,7 +102,7 @@ export function ChordSummary({ sheet, capo, onCapoChange }: ChordSummaryProps) {
       {isPicking ? (
         <CapoDialog
           chords={chords}
-          capo={isCapoOn ? capo : pickedCapo === 0 ? 0 : null}
+          capo={isCapoOn ? capo : (pickedCapo ?? capo)}
           suggested={suggested}
           onPick={(fret) => {
             setPickedCapo(fret)
