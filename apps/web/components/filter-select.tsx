@@ -80,7 +80,7 @@ export function FilterSelect({
     <div ref={ref} className="relative">
       <div
         className={`inline-flex items-center rounded-full border px-1 text-sm transition-colors ${
-          isActive
+          isActive || group?.isOn
             ? 'border-solid border-primary/40 bg-primary/5 text-foreground'
             : 'border-dashed border-input text-muted-foreground hover:text-foreground'
         }`}
@@ -100,11 +100,21 @@ export function FilterSelect({
           className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
         >
           {group?.isOn ? (
-            <Layers className="h-3.5 w-3.5 text-primary" aria-label="Grouped" />
+            <Layers className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
           ) : Icon ? (
             <Icon className="h-3.5 w-3.5" aria-hidden="true" />
           ) : null}
-          <span className={isActive ? 'font-medium' : undefined}>{label}</span>
+          <span
+            className={
+              group?.isOn
+                ? 'font-medium text-primary'
+                : isActive
+                  ? 'font-medium'
+                  : undefined
+            }
+          >
+            {group?.isOn ? `Grouped by ${label.toLowerCase()}` : label}
+          </span>
           {isActive ? (
             renderOption ? (
               renderOption(value)

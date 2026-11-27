@@ -2,9 +2,8 @@
 
 import { useLayoutEffect, useRef, useState } from 'react'
 
-import { capoShape } from '@/lib/songbook/chords'
 import type { LyricSheet } from '@/lib/songbook/lyrics'
-import { countAt, stepsPerBar } from '@/lib/songbook/rhythm'
+import { stepsPerBar } from '@/lib/songbook/rhythm'
 import { beatRows, type Timeline } from '@/lib/songbook/timeline'
 
 import { RhythmGuide } from './rhythm-guide'
@@ -38,31 +37,6 @@ const BEATS_PER_BAR_CHOICES = [2, 3, 4, 5, 6, 7]
 /** Wide enough per bar that a 16th fits a chip's first letter. */
 const REM_PER_BAR = 22
 
-/** Where the focused syllable or chord lands, e.g. `“air” on 2 · bar 1`, or
- * `“It” on 4& · pickup` when it's sung before its line starts. */
-function describe(args: {
-  timeline: Timeline
-  target: RhythmTarget | null
-  capo: number
-}): string | null {
-  const { target } = args
-  const timed = args.timeline.lines.find((t) => t.line.id === target?.lineId)
-  if (!target || !timed) return null
-  const { beatsPerBar } = args.timeline
-  const { syllables, chords } = timed.rhythm
-  const found =
-    target.kind === 'syllable'
-      ? syllables.find((s) => s.start === target.start)
-      : chords.find((c) => c.id === target.chordId)
-  if (!found) return null
-  const name =
-    'text' in found
-      ? found.text
-      : capoShape({ name: found.name, capo: args.capo })
-  const { count, bar } = countAt({ step: found.step, beatsPerBar })
-  return `“${name}” on ${count} · ${found.step < 0 ? 'pickup' : `bar ${bar}`}`
-}
-
 /** The lyric sheet laid out in time, for placing syllables and chords on the
  * beat. The words are edited in the Lyrics view; this only moves them. */
 export function RhythmEditor({
@@ -94,8 +68,6 @@ export function RhythmEditor({
     pendingFocusRef.current = null
     chipsRef.current.get(key)?.focus()
   })
-
-  const readout = describe({ timeline, target: selected, capo })
 
   // Double-click the ruler or between chips to play from there; the chips
   // keep double-click for splitting. Dragging along the ruler loops.
@@ -215,11 +187,6 @@ export function RhythmEditor({
           )
         })}
       </div>
-      {readout ? (
-        <p className="text-xs font-medium text-blue-700 dark:text-blue-400">
-          {readout}
-        </p>
-      ) : null}
     </div>
   )
 }

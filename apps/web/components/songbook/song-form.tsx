@@ -42,7 +42,7 @@ const AUTOSAVE_MS = 800
 const DEFAULT_BPM = 80
 
 /** Whether a key press is going into a text field. */
-function isTyping(target: EventTarget | null): boolean {
+export function isTyping(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false
   return (
     target.isContentEditable ||

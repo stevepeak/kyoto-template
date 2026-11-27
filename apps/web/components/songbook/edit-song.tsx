@@ -5,6 +5,7 @@ import { useAssistantRevision } from '@/lib/assistant-edits'
 import { trpc } from '@/lib/trpc'
 
 import { SongForm } from './song-form'
+import { SongNav } from './song-nav'
 
 interface EditSongProps {
   songId: string
@@ -19,5 +20,10 @@ export function EditSong({ songId }: EditSongProps) {
 
   if (song.isLoading) return <LoadingState variant="block" />
   if (!song.data) return <EmptyState title="Song not found" />
-  return <SongForm key={revision} songId={songId} initial={song.data} />
+  return (
+    <>
+      <SongForm key={revision} songId={songId} initial={song.data} />
+      <SongNav songId={songId} />
+    </>
+  )
 }
