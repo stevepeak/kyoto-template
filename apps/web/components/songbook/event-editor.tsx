@@ -372,11 +372,36 @@ export function EventEditor({
         }}
       />
 
+      {isLibraryEmpty ? (
+        <p className="text-center text-sm text-muted-foreground">
+          Your songbook is empty —{' '}
+          <Link href="/songs" className="text-primary hover:underline">
+            add a song
+          </Link>{' '}
+          first.
+        </p>
+      ) : (
+        <ItemPicker
+          items={available.map((song) => ({
+            id: song.id,
+            title: song.title,
+            subtitle: song.artist,
+          }))}
+          noun={{ one: 'song', many: 'songs' }}
+          onPick={({ id: songId }) => {
+            setSongs((songs) => [...songs, { songId, note: '' }], {
+              label: `Added ${titleOf(songId)}`,
+            })
+          }}
+          className="w-full self-center sm:w-80"
+        />
+      )}
+
       {doc.songs.length === 0 ? (
         <EmptyState
           icon={Music}
           title="No songs chosen yet"
-          description="Pick songs below in the order you'll sing them."
+          description="Pick songs above in the order you'll sing them."
         />
       ) : (
         <ol className="divide-y divide-border rounded-lg border border-border">
@@ -455,31 +480,6 @@ export function EventEditor({
             )
           })}
         </ol>
-      )}
-
-      {isLibraryEmpty ? (
-        <p className="text-center text-sm text-muted-foreground">
-          Your songbook is empty —{' '}
-          <Link href="/songs" className="text-primary hover:underline">
-            add a song
-          </Link>{' '}
-          first.
-        </p>
-      ) : (
-        <ItemPicker
-          items={available.map((song) => ({
-            id: song.id,
-            title: song.title,
-            subtitle: song.artist,
-          }))}
-          noun={{ one: 'song', many: 'songs' }}
-          onPick={({ id: songId }) => {
-            setSongs((songs) => [...songs, { songId, note: '' }], {
-              label: `Added ${titleOf(songId)}`,
-            })
-          }}
-          className="w-full self-center sm:w-80"
-        />
       )}
     </form>
   )
