@@ -20,8 +20,14 @@ const EXTENSIONS = [
   Markdown.configure({ markedOptions: { gfm: true, breaks: true } }),
 ]
 
-const EDITABLE_CLASS =
-  '[&_.is-editor-empty:first-child]:before:pointer-events-none [&_.is-editor-empty:first-child]:before:float-left [&_.is-editor-empty:first-child]:before:h-0 [&_.is-editor-empty:first-child]:before:text-muted-foreground [&_.is-editor-empty:first-child]:before:content-[attr(data-placeholder)] rounded-md border border-input bg-background px-3 py-1.5 focus-within:border-ring [&_.ProseMirror]:min-h-28 [&_.ProseMirror>:first-child]:mt-0 [&_.ProseMirror>:last-child]:mb-0'
+const PLACEHOLDER_CLASS =
+  '[&_.is-editor-empty:first-child]:before:pointer-events-none [&_.is-editor-empty:first-child]:before:float-left [&_.is-editor-empty:first-child]:before:h-0 [&_.is-editor-empty:first-child]:before:text-muted-foreground [&_.is-editor-empty:first-child]:before:content-[attr(data-placeholder)] [&_.ProseMirror>:first-child]:mt-0 [&_.ProseMirror>:last-child]:mb-0'
+
+const EDITABLE_CLASS = {
+  box: `${PLACEHOLDER_CLASS} rounded-md border border-input bg-background px-3 py-1.5 focus-within:border-ring [&_.ProseMirror]:min-h-28`,
+  // Borderless, one line tall until it has more, shaded on hover and focus.
+  inline: `${PLACEHOLDER_CLASS} -mx-1.5 rounded-md px-1.5 py-0.5 [&_.ProseMirror]:text-muted-foreground hover:bg-muted/60 focus-within:bg-muted focus-within:[&_.ProseMirror]:text-foreground [&_p]:my-0`,
+} as const
 
 interface MarkdownEditorProps {
   /** Markdown. Read once on mount — remount (`key`) to replace it. */
@@ -40,6 +46,9 @@ interface MarkdownEditorProps {
   onBlur?: (args: { isEmpty: boolean }) => void
   /** Hint shown while the editor is empty. Read once on mount. */
   placeholder?: string
+  /** `box` (default) is a bordered field; `inline` is a borderless one-liner
+   * that grows, e.g. a note under a list item. */
+  variant?: keyof typeof EDITABLE_CLASS
 }
 
 /**
@@ -56,6 +65,7 @@ export function MarkdownEditor({
   autoFocus = false,
   onBlur,
   placeholder,
+  variant = 'box',
 }: MarkdownEditorProps) {
   const onChangeRef = useRef(onChange)
   onChangeRef.current = onChange
@@ -90,7 +100,7 @@ export function MarkdownEditor({
     <>
       <EditorContent
         editor={editor}
-        className={`prose prose-sm max-w-none [print-color-adjust:exact] ${readOnly ? '' : EDITABLE_CLASS} ${className}`}
+        className={`prose prose-sm max-w-none [print-color-adjust:exact] ${readOnly ? '' : EDITABLE_CLASS[variant]} ${className}`}
       />
       {editor && !readOnly ? <FormatMenu editor={editor} /> : null}
     </>

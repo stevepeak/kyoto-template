@@ -4,8 +4,6 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { z } from 'zod'
 
-import { trpc } from '@/lib/trpc'
-
 const ACCEPT = 'image/png,image/jpeg,image/webp,image/gif'
 
 const uploadResponse = z.union([
@@ -14,23 +12,26 @@ const uploadResponse = z.union([
 ])
 
 /**
- * The event's banner image: pick a file to upload it (replacing any other),
- * or remove it. Saved straight away, apart from the page's autosave.
+ * One image on a page — an event's banner, an artist's photo: pick a file to
+ * upload it to `endpoint` (POST, replacing any other), or remove it (DELETE).
+ * Saved straight away, apart from the page's autosave.
  */
-export function useEventCover(args: {
-  eventId: string
+export function useImageUpload(args: {
+  endpoint: string
   initialUrl: string | null
+  /** Names the image in error toasts, e.g. "cover". */
+  noun: string
+  /** After each upload or removal, e.g. to refetch lists that show it. */
+  onChange: () => Promise<unknown>
 }): {
   url: string | null
   isPending: boolean
   pick: () => void
   remove: () => Promise<void>
 } {
-  const { eventId } = args
-  const utils = trpc.useUtils()
+  const { endpoint, noun, onChange } = args
   const [url, setUrl] = useState(args.initialUrl)
   const [isPending, setIsPending] = useState(false)
-  const endpoint = `/api/events/${eventId}/cover`
 
   const upload = async (file: File) => {
     setIsPending(true)
@@ -43,12 +44,12 @@ export function useEventCover(args: {
         toast.error(
           parsed.success && 'error' in parsed.data
             ? parsed.data.error
-            : 'Could not upload the cover — try again.',
+            : `Could not upload the ${noun} — try again.`,
         )
         return
       }
       setUrl(parsed.data.url)
-      await utils.events.invalidate()
+      await onChange()
     } finally {
       setIsPending(false)
     }
@@ -70,11 +71,11 @@ export function useEventCover(args: {
     try {
       const res = await fetch(endpoint, { method: 'DELETE' })
       if (!res.ok) {
-        toast.error('Could not remove the cover — try again.')
+        toast.error(`Could not remove the ${noun} — try again.`)
         return
       }
       setUrl(null)
-      await utils.events.invalidate()
+      await onChange()
     } finally {
       setIsPending(false)
     }

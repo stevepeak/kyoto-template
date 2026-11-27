@@ -12,19 +12,20 @@ import {
 import Link from 'next/link'
 import { type ReactElement, useLayoutEffect, useRef, useState } from 'react'
 
-import { secondaryButtonClass } from '@/components/settings/styles'
 import { EmptyState } from '@/components/states'
+import { trpc } from '@/lib/trpc'
 
 import { ChangeList } from './change-list'
-import { DeleteEventButton } from './delete-event-button'
+import { EventActionsMenu } from './event-actions-menu'
+import { EventArtists } from './event-artists'
 import { EventDescription } from './event-description'
 import { EventIconPicker } from './event-icon-picker'
 import { EventLinks } from './event-links'
 import { EventSongNote } from './event-song-note'
+import { ItemPicker } from './item-picker'
 import { SaveStatus } from './save-status'
-import { SongPicker } from './song-picker'
 import { type EventDoc, useEventAutosave } from './use-event-autosave'
-import { useEventCover } from './use-event-cover'
+import { useImageUpload } from './use-image-upload'
 import {
   type ChangeOptions,
   UNDO_HISTORY_ATTR,
@@ -49,6 +50,7 @@ const coverButtonClass =
   'rounded-md bg-background/85 px-2 py-1 text-xs font-medium text-foreground shadow-sm backdrop-blur hover:bg-background disabled:opacity-50'
 
 type SongInfo = { id: string; title: string; artist: string | null }
+type ArtistInfo = { id: string; name: string; photoUrl: string | null }
 
 type EventEditorProps = {
   readonly eventId: string
@@ -59,6 +61,10 @@ type EventEditorProps = {
   readonly library: readonly SongInfo[]
   /** `null` while the library loads. */
   readonly isLibraryEmpty: boolean | null
+  /** Every artist that can be booked, and those already booked. */
+  readonly artistLibrary: readonly ArtistInfo[]
+  /** `null` while the artists load. */
+  readonly isArtistLibraryEmpty: boolean | null
 }
 
 /** Why the name can't be saved, or null if it can. */
@@ -81,8 +87,16 @@ export function EventEditor({
   initialCoverUrl,
   library,
   isLibraryEmpty,
+  artistLibrary,
+  isArtistLibraryEmpty,
 }: EventEditorProps): ReactElement {
-  const cover = useEventCover({ eventId, initialUrl: initialCoverUrl })
+  const utils = trpc.useUtils()
+  const cover = useImageUpload({
+    endpoint: `/api/events/${eventId}/cover`,
+    initialUrl: initialCoverUrl,
+    noun: 'cover',
+    onChange: () => utils.events.invalidate(),
+  })
   const {
     state: doc,
     change,
@@ -170,12 +184,13 @@ export function EventEditor({
           />
           <Link
             href={`/events/${eventId}/sheet`}
-            className={secondaryButtonClass}
+            aria-label="Printable sheet"
+            title="Printable sheet"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
           >
             <Printer className="h-4 w-4" aria-hidden="true" />
-            Printable sheet
           </Link>
-          <DeleteEventButton eventId={eventId} />
+          <EventActionsMenu eventId={eventId} />
         </div>
       </div>
 
@@ -329,6 +344,24 @@ export function EventEditor({
         </div>
       </header>
 
+      <EventArtists
+        artistIds={doc.artistIds}
+        library={artistLibrary}
+        isLibraryEmpty={isArtistLibraryEmpty}
+        onAdd={({ artistId, name }) => {
+          set(
+            { artistIds: [...doc.artistIds, artistId] },
+            { label: `Booked ${name}` },
+          )
+        }}
+        onRemove={({ artistId, name }) => {
+          set(
+            { artistIds: doc.artistIds.filter((id) => id !== artistId) },
+            { label: `Removed ${name}` },
+          )
+        }}
+      />
+
       <EventDescription
         value={doc.description}
         onChange={({ value }) => {
@@ -433,9 +466,14 @@ export function EventEditor({
           first.
         </p>
       ) : (
-        <SongPicker
-          songs={available}
-          onPick={({ songId }) => {
+        <ItemPicker
+          items={available.map((song) => ({
+            id: song.id,
+            title: song.title,
+            subtitle: song.artist,
+          }))}
+          noun={{ one: 'song', many: 'songs' }}
+          onPick={({ id: songId }) => {
             setSongs((songs) => [...songs, { songId, note: '' }], {
               label: `Added ${titleOf(songId)}`,
             })

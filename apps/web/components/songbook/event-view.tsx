@@ -15,10 +15,11 @@ type EventViewProps = {
 export function EventView({ eventId }: EventViewProps): ReactElement {
   const event = trpc.events.get.useQuery({ id: eventId }, { retry: false })
   const library = trpc.songs.list.useQuery()
+  const artistLibrary = trpc.artists.list.useQuery()
 
   if (event.isLoading) return <LoadingState variant="block" />
   if (!event.data) return <EmptyState title="Event not found" />
-  const { songs, ...fields } = event.data
+  const { songs, artists, ...fields } = event.data
 
   return (
     <EventEditor
@@ -45,6 +46,7 @@ export function EventView({ eventId }: EventViewProps): ReactElement {
           songId: song.id,
           note: song.note ?? '',
         })),
+        artistIds: artists.map((artist) => artist.id),
       }}
       // Chosen songs first, so their names show before the library loads;
       // deduped by id since saved songs are in the library too.
@@ -54,6 +56,17 @@ export function EventView({ eventId }: EventViewProps): ReactElement {
         ).values(),
       ]}
       isLibraryEmpty={library.data ? library.data.length === 0 : null}
+      artistLibrary={[
+        ...new Map(
+          [...artists, ...(artistLibrary.data ?? [])].map((artist) => [
+            artist.id,
+            artist,
+          ]),
+        ).values(),
+      ]}
+      isArtistLibraryEmpty={
+        artistLibrary.data ? artistLibrary.data.length === 0 : null
+      }
     />
   )
 }

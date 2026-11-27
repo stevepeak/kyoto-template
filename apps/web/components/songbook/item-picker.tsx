@@ -4,32 +4,36 @@ import { Command } from 'cmdk'
 import { Plus, Search } from 'lucide-react'
 import { type ReactElement, useEffect, useRef, useState } from 'react'
 
-type PickerSong = {
+type PickerItem = {
   readonly id: string
   readonly title: string
-  readonly artist: string | null
+  /** Shown after the title, dimmed, and searched too — e.g. a song's artist. */
+  readonly subtitle: string | null
 }
 
-type SongPickerProps = {
-  /** Songs that can still be added. */
-  readonly songs: readonly PickerSong[]
-  readonly onPick: (args: { songId: string }) => void
+type ItemPickerProps = {
+  /** Items that can still be added. */
+  readonly items: readonly PickerItem[]
+  /** What's picked, e.g. `song` / `songs`. */
+  readonly noun: { readonly one: string; readonly many: string }
+  readonly onPick: (args: { id: string }) => void
   readonly className?: string
 }
 
 /**
- * A search box that opens a filtered list of songs (title or artist). Pick one
- * with a click or Enter; the box clears and stays focused to add the next.
+ * A search box that opens a filtered list (title or subtitle). Pick one with a
+ * click or Enter; the box clears and stays focused to add the next.
  */
-export function SongPicker({
-  songs,
+export function ItemPicker({
+  items,
+  noun,
   onPick,
   className = '',
-}: SongPickerProps): ReactElement {
+}: ItemPickerProps): ReactElement {
   const ref = useRef<HTMLDivElement>(null)
   const [query, setQuery] = useState('')
   const [isOpen, setIsOpen] = useState(false)
-  const isEmpty = songs.length === 0
+  const isEmpty = items.length === 0
 
   useEffect(() => {
     if (!isOpen) return
@@ -64,8 +68,10 @@ export function SongPicker({
             onFocus={() => setIsOpen(true)}
             onClick={() => setIsOpen(true)}
             disabled={isEmpty}
-            placeholder={isEmpty ? 'Every song is chosen' : 'Add a song…'}
-            aria-label="Add a song"
+            placeholder={
+              isEmpty ? `Every ${noun.one} is chosen` : `Add a ${noun.one}…`
+            }
+            aria-label={`Add a ${noun.one}`}
             className="w-full rounded-full border border-input bg-background py-1.5 pr-3 pl-9 text-sm text-foreground transition-colors outline-none placeholder:text-muted-foreground focus:border-primary/40 focus:bg-primary/5 disabled:opacity-50"
           />
         </div>
@@ -73,24 +79,24 @@ export function SongPicker({
         {isOpen && !isEmpty ? (
           <Command.List className="absolute top-full right-0 left-0 z-20 mt-1 max-h-72 overflow-y-auto rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md">
             <Command.Empty className="px-3 py-4 text-center text-sm text-muted-foreground">
-              No songs match “{query}”
+              No {noun.many} match “{query}”
             </Command.Empty>
-            {songs.map((song) => (
+            {items.map((item) => (
               <Command.Item
-                key={song.id}
-                value={song.id}
-                keywords={[song.title, song.artist ?? '']}
+                key={item.id}
+                value={item.id}
+                keywords={[item.title, item.subtitle ?? '']}
                 onSelect={() => {
-                  onPick({ songId: song.id })
+                  onPick({ id: item.id })
                   setQuery('')
                 }}
                 className="group flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm data-[selected=true]:bg-muted"
               >
                 <span className="min-w-0 flex-1 truncate">
-                  <span className="text-foreground">{song.title}</span>
-                  {song.artist ? (
+                  <span className="text-foreground">{item.title}</span>
+                  {item.subtitle ? (
                     <span className="ml-2 text-muted-foreground">
-                      {song.artist}
+                      {item.subtitle}
                     </span>
                   ) : null}
                 </span>
