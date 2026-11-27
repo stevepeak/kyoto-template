@@ -124,24 +124,14 @@ export function loopBetween(args: { a: number; b: number }): Loop {
   return { from, to }
 }
 
-/** The step of whatever sits at a character column of a line: the syllable
- * or chord starting at or before it, so a click lands on what's under it. */
+/** The step of the syllable at a character column of a line (the one
+ * starting at or before it), so a click lands on what's under it. */
 export function stepAtColumn(args: {
   rhythm: LineRhythm
-  line: LyricLine
   column: number
 }): number {
-  const chordAt = new Map(args.line.chords.map((c) => [c.id, c.at]))
-  const marks = [
-    ...args.rhythm.syllables.map((s) => ({ at: s.start, step: s.step })),
-    ...args.rhythm.chords.map((c) => ({
-      at: chordAt.get(c.id) ?? 0,
-      step: c.step,
-    })),
-  ]
-    .filter((m) => m.at <= args.column)
-    .sort((a, b) => a.at - b.at || a.step - b.step)
-  return marks.at(-1)?.step ?? 0
+  const under = args.rhythm.syllables.findLast((s) => s.start <= args.column)
+  return under?.step ?? 0
 }
 
 /** The bar a position falls in, counting from 1. */

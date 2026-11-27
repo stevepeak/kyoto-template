@@ -460,7 +460,7 @@ export function EventEditor({
       {isLibraryEmpty ? (
         <p className="text-center text-sm text-muted-foreground">
           Your songbook is empty —{' '}
-          <Link href="/songs/new" className="text-primary hover:underline">
+          <Link href="/songs" className="text-primary hover:underline">
             add a song
           </Link>{' '}
           first.

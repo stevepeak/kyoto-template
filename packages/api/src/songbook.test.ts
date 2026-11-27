@@ -44,7 +44,7 @@ describe('songs', () => {
         {
           id: 'l1',
           text: 'Om namah shivaya',
-          chords: [{ id: 'c1', name: 'G', at: 3 }],
+          chords: [{ id: 'c1', name: 'G', step: 4 }],
           section: 'Chorus',
         },
       ],

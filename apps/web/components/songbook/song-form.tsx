@@ -3,7 +3,6 @@
 import type { schema } from '@app/db'
 import { ArrowLeft, Plus, Printer } from 'lucide-react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
 import {
   type FormEvent,
   useEffect,
@@ -15,10 +14,8 @@ import {
 import { toast } from 'sonner'
 
 import { MarkdownEditor } from '@/components/markdown/markdown-editor'
-import { primaryButtonClass } from '@/components/settings/styles'
 import { emptySheet, type LyricSheet, sheetToSave } from '@/lib/songbook/lyrics'
 import type { PianoVoicings } from '@/lib/songbook/piano'
-import { clearSongDraft, saveSongDraft } from '@/lib/songbook/song-draft'
 import { trpc } from '@/lib/trpc'
 
 import { ChangeList } from './change-list'
@@ -42,25 +39,6 @@ const TITLE_MAX = 200
 const AUTOSAVE_MS = 800
 /** The metronome's tempo for a song that hasn't set one. */
 const DEFAULT_BPM = 80
-
-const EMPTY_SONG: SongFormValues = {
-  title: '',
-  artist: null,
-  key: null,
-  capo: 0,
-  bpm: null,
-  beatsPerBar: 4,
-  barsPerRow: 2,
-  type: null,
-  youtubeUrl: null,
-  spotifyUrl: null,
-  recordingUrl: null,
-  isPublic: false,
-  meaning: null,
-  tags: [],
-  lyrics: null,
-  pianoVoicings: {},
-}
 
 /** Whether a key press is going into a text field. */
 function isTyping(target: EventTarget | null): boolean {
@@ -117,14 +95,12 @@ export type SongFormValues = {
 }
 
 interface SongFormProps {
-  /** Set when editing an existing song. */
-  songId?: string
-  initial?: SongFormValues
+  songId: string
+  initial: SongFormValues
 }
 
-/** Create a song, or view and edit one — the song page is this form. */
+/** View and edit a song — the song page is this form. It saves itself. */
 export function SongForm({ songId, initial }: SongFormProps) {
-  const router = useRouter()
   const utils = trpc.useUtils()
   // Every edit on the page can be undone with Cmd+Z, as one history.
   const {
@@ -133,9 +109,9 @@ export function SongForm({ songId, initial }: SongFormProps) {
     changes,
   } = useUndoHistory({
     initial: () => ({
-      values: initial ?? EMPTY_SONG,
+      values: initial,
       // The editor always needs a sheet; an empty one is saved as `null`.
-      lyrics: initial?.lyrics ?? emptySheet(),
+      lyrics: initial.lyrics ?? emptySheet(),
     }),
   })
   const { lyrics } = doc
@@ -219,23 +195,10 @@ export function SongForm({ songId, initial }: SongFormProps) {
     return () => document.removeEventListener('keydown', handleKeyDown)
   }, [playback])
 
-  // A new song is kept as a draft in this browser until it's saved or
-  // cancelled, so leaving the page doesn't lose it.
-  useEffect(() => {
-    if (!songId) saveSongDraft({ values: { ...values, lyrics } })
-  }, [songId, values, lyrics])
-
-  const onError = () => toast.error('Could not save the song — try again.')
-  const create = trpc.songs.create.useMutation({
-    onSuccess: async ({ id }) => {
-      clearSongDraft()
-      await utils.songs.invalidate()
-      router.push(`/songs/${id}`)
-    },
-    onError,
-  })
-  // Editing stays on the song's page. The song's own query isn't refetched:
-  // this form already holds what was saved.
+  // Editing stays on the song's page. The song's own query isn't refetched,
+  // since this form already holds what was saved, but it's written to the
+  // cache: the song page shows the cached song at once when it's opened
+  // again, and the form doesn't follow later fetches.
   const update = trpc.songs.update.useMutation({
     onSuccess: async () => {
       setSaved(savingRef.current)
@@ -244,30 +207,32 @@ export function SongForm({ songId, initial }: SongFormProps) {
     },
     onError: () => {
       setFailed(savingRef.current)
-      onError()
+      toast.error('Could not save the song — try again.')
     },
   })
-  const isSaving = create.isPending || update.isPending
-
   // An existing song saves itself shortly after each edit.
   const canAutosave =
-    Boolean(songId) &&
-    isDirty &&
-    problem === null &&
-    !update.isPending &&
-    current !== failed
+    isDirty && problem === null && !update.isPending && current !== failed
   const saveRef = useRef(() => {})
   // Edits not yet saved, for saving on the way out of the page.
   const pendingRef = useRef<{ id: string; song: SongFormValues } | null>(null)
   useLayoutEffect(() => {
     const song = { ...values, lyrics: sheetToSave(lyrics) }
     saveRef.current = () => {
-      if (!songId) return
       savingRef.current = current
-      update.mutate({ ...song, id: songId })
+      update.mutate(
+        { ...song, id: songId },
+        {
+          onSuccess: () => {
+            utils.songs.get.setData({ id: songId }, (old) => {
+              return old ? { ...old, ...song } : old
+            })
+          },
+        },
+      )
     }
     pendingRef.current =
-      songId && isDirty && problem === null ? { id: songId, song } : null
+      isDirty && problem === null ? { id: songId, song } : null
   })
   useEffect(() => {
     if (!canAutosave) return
@@ -279,6 +244,10 @@ export function SongForm({ songId, initial }: SongFormProps) {
     return () => {
       const pending = pendingRef.current
       if (!pending) return
+      // Cached now, not once saved: coming straight back must show it.
+      utils.songs.get.setData({ id: pending.id }, (old) => {
+        return old ? { ...old, ...pending.song } : old
+      })
       void utils.client.songs.update
         .mutate({ ...pending.song, id: pending.id })
         .then(() => utils.songs.invalidate())
@@ -286,11 +255,11 @@ export function SongForm({ songId, initial }: SongFormProps) {
   }, [utils])
   // Closing the tab can't wait for a save, so the browser asks first.
   useEffect(() => {
-    if (!songId || !isDirty) return
+    if (!isDirty) return
     const warn = (event: BeforeUnloadEvent) => event.preventDefault()
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
-  }, [songId, isDirty])
+  }, [isDirty])
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault()
@@ -299,8 +268,7 @@ export function SongForm({ songId, initial }: SongFormProps) {
       titleRef.current?.focus()
       return
     }
-    if (songId) saveRef.current()
-    else create.mutate({ ...values, lyrics: sheetToSave(lyrics) })
+    saveRef.current()
   }
 
   return (
@@ -315,7 +283,6 @@ export function SongForm({ songId, initial }: SongFormProps) {
       <div className="sticky top-0 z-10 -mx-6 -mt-10 flex flex-wrap items-center gap-2 border-b border-border bg-background px-6 py-3 md:-mx-8 md:px-8">
         <Link
           href="/songs"
-          onClick={songId ? undefined : clearSongDraft}
           className="inline-flex items-center gap-1.5 rounded-md px-1 py-1.5 text-sm text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
@@ -325,41 +292,27 @@ export function SongForm({ songId, initial }: SongFormProps) {
           /
         </span>
         <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">
-          {values.title.trim() || (songId ? 'Untitled song' : 'New song')}
+          {values.title.trim() || 'Untitled song'}
         </span>
         <div className="flex items-center gap-2">
           <ChangeList changes={edits} />
-          {songId ? (
-            <SaveStatus
-              isDirty={isDirty}
-              problem={problem}
-              hasFailed={failed === current && !update.isPending}
-            />
-          ) : (
-            <button
-              type="submit"
-              disabled={isSaving}
-              className={primaryButtonClass}
-            >
-              Add song
-            </button>
-          )}
-          {songId ? (
-            <>
-              {/* TODO: play the YouTube/Spotify recording in time with the
-                  metronome (see the Song Page Layout canvas). */}
-              <button
-                type="button"
-                aria-label="Print"
-                title="Print"
-                onClick={() => setIsPrinting(true)}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
-                <Printer className="h-4 w-4" aria-hidden="true" />
-              </button>
-              <SongActionsMenu songId={songId} />
-            </>
-          ) : null}
+          <SaveStatus
+            isDirty={isDirty}
+            problem={problem}
+            hasFailed={failed === current && !update.isPending}
+          />
+          {/* TODO: play the YouTube/Spotify recording in time with the
+              metronome (see the Song Page Layout canvas). */}
+          <button
+            type="button"
+            aria-label="Print"
+            title="Print"
+            onClick={() => setIsPrinting(true)}
+            className="inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <Printer className="h-4 w-4" aria-hidden="true" />
+          </button>
+          <SongActionsMenu songId={songId} />
         </div>
       </div>
 
@@ -367,6 +320,7 @@ export function SongForm({ songId, initial }: SongFormProps) {
         <h1
           ref={titleRef}
           contentEditable="plaintext-only"
+          spellCheck={false}
           suppressContentEditableWarning
           role="textbox"
           {...{ [UNDO_HISTORY_ATTR]: '' }}
@@ -379,8 +333,7 @@ export function SongForm({ songId, initial }: SongFormProps) {
             )
           }}
           onKeyDown={(e) => {
-            // Single line: Enter adds a new song, or saves an existing one
-            // now, instead of adding a line break.
+            // Single line: Enter saves now instead of adding a line break.
             if (e.key === 'Enter') {
               e.preventDefault()
               e.currentTarget.closest('form')?.requestSubmit()
@@ -467,7 +420,7 @@ export function SongForm({ songId, initial }: SongFormProps) {
 
       <PlaybackContext value={playback}>
         <SongChart
-          songId={songId ?? null}
+          songId={songId}
           sheet={lyrics}
           onChange={(sheet, options) => {
             change((d) => ({ ...d, lyrics: sheet }), options)
@@ -496,7 +449,7 @@ export function SongForm({ songId, initial }: SongFormProps) {
         />
       </PlaybackContext>
 
-      {songId && isPrinting ? (
+      {isPrinting ? (
         <PrintSongDialog
           songId={songId}
           song={{ ...values, lyrics }}

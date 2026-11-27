@@ -7,7 +7,8 @@
 // between the placed ones, so a line is never empty. Steps never go
 // backwards, so the words always read in order; two may share a step.
 //
-// A chord is played at its own `step`, or with the syllable under it.
+// A chord is played at its own `step`; the Chords view draws it over the
+// syllable sung then (`chord-layout.ts`), so this is the one source of truth.
 //
 // Strokes (guitar strums, down or up) sit on steps of their own and don't
 // follow the words.
@@ -27,7 +28,7 @@ export function stepsPerBar(beatsPerBar: number): number {
 }
 
 /** How many 16ths a line lasts. */
-function lineSteps(args: {
+export function lineSteps(args: {
   line: Pick<LyricLine, 'bars'>
   beatsPerBar: number
 }): number {
@@ -167,21 +168,15 @@ export function lineRhythm(args: {
     return { ...piece, step, continues: Boolean(next && !next.isWordStart) }
   })
 
-  const chords = [...line.chords]
+  // A line made shorter keeps its chords on its last 16th.
+  const chords = line.chords
     .filter((chord) => chord.name.trim())
-    .sort((a, b) => a.at - b.at)
-    .map((chord) => {
-      const under = syllables.findLast((s) => s.start <= chord.at)
-      return {
-        id: chord.id,
-        name: chord.name,
-        step: clamp({
-          value: chord.step ?? under?.step ?? 0,
-          min: 0,
-          max: length - 1,
-        }),
-      }
-    })
+    .map((chord) => ({
+      id: chord.id,
+      name: chord.name,
+      step: clamp({ value: chord.step, min: 0, max: length - 1 }),
+    }))
+    .sort((a, b) => a.step - b.step)
   return { syllables, chords, steps: length }
 }
 
@@ -199,7 +194,7 @@ function updateLine(args: {
 
 /** Every syllable's current step, written down so moving one leaves the rest
  * where they are shown. */
-function pinnedTiming(syllables: Syllable[]): LyricLine['timing'] {
+export function pinnedTiming(syllables: Syllable[]): LyricLine['timing'] {
   return syllables.map((s) => ({ at: s.start, step: s.step }))
 }
 
@@ -425,9 +420,8 @@ export function removeBar(args: {
       return {
         ...shorter,
         timing: pinnedTiming(syllables),
-        // Chords played with their syllable keep doing so.
         chords: line.chords.map((c) => {
-          return c.step === null ? c : { ...c, step: stepOf.get(c.id) ?? null }
+          return { ...c, step: stepOf.get(c.id) ?? c.step }
         }),
         strokes: line.strokes.filter((s) => s.step < steps),
       }

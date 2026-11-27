@@ -13,10 +13,15 @@ const SUGGESTED = [
   '🎉', '🎊', '🕊️', '🦋', '🐚', '🍵', '🏡', '📅',
 ] // prettier-ignore
 
-/** The first character as the eye sees it, e.g. a whole flag or family. */
-function firstGrapheme(text: string): string | null {
-  const [first] = new Intl.Segmenter().segment(text.trim())
-  return first?.segment ?? null
+const EMOJI = /\p{Extended_Pictographic}|\p{Regional_Indicator}/u
+
+/** The first emoji as the eye sees it (a whole flag or family), or `null`
+ * when the text has none yet, e.g. a letter typed by mistake. */
+function firstEmoji(text: string): string | null {
+  for (const { segment } of new Intl.Segmenter().segment(text)) {
+    if (EMOJI.test(segment)) return segment
+  }
+  return null
 }
 
 interface EventIconPickerProps {
@@ -97,7 +102,7 @@ export function EventIconPicker({
               aria-label="Type or paste an emoji"
               placeholder="Type or paste an emoji"
               onChange={(e) => {
-                const next = firstGrapheme(e.target.value)
+                const next = firstEmoji(e.target.value)
                 if (next) choose(next)
               }}
               className="min-w-0 flex-1 rounded-md border border-input bg-background px-2 py-1 text-sm outline-none focus:border-ring"
