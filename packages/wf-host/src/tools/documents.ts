@@ -10,7 +10,7 @@ import type { HostDeps } from '../deps'
 // 007's document search built-ins — `index_document` (Tool node) and
 // `search_documents` (agent tool) — on Workers AI + Vectorize. The run's
 // `scopeId` is the Vectorize namespace, so scoped runs only see their own
-// documents. The index is `template-documents` (1024-dim cosine, BGE-M3).
+// documents. The index is `shrutibook-documents` (1024-dim cosine, BGE-M3).
 
 /** Missing-binding error naming the binding, instead of `undefined.query`. */
 function required<T>(args: { value: T | undefined; name: string }): T {

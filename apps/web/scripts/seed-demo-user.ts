@@ -4,7 +4,7 @@ import { Database } from 'bun:sqlite'
 
 import { DEMO_USER } from '../lib/demo-user'
 
-// Seeds a demo email/password account into the LOCAL template-db so a fresh dev
+// Seeds a demo email/password account into the LOCAL shrutibook-db so a fresh dev
 // environment can sign in without going through sign-up.
 //
 // Writes the same rows Better Auth's sign-up would: a `user` plus a
@@ -24,7 +24,7 @@ const {
 const file = findLocalD1({
   stateDir: '../../.wrangler/state',
   wranglerConfig: '../../packages/db/wrangler.jsonc',
-  databaseName: 'template-db',
+  databaseName: 'shrutibook-db',
   hint: 'bun run db:migrate:local',
 })
 

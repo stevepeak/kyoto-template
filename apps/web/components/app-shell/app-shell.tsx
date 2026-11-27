@@ -187,7 +187,11 @@ export function AppShell({
             aria-label={isCollapsed ? PRODUCT_NAME : undefined}
           >
             <AppLogo className="h-7 w-7 shrink-0" />
-            {!isCollapsed && PRODUCT_NAME}
+            {!isCollapsed && (
+              <span>
+                Shruti<span className="font-normal text-primary">Book</span>
+              </span>
+            )}
           </Link>
         </RailTooltip>
         <button

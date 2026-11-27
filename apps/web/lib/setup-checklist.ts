@@ -7,8 +7,9 @@ import { TERMS_OF_USE } from './legal/terms-of-use'
 import { configuredAppUrl } from './mcp-resources'
 
 /** The template's placeholders, so the checks notice they were changed. */
-const TEMPLATE_PRODUCT_NAME = 'Acme Co'
-const TEMPLATE_PRODUCT_DESCRIPTION = 'A modern Next.js application template'
+const TEMPLATE_PRODUCT_NAME: string = 'Acme Co'
+const TEMPLATE_PRODUCT_DESCRIPTION: string =
+  'A modern Next.js application template'
 
 export type SetupItem = {
   id: string

@@ -351,7 +351,7 @@ class WorkflowsService extends WorkerEntrypoint<Env> implements WorkflowsRpc {
     }
 
     if (url.pathname === '/' || url.pathname === '/health') {
-      return Response.json({ ok: true, service: 'template-workflows' })
+      return Response.json({ ok: true, service: 'shrutibook-workflows' })
     }
 
     return new Response('not found', { status: 404 })
@@ -367,8 +367,8 @@ class WorkflowsService extends WorkerEntrypoint<Env> implements WorkflowsRpc {
 
   /** Queue consumer — runs once per batch. */
   override async queue(batch: MessageBatch<unknown>): Promise<void> {
-    // Prefix match: staging's queue is `template-notifications-staging`.
-    if (batch.queue.startsWith('template-notifications')) {
+    // Prefix match: staging's queue is `shrutibook-notifications-staging`.
+    if (batch.queue.startsWith('shrutibook-notifications')) {
       await handleNotificationsBatch(batch, this.env)
     }
   }

@@ -48,26 +48,27 @@
 
 :root {
   --radius: 8px;
-  --background: #ffffff;
-  --foreground: #0a0a0a;
+  /* "Temple Night", light side: ivory paper, indigo ink, brass accents. */
+  --background: #fbf9f4;
+  --foreground: #15172e;
   --card: #ffffff;
-  --card-foreground: #0a0a0a;
+  --card-foreground: #15172e;
   --popover: #ffffff;
-  --popover-foreground: #0a0a0a;
-  --primary: #0a0a0a;
-  --primary-foreground: #fafafa;
-  --primary-hover: #171717;
-  --secondary: #f5f5f5;
-  --secondary-foreground: #0a0a0a;
-  --muted: #f5f5f5;
-  --muted-foreground: #737373;
-  --accent: #f5f5f5;
-  --accent-foreground: #0a0a0a;
+  --popover-foreground: #15172e;
+  --primary: #2b2f63;
+  --primary-foreground: #f4ecdd;
+  --primary-hover: #15172e;
+  --secondary: #f1ede4;
+  --secondary-foreground: #15172e;
+  --muted: #f1ede4;
+  --muted-foreground: #5e6078;
+  --accent: #f1ede4;
+  --accent-foreground: #15172e;
   --destructive: #ef4444;
   --destructive-foreground: #fafafa;
-  --border: #e5e5e5;
-  --input: #e5e5e5;
-  --ring: #0a0a0a;
+  --border: #e4e0d6;
+  --input: #e4e0d6;
+  --ring: #2b2f63;
   --shadow-2xs: 0 1px 3px 0px hsl(0 0% 0% / 0.05);
   --shadow-xs: 0 1px 3px 0px hsl(0 0% 0% / 0.05);
   --shadow-sm:
@@ -92,39 +93,41 @@
 .dark {
   color-scheme: dark;
 
-  --background: #0a0a0a;
-  --foreground: #fafafa;
-  --card: #141414;
-  --card-foreground: #fafafa;
-  --popover: #171717;
-  --popover-foreground: #fafafa;
-  --primary: #fafafa;
-  --primary-foreground: #0a0a0a;
-  --primary-hover: #e5e5e5;
-  --secondary: #1f1f1f;
-  --secondary-foreground: #fafafa;
-  --muted: #1f1f1f;
-  --muted-foreground: #a3a3a3;
-  --accent: #1f1f1f;
-  --accent-foreground: #fafafa;
+  /* "Temple Night": indigo dark, ivory text, diya-gold accents. */
+  --background: #15172e;
+  --foreground: #f4ecdd;
+  --card: #1b1e3a;
+  --card-foreground: #f4ecdd;
+  --popover: #22254a;
+  --popover-foreground: #f4ecdd;
+  --primary: #f0b54a;
+  --primary-foreground: #15172e;
+  --primary-hover: #f5c66e;
+  --secondary: #22254a;
+  --secondary-foreground: #f4ecdd;
+  --muted: #22254a;
+  --muted-foreground: #a9a3b8;
+  --accent: #22254a;
+  --accent-foreground: #f4ecdd;
   --destructive: #dc2626;
   --destructive-foreground: #fafafa;
-  --border: #2a2a2a;
-  --input: #2a2a2a;
-  --ring: #d4d4d4;
+  --border: #34375e;
+  --input: #34375e;
+  --ring: #f0b54a;
 
-  --color-white: #0a0a0a;
-  --color-gray-50: #141414;
-  --color-gray-100: #1f1f1f;
-  --color-gray-200: #2a2a2a;
-  --color-gray-300: #3a3a3a;
-  --color-gray-400: #737373;
-  --color-gray-500: #a3a3a3;
-  --color-gray-600: #b8b8b8;
-  --color-gray-700: #d4d4d4;
-  --color-gray-800: #e5e5e5;
-  --color-gray-900: #fafafa;
-  --color-gray-950: #ffffff;
+  /* The inverted gray scale, tinted indigo → ivory. */
+  --color-white: #15172e;
+  --color-gray-50: #1b1e3a;
+  --color-gray-100: #22254a;
+  --color-gray-200: #2c2f55;
+  --color-gray-300: #3b3e68;
+  --color-gray-400: #77799b;
+  --color-gray-500: #a9a3b8;
+  --color-gray-600: #bdb7c8;
+  --color-gray-700: #d6cfd9;
+  --color-gray-800: #e7e0dc;
+  --color-gray-900: #f4ecdd;
+  --color-gray-950: #fffaf0;
   --color-neutral-50: var(--color-gray-50);
   --color-neutral-100: var(--color-gray-100);
   --color-neutral-200: var(--color-gray-200);
@@ -182,13 +185,13 @@
   }
 }
 
-/* Chord names on the song page: blue as they sound, red as capo shapes
+/* Chord names on the song page: brass/gold as they sound, red as capo shapes
  * (the song form sets `data-capo` while a capo is on). */
 :root {
-  --chord: var(--color-blue-700);
+  --chord: #9a6410;
 }
 .dark {
-  --chord: var(--color-blue-400);
+  --chord: #f0b54a;
 }
 [data-capo] {
   --chord: var(--color-red-700);

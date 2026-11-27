@@ -26,13 +26,13 @@ type Target = {
 
 const TARGETS: Target[] = [
   {
-    label: 'template-web',
+    label: 'shrutibook-web',
     config: 'apps/web/wrangler.jsonc',
     types: 'apps/web/cloudflare-env.d.ts',
     hint: 'interface CloudflareEnv',
   },
   {
-    label: 'template-workflows',
+    label: 'shrutibook-workflows',
     config: 'apps/workflows/wrangler.jsonc',
     types: 'apps/workflows/worker-env.d.ts',
     hint: 'namespace Cloudflare { interface Env }',

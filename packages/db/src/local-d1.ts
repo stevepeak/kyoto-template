@@ -21,7 +21,7 @@ export type FindLocalD1Options = {
   stateDir: string
   /** Path to the wrangler config that declares the database. */
   wranglerConfig: string
-  /** `database_name` of the D1 in that config, e.g. 'template-db'. */
+  /** `database_name` of the D1 in that config, e.g. 'shrutibook-db'. */
   databaseName: string
   /** Command suggested when the file is missing, e.g. 'bun run db:migrate:local'. */
   hint: string

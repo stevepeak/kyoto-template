@@ -8,10 +8,10 @@
  */
 
 // TODO: product name — keep in step with `apps/web/lib/brand.ts`.
-export const PRODUCT_NAME = 'Acme Co'
+export const PRODUCT_NAME = 'ShrutiBook'
 
 // TODO: the bare domain the product is served from, shown in the footer.
-export const PRODUCT_DOMAIN = 'example.com'
+export const PRODUCT_DOMAIN = 'shrutibook.com'
 
 // TODO: footer copy (legal entity, postal address if required, etc.).
 export const FOOTER_TEXT =
