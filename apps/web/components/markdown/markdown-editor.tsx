@@ -49,6 +49,9 @@ interface MarkdownEditorProps {
   /** `box` (default) is a bordered field; `inline` is a borderless one-liner
    * that grows, e.g. a note under a list item. */
   variant?: keyof typeof EDITABLE_CLASS
+  /** Makes it a one-paragraph field: Enter (with or without Shift) calls
+   * this instead of breaking the line. */
+  onEnter?: () => void
 }
 
 /**
@@ -66,11 +69,14 @@ export function MarkdownEditor({
   onBlur,
   placeholder,
   variant = 'box',
+  onEnter,
 }: MarkdownEditorProps) {
   const onChangeRef = useRef(onChange)
   onChangeRef.current = onChange
   const onBlurRef = useRef(onBlur)
   onBlurRef.current = onBlur
+  const onEnterRef = useRef(onEnter)
+  onEnterRef.current = onEnter
 
   const editor = useEditor({
     // Next.js renders this on the server first; wait for the browser.
@@ -86,6 +92,12 @@ export function MarkdownEditor({
       attributes: {
         class: 'outline-none',
         ...(label ? { 'aria-label': label } : {}),
+      },
+      handleKeyDown: (_view, event) => {
+        if (event.key !== 'Enter' || !onEnterRef.current) return false
+        event.preventDefault()
+        onEnterRef.current()
+        return true
       },
     },
     onUpdate: ({ editor: current }) => {

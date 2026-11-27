@@ -35,6 +35,7 @@ const MARKS: Record<SegStyle, JSONContent['marks']> = {
     { type: 'italic' },
     { type: 'textStyle', attrs: { color: MUTED } },
   ],
+  note: [{ type: 'italic' }, { type: 'textStyle', attrs: { color: FAINT } }],
   muted: [{ type: 'bold' }, { type: 'textStyle', attrs: { color: FAINT } }],
 }
 
@@ -216,9 +217,12 @@ export function songDoc(args: {
         chordName: (name) => {
           return isCapoOn ? capoShape({ name, capo: capoFret }) : name
         },
+        beatsPerBar: song.beatsPerBar,
         showChords: isOn('lineChords'),
         showWords: isOn('words'),
         showPronunciation: isOn('pronunciation'),
+        showAlt: isOn('alt'),
+        showNotes: isOn('notes'),
       },
       showSections: isOn('sections'),
       collapseRepeats: isOn('collapseRepeats'),

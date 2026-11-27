@@ -1,6 +1,7 @@
 'use client'
 
-import { capoShape } from '@/lib/songbook/chords'
+import { capoShape, NO_CHORD } from '@/lib/songbook/chords'
+import { plainAlt } from '@/lib/songbook/lyrics'
 import { syllableKey, type TimedLine } from '@/lib/songbook/timeline'
 
 import { usePlayback } from './use-playback'
@@ -34,13 +35,12 @@ export function KaraokeLine({ timed, capo, syllableRef }: KaraokeLineProps) {
   const isActive = typeof now === 'number'
   const step = isActive ? now : now === 'sung' ? lineSteps : -1
 
-  // Each chord sits over the syllable it's written over.
-  const chordAt = new Map(line.chords.map((c) => [c.id, c.at]))
+  // Each chord sits over the syllable sung when it's played.
   const chordsOver = new Map<number, typeof rhythm.chords>()
   for (const chord of rhythm.chords) {
-    const at = chordAt.get(chord.id) ?? 0
     const under =
-      rhythm.syllables.findLast((s) => s.start <= at) ?? rhythm.syllables[0]
+      rhythm.syllables.findLast((s) => s.step <= chord.step) ??
+      rhythm.syllables[0]
     const key = under?.start ?? -1
     chordsOver.set(key, [...(chordsOver.get(key) ?? []), chord])
   }
@@ -54,7 +54,9 @@ export function KaraokeLine({ timed, capo, syllableRef }: KaraokeLineProps) {
           className={
             isActive && chord.id === currentChord?.id
               ? 'rounded bg-primary px-1 text-primary-foreground'
-              : 'px-1 text-chord'
+              : chord.name === NO_CHORD
+                ? 'px-1 text-muted-foreground'
+                : 'px-1 text-chord'
           }
         >
           {capoShape({ name: chord.name, capo })}
@@ -72,9 +74,14 @@ export function KaraokeLine({ timed, capo, syllableRef }: KaraokeLineProps) {
         isActive ? 'text-2xl' : 'text-xl'
       }`}
     >
-      {line.section ? (
-        <div className="mb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-          {line.section}
+      {line.section || line.note ? (
+        <div className="mb-1 flex items-baseline gap-3 text-xs text-muted-foreground">
+          <span className="font-semibold tracking-wide uppercase">
+            {line.section}
+          </span>
+          {line.note ? (
+            <span className="ml-auto italic">{line.note}</span>
+          ) : null}
         </div>
       ) : null}
       {rhythm.syllables.length === 0 ? (
@@ -120,6 +127,11 @@ export function KaraokeLine({ timed, capo, syllableRef }: KaraokeLineProps) {
           })}
         </div>
       )}
+      {line.alt ? (
+        <p className="mt-1 text-[0.65em] text-muted-foreground italic">
+          {plainAlt(line.alt)}
+        </p>
+      ) : null}
     </div>
   )
 }

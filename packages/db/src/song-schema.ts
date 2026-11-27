@@ -15,15 +15,14 @@ export const SONG_TYPES = ['kirtan', 'song', 'native', 'mantra'] as const
 export type SongType = (typeof SONG_TYPES)[number]
 
 /**
- * A chord over the lyric character at index `at` (see
- * `apps/web/lib/songbook/lyrics.ts`). `step` is when it's played, in 16ths
- * from the start of the line; `null` plays it with the syllable under it.
+ * A chord played at `step`, in 16ths from the start of the line. Its place
+ * over the lyric is drawn from that: over the syllable sung then (see
+ * `apps/web/lib/songbook/chord-layout.ts`).
  */
 export type Chord = {
   id: string
   name: string
-  at: number
-  step: number | null
+  step: number
 }
 
 /** When the syllable starting at character `at` is sung, in 16ths from the
@@ -44,6 +43,12 @@ export type LyricLine = {
   section: string | null
   /** How to say the line, e.g. `shi-VAH-yah`; shown under it. */
   pronunciation: string | null
+  /** Other words sung to this line (e.g. the next verse's), shown under it.
+   * Markdown, one paragraph. */
+  alt: string | null
+  /** A performance direction shown to the right of the line, e.g.
+   * `x2 w/ Em Am` or `hold / breath`. */
+  note: string | null
   /** Where words break into syllables: the index of each later piece's first
    * letter. Spaces always break, so only breaks inside words are listed. */
   splits: number[]

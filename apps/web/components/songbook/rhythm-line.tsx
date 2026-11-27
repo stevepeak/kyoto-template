@@ -3,7 +3,7 @@
 import { ArrowDown, ArrowUp, Link2, Minus, Plus } from 'lucide-react'
 import type { KeyboardEvent } from 'react'
 
-import { capoShape } from '@/lib/songbook/chords'
+import { capoShape, NO_CHORD } from '@/lib/songbook/chords'
 import type { LyricSheet, StrokeDirection } from '@/lib/songbook/lyrics'
 import {
   addBar,
@@ -114,8 +114,8 @@ interface RhythmLineProps {
   segment: RowSegment
   /** The song's time signature: beats in a bar. */
   beatsPerBar: number
-  /** Some stretch in the row starts a section, so each leaves room for its
-   * label. */
+  /** Some stretch in the row starts a section or has a note, so each leaves
+   * room for its label. */
   hasLabels: boolean
   /** Off hides the strum row; strums stay in the sheet. */
   isShowingStrums: boolean
@@ -203,8 +203,13 @@ export function RhythmLine({
   return (
     <div className="group/segment relative flex h-full flex-col">
       {hasLabels ? (
-        <div className="h-5 truncate text-xs leading-5 font-semibold tracking-wide text-muted-foreground uppercase">
-          {from === 0 ? line.section : null}
+        <div className="flex h-5 items-baseline gap-2 text-xs leading-5 text-muted-foreground">
+          <span className="truncate font-semibold tracking-wide uppercase">
+            {from === 0 ? line.section : null}
+          </span>
+          {from === 0 && line.note ? (
+            <span className="ml-auto truncate italic">{line.note}</span>
+          ) : null}
         </div>
       ) : null}
       <div
@@ -320,7 +325,11 @@ export function RhythmLine({
                       )
                       focusLater(chordKeyOf(chord.id))
                     }}
-                    className={`${CHIP_CLASS} font-bold text-chord`}
+                    className={`${CHIP_CLASS} font-bold ${
+                      chord.name === NO_CHORD
+                        ? 'text-muted-foreground'
+                        : 'text-chord'
+                    }`}
                   >
                     {name}
                   </button>

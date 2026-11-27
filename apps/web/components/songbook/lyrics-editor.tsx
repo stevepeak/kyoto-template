@@ -11,7 +11,9 @@ import {
   mergeWithPrevious,
   placeChord,
   renameChord,
+  setAlt,
   setLineText,
+  setNote,
   setPronunciation,
   setSection,
   splitLine,
@@ -45,11 +47,15 @@ export function LyricsEditor({
   capo,
   timeline,
 }: LyricsEditorProps) {
+  const { beatsPerBar } = timeline
   const measureRef = useRef<HTMLSpanElement>(null)
   const inputsRef = useRef(new Map<string, HTMLInputElement>())
   const pendingFocusRef = useRef<{ lineId: string; caret: number } | null>(null)
   const [editingChordId, setEditingChordId] = useState<string | null>(null)
   const [newSectionLineId, setNewSectionLineId] = useState<string | null>(null)
+  // Just added, so they take focus.
+  const [newAltLineId, setNewAltLineId] = useState<string | null>(null)
+  const [newNoteLineId, setNewNoteLineId] = useState<string | null>(null)
 
   // Chords are named in the change list as they're shown, capo and all.
   const chordName = (chordId: string) => {
@@ -62,14 +68,14 @@ export function LyricsEditor({
   const { drag, startDrag } = useChordDrag({
     measureRef,
     onDrop: (drop) => {
-      onChange(placeChord({ sheet, ...drop }), {
+      onChange(placeChord({ sheet, ...drop, beatsPerBar }), {
         label: `Moved chord ${chordName(drop.chordId)}`,
       })
     },
     onClick: setEditingChordId,
   })
   // While dragging, show the chord at its drop target.
-  const placed = drag ? placeChord({ sheet, ...drag }) : sheet
+  const placed = drag ? placeChord({ sheet, ...drag, beatsPerBar }) : sheet
   // The sheet stores chords as they sound; with a capo, show the shapes.
   const shown: LyricSheet = capo
     ? {
@@ -129,7 +135,12 @@ export function LyricsEditor({
 
     if (event.key === 'Enter') {
       event.preventDefault()
-      const split = splitLine({ sheet, lineId: line.id, at: caret })
+      const split = splitLine({
+        sheet,
+        lineId: line.id,
+        at: caret,
+        beatsPerBar,
+      })
       commit({ ...split, caret: 0 }, { label: `Split line ${index + 1}` })
     } else if (event.key === 'Backspace' && caret === 0 && !hasSelection) {
       // Like a heading: the first Backspace drops the section label.
@@ -140,7 +151,7 @@ export function LyricsEditor({
         })
         return
       }
-      const merged = mergeWithPrevious({ sheet, lineId: line.id })
+      const merged = mergeWithPrevious({ sheet, lineId: line.id, beatsPerBar })
       if (!merged) return
       event.preventDefault()
       commit(merged, { label: `Joined line ${index + 1} to the one above` })
@@ -178,11 +189,14 @@ export function LyricsEditor({
         <LyricLineRow
           key={line.id}
           line={line}
+          beatsPerBar={beatsPerBar}
           timed={timeline.lines.find((t) => t.line.id === line.id) ?? null}
           isOnlyLine={shown.lines.length === 1}
           editingChordId={editingChordId}
           draggingChordId={drag?.chordId ?? null}
           isNewSection={line.id === newSectionLineId}
+          isNewAlt={line.id === newAltLineId}
+          isNewNote={line.id === newNoteLineId}
           showPronunciation={showPronunciation}
           inputRef={(input) => {
             if (input) inputsRef.current.set(line.id, input)
@@ -207,6 +221,7 @@ export function LyricsEditor({
                 start: input.selectionStart ?? 0,
                 end: input.selectionEnd ?? 0,
                 text,
+                beatsPerBar,
               }),
               { label: `Pasted lyrics into line ${index + 1}` },
             )
@@ -217,7 +232,7 @@ export function LyricsEditor({
             return columnAt({ line: row, clientX, charWidth })
           }}
           onStripClick={(at) => {
-            const added = addChord({ sheet, lineId: line.id, at })
+            const added = addChord({ sheet, lineId: line.id, at, beatsPerBar })
             onChange(added.sheet, {
               label: `Added a chord to line ${index + 1}`,
               group: `chord:${added.chordId}`,
@@ -265,6 +280,40 @@ export function LyricsEditor({
                   : line.section === null
                     ? `Added section ${section}`
                     : `Renamed section ${line.section} to ${section}`,
+            })
+          }}
+          onAltChange={(alt) => {
+            const isNew = line.alt === null
+            setNewAltLineId(isNew ? line.id : null)
+            onChange(setAlt({ sheet, lineId: line.id, alt }), {
+              label:
+                alt === null
+                  ? `Removed alternate lyrics from line ${index + 1}`
+                  : isNew
+                    ? `Added alternate lyrics to line ${index + 1}`
+                    : `Edited alternate lyrics of line ${index + 1}`,
+              // Adding and then typing them is one step.
+              ...(alt !== null && { group: `alt:${line.id}` }),
+            })
+          }}
+          onAltDone={() => {
+            const next = sheet.lines[index + 1] ?? line
+            const caret = next === line ? line.text.length : 0
+            const input = inputsRef.current.get(next.id)
+            input?.focus()
+            input?.setSelectionRange(caret, caret)
+          }}
+          onNoteChange={(note) => {
+            const isNew = line.note === null
+            setNewNoteLineId(isNew ? line.id : null)
+            onChange(setNote({ sheet, lineId: line.id, note }), {
+              label:
+                note === null
+                  ? `Removed note from line ${index + 1}`
+                  : isNew
+                    ? `Added a note to line ${index + 1}`
+                    : `Edited note of line ${index + 1}`,
+              ...(note !== null && { group: `note:${line.id}` }),
             })
           }}
         />

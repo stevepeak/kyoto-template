@@ -7,20 +7,24 @@ import { type LineShown, runRows, type TextRow } from './print-text'
 let nextId = 0
 function line(args: {
   text: string
+  /** Each chord's name and step; lines are two bars of 4/4. */
   chords?: [string, number][]
   pronunciation?: string
+  alt?: string
+  note?: string
 }): LyricLine {
   return {
     id: `l${nextId++}`,
     text: args.text,
-    chords: (args.chords ?? []).map(([name, at]) => ({
+    chords: (args.chords ?? []).map(([name, step]) => ({
       id: `c${nextId++}`,
       name,
-      at,
-      step: null,
+      step,
     })),
     section: null,
     pronunciation: args.pronunciation ?? null,
+    alt: args.alt ?? null,
+    note: args.note ?? null,
     splits: [],
     timing: [],
     strokes: [],
@@ -30,9 +34,12 @@ function line(args: {
 
 const SHOWN: LineShown = {
   chordName: (name) => name,
+  beatsPerBar: 4,
   showChords: true,
   showWords: true,
   showPronunciation: true,
+  showAlt: true,
+  showNotes: true,
 }
 
 function text(rows: TextRow[]): string[] {
@@ -52,7 +59,8 @@ describe('runRows', () => {
             text: 'Om namah',
             chords: [
               ['G', 0],
-              ['C', 3],
+              // "namah" is sung on the 1 of bar 2.
+              ['C', 16],
             ],
           }),
         ]),
@@ -64,7 +72,7 @@ describe('runRows', () => {
     expect(text(rows)).toEqual(['G  C', 'Om namah'])
   })
 
-  test('nudges chords that would touch', () => {
+  test('breaks words apart under chords that would touch', () => {
     const rows = runRows({
       run: [
         unit([
@@ -72,7 +80,8 @@ describe('runRows', () => {
             text: 'ab',
             chords: [
               ['Am7', 0],
-              ['D', 1],
+              // Halfway through "ab": over the "b".
+              ['D', 16],
             ],
           }),
         ]),
@@ -81,7 +90,7 @@ describe('runRows', () => {
       join: false,
       widthCh: 80,
     })
-    expect(text(rows)[0]).toBe('Am7 D')
+    expect(text(rows)).toEqual(['Am7  D', 'a----b'])
   })
 
   test('prints a repeated line once and bars a repeated block', () => {
@@ -116,5 +125,40 @@ describe('runRows', () => {
     expect(
       text(runRows({ run, shown: SHOWN, join: true, widthCh: 24 })),
     ).toEqual(['G', 'Om namah   shivaya', '           shi-VAH-yah', 'Hari om'])
+  })
+
+  test('prints alternate lyrics under the words and the note after them', () => {
+    const rows = runRows({
+      run: [
+        unit([
+          line({
+            text: 'Om namah',
+            chords: [['G', 0]],
+            alt: '**Hari** om',
+            note: 'x2',
+          }),
+        ]),
+        unit([line({ text: '', note: 'hold / breath' })]),
+      ],
+      shown: SHOWN,
+      join: false,
+      widthCh: 80,
+    })
+    expect(text(rows)).toEqual([
+      'G',
+      'Om namah  x2',
+      'Hari om',
+      'hold / breath',
+    ])
+  })
+
+  test('leaves them out when not shown', () => {
+    const rows = runRows({
+      run: [unit([line({ text: 'Om', alt: 'Hari', note: 'x2' })])],
+      shown: { ...SHOWN, showAlt: false, showNotes: false },
+      join: false,
+      widthCh: 80,
+    })
+    expect(text(rows)).toEqual(['Om'])
   })
 })

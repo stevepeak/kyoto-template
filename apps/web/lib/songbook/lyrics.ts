@@ -1,19 +1,29 @@
-// A lyric sheet: lines of text with chords anchored to character offsets.
+// A lyric sheet: lines of text with chords played in time.
 //
-// A chord's `at` is the index of the lyric character it sits over, so chords
-// stay attached to their syllable as the words around them are edited. A chord
-// may sit past the end of the text (e.g. a chord-only line); those are left
-// where they are by edits. Rendered in a monospace font, `at` is also the
-// horizontal position in `ch`.
+// A chord's `step` is when it's played, in 16ths from the start of the line;
+// where it's drawn over the words follows from that (`chord-layout.ts`).
+// Editing the words leaves chords on their beat. Placing a chord on a letter
+// (the Chords view) plays it when that letter is sung.
 //
 // A line with a `section` (e.g. "Chorus") starts that section; it runs until
-// the next line with one. A line's `pronunciation` is shown under its lyric.
+// the next line with one. A line's `pronunciation` is shown under its lyric,
+// then its `alt` (other words sung to it); its `note` (a performance
+// direction, e.g. "x2") sits to the right of the song.
 //
-// A line's `splits` and `timing` are anchored to characters the same way, and
-// follow text edits like chords do; `rhythm.ts` turns them into syllables
-// placed in time for the Rhythm view.
+// A line's `splits` and `timing` are anchored to characters, and follow text
+// edits; `rhythm.ts` turns them into syllables placed in time for the Beats
+// view.
 
 import type { Chord, LyricLine, LyricSheet, StrokeDirection } from '@app/db'
+
+import { stepAtChar } from './chord-layout'
+import {
+  lineRhythm,
+  lineSteps,
+  MAX_BARS,
+  pinnedTiming,
+  stepsPerBar,
+} from './rhythm'
 
 // The shape is stored as JSON on `song.lyrics`, so it is defined with the schema.
 export type { Chord, LyricLine, LyricSheet, StrokeDirection }
@@ -34,21 +44,19 @@ const DEFAULT_BARS = 2
 
 const newId = () => crypto.randomUUID()
 
-function newLine(args: {
-  text: string
-  chords?: Chord[]
-  splits?: number[]
-}): LyricLine {
+function newLine(args: { text: string } & Partial<LyricLine>): LyricLine {
   return {
     id: newId(),
-    text: args.text,
-    chords: args.chords ?? [],
+    chords: [],
     section: null,
     pronunciation: null,
-    splits: args.splits ?? [],
+    alt: null,
+    note: null,
+    splits: [],
     timing: [],
     strokes: [],
     bars: DEFAULT_BARS,
+    ...args,
   }
 }
 
@@ -62,6 +70,8 @@ export function emptySheet(): LyricSheet {
         chords: [],
         section: null,
         pronunciation: null,
+        alt: null,
+        note: null,
         splits: [],
         timing: [],
         strokes: [],
@@ -74,26 +84,41 @@ export function emptySheet(): LyricSheet {
 /**
  * The sheet as it should be stored: chords still waiting for a name are
  * dropped, blank pronunciations become `null`, and a sheet with no text,
- * chords, sections or pronunciations is `null`.
+ * chords, sections, pronunciations, alternate lyrics or notes is `null`.
  */
 export function sheetToSave(sheet: LyricSheet): LyricSheet | null {
   const lines = sheet.lines.map((line) => ({
     ...line,
     chords: line.chords.filter((chord) => chord.name.trim()),
     pronunciation: line.pronunciation?.trim() || null,
+    alt: line.alt?.trim() || null,
+    note: line.note?.trim() || null,
   }))
   const isEmpty = lines.every((line) => {
     return (
       !line.text.trim() &&
       line.chords.length === 0 &&
       !line.section &&
-      !line.pronunciation
+      !line.pronunciation &&
+      !line.alt &&
+      !line.note
     )
   })
   return isEmpty ? null : { lines }
 }
 
-/** Moves character anchors (chords, splits, timing) to follow a text edit
+/** Alternate lyrics (Markdown) as the words alone: no `**`, `_` or colour
+ * spans. */
+export function plainAlt(markdown: string): string {
+  return markdown
+    .replaceAll(/<\/?[a-z][^>]*>/gi, '')
+    .replaceAll(/(\*\*|__|~~|\*|_)(?=\S)([\s\S]*?\S)\1/g, '$2')
+    .replaceAll(/\\([\\`*_{}[\]()#+\-.!~<>])/g, '$1')
+    .replaceAll(/\s+/g, ' ')
+    .trim()
+}
+
+/** Moves character anchors (splits, timing) to follow a text edit
  * from `before` to `after`. */
 export function shiftAnchors<T extends { at: number }>(args: {
   anchors: T[]
@@ -149,7 +174,6 @@ export function setLineText(args: {
       return {
         ...line,
         text: args.text,
-        chords: shiftAnchors({ anchors: line.chords, ...edit }),
         splits: shiftAnchors({
           anchors: line.splits.map((at) => ({ at })),
           ...edit,
@@ -160,59 +184,107 @@ export function setLineText(args: {
   })
 }
 
-/** Splits a line at `at`; chords and syllable splits from `at` on move to the
- * new line. The new line's timing starts over, so it's spread evenly. */
+/**
+ * Splits a line before character `at`. The new line starts at the bar the
+ * first syllable after `at` is sung in, and takes what's played from that
+ * syllable on — chords, timing and strums — keeping their place in the bar.
+ */
 export function splitLine(args: {
   sheet: LyricSheet
   lineId: string
   at: number
+  beatsPerBar: number
 }): { sheet: LyricSheet; lineId: string } {
   const index = args.sheet.lines.findIndex((l) => l.id === args.lineId)
   const line = args.sheet.lines[index]
   if (!line) return { sheet: args.sheet, lineId: args.lineId }
 
+  const { beatsPerBar } = args
+  const { syllables, steps } = lineRhythm({ line, beatsPerBar })
+  const bar = stepsPerBar(beatsPerBar)
+  // Where the new line's part is played from.
+  const from = syllables.find((s) => s.start >= args.at)?.step ?? steps
+  const hasTail = from < steps || line.chords.some((c) => c.step >= from)
+  const startBar = Math.floor(from / bar)
+  const offset = startBar * bar
+  const timing = pinnedTiming(syllables)
+
   const head: LyricLine = {
     ...line,
     text: line.text.slice(0, args.at),
-    chords: line.chords.filter((c) => c.at < args.at),
+    chords: line.chords.filter((c) => c.step < from),
     splits: line.splits.filter((at) => at < args.at),
-    timing: line.timing.filter((t) => t.at < args.at),
+    timing: timing.filter((t) => t.at < args.at),
+    strokes: line.strokes.filter((s) => s.step < from),
+    // Up to the bar the new line starts in; all of it, when nothing moves.
+    bars: hasTail ? Math.max(1, Math.ceil(from / bar)) : line.bars,
   }
   const tail = newLine({
     text: line.text.slice(args.at),
-    chords: line.chords
-      .filter((c) => c.at >= args.at)
-      .map((c) => ({ ...c, at: c.at - args.at, step: null })),
-    splits: line.splits.filter((at) => at > args.at).map((at) => at - args.at),
+    ...(hasTail && {
+      chords: line.chords
+        .filter((c) => c.step >= from)
+        .map((c) => ({ ...c, step: c.step - offset })),
+      splits: line.splits
+        .filter((at) => at > args.at)
+        .map((at) => at - args.at),
+      timing: timing
+        .filter((t) => t.at >= args.at)
+        .map((t) => ({ at: t.at - args.at, step: t.step - offset })),
+      strokes: line.strokes
+        .filter((s) => s.step >= from)
+        .map((s) => ({ ...s, step: s.step - offset })),
+      bars: Math.max(1, line.bars - startBar),
+    }),
   })
   const lines = [...args.sheet.lines]
   lines.splice(index, 1, head, tail)
   return { sheet: { lines }, lineId: tail.id }
 }
 
-/** Joins a line onto the end of the one before it. The joined part's timing
- * starts over, so it's spread after the first part's. */
+/** Joins a line onto the end of the one before it: its bars, and everything
+ * played in them, follow the first line's. */
 export function mergeWithPrevious(args: {
   sheet: LyricSheet
   lineId: string
+  beatsPerBar: number
 }): { sheet: LyricSheet; lineId: string; caret: number } | null {
   const index = args.sheet.lines.findIndex((l) => l.id === args.lineId)
   const previous = args.sheet.lines[index - 1]
   const line = args.sheet.lines[index]
   if (!previous || !line) return null
 
+  const { beatsPerBar } = args
   const caret = previous.text.length
+  const offset = lineSteps({ line: previous, beatsPerBar })
+  const pinned = (l: LyricLine) => {
+    return pinnedTiming(lineRhythm({ line: l, beatsPerBar }).syllables)
+  }
   const merged: LyricLine = {
     ...previous,
     text: previous.text + line.text,
     pronunciation:
       [previous.pronunciation, line.pronunciation].filter(Boolean).join(' ') ||
       null,
+    alt: [previous.alt, line.alt].filter(Boolean).join(' ') || null,
+    note: [previous.note, line.note].filter(Boolean).join(' · ') || null,
     chords: [
       ...previous.chords,
-      ...line.chords.map((c) => ({ ...c, at: c.at + caret, step: null })),
+      ...line.chords.map((c) => ({ ...c, step: c.step + offset })),
     ],
     splits: [...previous.splits, ...line.splits.map((at) => at + caret)],
+    timing: [
+      ...pinned(previous),
+      ...pinned(line).map((t) => ({
+        at: t.at + caret,
+        step: t.step + offset,
+      })),
+    ],
+    strokes: [
+      ...previous.strokes,
+      ...line.strokes.map((s) => ({ ...s, step: s.step + offset })),
+    ],
+    bars: Math.min(MAX_BARS, previous.bars + line.bars),
   }
   const lines = [...args.sheet.lines]
   lines.splice(index - 1, 2, merged)
@@ -226,6 +298,7 @@ export function insertText(args: {
   start: number
   end: number
   text: string
+  beatsPerBar: number
 }): { sheet: LyricSheet; lineId: string; caret: number } {
   const line = args.sheet.lines.find((l) => l.id === args.lineId)
   if (!line) return { sheet: args.sheet, lineId: args.lineId, caret: 0 }
@@ -239,7 +312,12 @@ export function insertText(args: {
   let lineId = line.id
   let caret = args.start + first.length
   for (const part of rest) {
-    const split = splitLine({ sheet, lineId, at: caret })
+    const split = splitLine({
+      sheet,
+      lineId,
+      at: caret,
+      beatsPerBar: args.beatsPerBar,
+    })
     const tail = split.sheet.lines.find((l) => l.id === split.lineId)
     sheet = setLineText({
       sheet: split.sheet,
@@ -265,6 +343,34 @@ export function setPronunciation(args: {
   })
 }
 
+/** Sets the other words sung to a line (Markdown); `null` removes them, and a
+ * blank one is kept until save trims it. */
+export function setAlt(args: {
+  sheet: LyricSheet
+  lineId: string
+  alt: string | null
+}): LyricSheet {
+  return updateLine({
+    sheet: args.sheet,
+    lineId: args.lineId,
+    update: (line) => ({ ...line, alt: args.alt }),
+  })
+}
+
+/** Sets a line's performance direction; `null` removes it, and a blank one
+ * is kept until save trims it. */
+export function setNote(args: {
+  sheet: LyricSheet
+  lineId: string
+  note: string | null
+}): LyricSheet {
+  return updateLine({
+    sheet: args.sheet,
+    lineId: args.lineId,
+    update: (line) => ({ ...line, note: args.note }),
+  })
+}
+
 /** Starts a section at a line; a blank label removes it. */
 export function setSection(args: {
   sheet: LyricSheet
@@ -279,19 +385,44 @@ export function setSection(args: {
   })
 }
 
+/** When a chord dropped on character `at` of a line is played: the step that
+ * letter is sung at, or the nearest one no other chord is played on. */
+export function chordStep(args: {
+  line: LyricLine
+  at: number
+  beatsPerBar: number
+  chordId: string | null
+}): number {
+  const timing = lineRhythm({ line: args.line, beatsPerBar: args.beatsPerBar })
+  const step = stepAtChar({ timing, at: args.at })
+  const taken = new Set(
+    args.line.chords.filter((c) => c.id !== args.chordId).map((c) => c.step),
+  )
+  for (let d = 0; d < timing.steps; d++) {
+    if (step + d < timing.steps && !taken.has(step + d)) return step + d
+    if (step - d >= 0 && !taken.has(step - d)) return step - d
+  }
+  return step
+}
+
+/** Adds an unnamed chord over character `at`, played when it's sung. */
 export function addChord(args: {
   sheet: LyricSheet
   lineId: string
   at: number
+  beatsPerBar: number
 }): { sheet: LyricSheet; chordId: string } {
-  const chord: Chord = { id: newId(), name: '', at: args.at, step: null }
+  const id = newId()
   return {
     sheet: updateLine({
       sheet: args.sheet,
       lineId: args.lineId,
-      update: (line) => ({ ...line, chords: [...line.chords, chord] }),
+      update: (line) => {
+        const step = chordStep({ ...args, line, chordId: null })
+        return { ...line, chords: [...line.chords, { id, name: '', step }] }
+      },
     }),
-    chordId: chord.id,
+    chordId: id,
   }
 }
 
@@ -312,13 +443,14 @@ export function renameChord(args: {
   }
 }
 
-/** Moves a chord to `at` on any line; it's then played with the syllable
- * under it. */
+/** Moves a chord over character `at` of any line; it's then played when
+ * that letter is sung. */
 export function placeChord(args: {
   sheet: LyricSheet
   chordId: string
   lineId: string
   at: number
+  beatsPerBar: number
 }): LyricSheet {
   const chord = args.sheet.lines
     .flatMap((l) => l.chords)
@@ -329,7 +461,8 @@ export function placeChord(args: {
     lines: args.sheet.lines.map((line) => {
       const chords = line.chords.filter((c) => c.id !== args.chordId)
       if (line.id === args.lineId) {
-        chords.push({ ...chord, at: args.at, step: null })
+        const step = chordStep({ ...args, line, chordId: chord.id })
+        chords.push({ ...chord, step })
       }
       return { ...line, chords }
     }),

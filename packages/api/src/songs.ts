@@ -9,9 +9,7 @@ import { protectedProcedure, router } from './trpc'
 const chordSchema = z.object({
   id: z.string().max(64),
   name: z.string().trim().min(1).max(20),
-  at: z.number().int().min(0).max(1_000),
-  // Chords saved before the Rhythm view have no timing.
-  step: z.number().int().min(0).max(1_000).nullable().default(null),
+  step: z.number().int().min(0).max(1_000),
 })
 
 const syllableTimeSchema = z.object({
@@ -31,13 +29,16 @@ const lyricLineSchema = z.object({
   section: z.string().trim().max(50).nullable(),
   // Lines saved before per-line pronunciation have none.
   pronunciation: z.string().trim().max(500).nullable().default(null),
+  // Lines saved before alternate lyrics and notes have none.
+  alt: z.string().trim().max(1_000).nullable().default(null),
+  note: z.string().trim().max(200).nullable().default(null),
   // Lines saved before the Rhythm view have no syllables or timing.
   splits: z.array(z.number().int().min(0).max(1_000)).max(500).default([]),
   timing: z.array(syllableTimeSchema).max(500).default([]),
   // Lines saved before strumming have no strokes.
   strokes: z.array(strokeSchema).max(500).default([]),
   // Lines saved before per-line bars were all two bars long.
-  bars: z.number().int().min(1).max(8).default(2),
+  bars: z.number().int().min(1).max(16).default(2),
 })
 
 /** Validates lyrics both from the client and when read back from D1. */

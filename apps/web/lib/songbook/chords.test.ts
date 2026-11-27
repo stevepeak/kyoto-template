@@ -71,13 +71,15 @@ test('sheetChords lists each chord once, in playing order', () => {
         text: 'Om namah',
         section: null,
         pronunciation: null,
+        alt: null,
+        note: null,
         splits: [],
         timing: [],
         strokes: [],
         bars: 2,
         chords: [
-          { id: '2', name: 'Fm', at: 4, step: null },
-          { id: '1', name: 'Eb', at: 0, step: null },
+          { id: '2', name: 'Fm', step: 4 },
+          { id: '1', name: 'Eb', step: 0 },
         ],
       },
       {
@@ -85,18 +87,53 @@ test('sheetChords lists each chord once, in playing order', () => {
         text: 'shivaya',
         section: null,
         pronunciation: null,
+        alt: null,
+        note: null,
         splits: [],
         timing: [],
         strokes: [],
         bars: 2,
         chords: [
-          { id: '3', name: 'Eb', at: 0, step: null },
-          { id: '4', name: 'G', at: 3, step: null },
+          { id: '3', name: 'Eb', step: 0 },
+          { id: '4', name: 'G', step: 3 },
         ],
       },
     ],
   }
   expect(sheetChords(sheet)).toEqual(['Eb', 'Fm', 'G'])
+})
+
+describe('sheetChords', () => {
+  test('leaves out no chord', () => {
+    const chords = [
+      { id: 'a', name: 'G', step: 0 },
+      { id: 'b', name: 'N.C.', step: 2 },
+      { id: 'c', name: 'C', step: 4 },
+    ]
+    expect(
+      sheetChords({
+        lines: [
+          {
+            id: 'l',
+            text: 'Om namah',
+            chords,
+            section: null,
+            pronunciation: null,
+            alt: null,
+            note: null,
+            splits: [],
+            timing: [],
+            strokes: [],
+            bars: 2,
+          },
+        ],
+      }),
+    ).toEqual(['G', 'C'])
+  })
+
+  test('no chord is never transposed', () => {
+    expect(transposeChord({ name: 'N.C.', semitones: 5 })).toBe('N.C.')
+  })
 })
 
 describe('normalizeChord', () => {

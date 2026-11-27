@@ -1,6 +1,6 @@
 'use client'
 
-import { capoShape } from '@/lib/songbook/chords'
+import { capoShape, NO_CHORD } from '@/lib/songbook/chords'
 import type { Timeline } from '@/lib/songbook/timeline'
 
 import { usePlayback } from './use-playback'
@@ -30,7 +30,13 @@ export function KaraokeNowChord({ timeline, capo }: KaraokeNowChordProps) {
 
   return (
     <div className="flex items-baseline gap-3 font-mono">
-      <span className="text-3xl font-bold text-chord">{name(now)}</span>
+      <span
+        className={`text-3xl font-bold ${
+          now?.name === NO_CHORD ? 'text-muted-foreground' : 'text-chord'
+        }`}
+      >
+        {name(now)}
+      </span>
       {next ? (
         <span className="text-sm text-muted-foreground">
           then <span className="font-bold">{name(next)}</span>

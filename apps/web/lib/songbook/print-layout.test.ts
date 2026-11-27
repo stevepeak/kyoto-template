@@ -16,6 +16,8 @@ function line(text: string, section: string | null = null): LyricLine {
     chords: [],
     section,
     pronunciation: null,
+    alt: null,
+    note: null,
     splits: [],
     timing: [],
     strokes: [],

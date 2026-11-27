@@ -20,6 +20,8 @@ function line(
     chords: [],
     section: null,
     pronunciation: null,
+    alt: null,
+    note: null,
     splits: [],
     timing: [],
     strokes: [],
@@ -39,7 +41,7 @@ describe('songTimeline', () => {
           line({
             id: 'b',
             text: '',
-            chords: [{ id: 'c', name: 'G', at: 0, step: 0 }],
+            chords: [{ id: 'c', name: 'G', step: 0 }],
           }),
         ],
       },
@@ -78,7 +80,7 @@ describe('loopBetween', () => {
 })
 
 describe('stepAtColumn', () => {
-  test('lands on the syllable or chord at or before the column', () => {
+  test('lands on the syllable at or before the column', () => {
     const l = line({
       id: 'a',
       text: 'one two',
@@ -86,14 +88,12 @@ describe('stepAtColumn', () => {
         { at: 0, step: 0 },
         { at: 4, step: 8 },
       ],
-      chords: [{ id: 'c', name: 'G', at: 6, step: 12 }],
     })
     const rhythm = songTimeline({ sheet: { lines: [l] }, beatsPerBar: 4 })
       .lines[0]?.rhythm
     if (!rhythm) throw new Error('no rhythm')
-    expect(stepAtColumn({ rhythm, line: l, column: 2 })).toBe(0)
-    expect(stepAtColumn({ rhythm, line: l, column: 5 })).toBe(8)
-    expect(stepAtColumn({ rhythm, line: l, column: 6 })).toBe(12)
+    expect(stepAtColumn({ rhythm, column: 2 })).toBe(0)
+    expect(stepAtColumn({ rhythm, column: 5 })).toBe(8)
   })
 })
 

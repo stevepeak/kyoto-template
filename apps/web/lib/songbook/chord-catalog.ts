@@ -3,7 +3,7 @@
 // list, rather than typing free text, keeps one spelling per chord, so a
 // chord sample can be looked up by a song's chord.
 
-import { CHORD_ROOTS, normalizeChord } from './chords'
+import { CHORD_ROOTS, NO_CHORD, normalizeChord } from './chords'
 
 /** Most-used first, so an empty search shows the everyday chords. */
 const QUALITIES = [
@@ -30,7 +30,10 @@ export const CHORD_CATALOG: readonly string[] = QUALITIES.flatMap((quality) => {
   return CHORD_ROOTS.map((root) => `${root}${quality}`)
 })
 
-const CATALOG_SET = new Set(CHORD_CATALOG)
+const CATALOG_SET = new Set([...CHORD_CATALOG, NO_CHORD])
+
+/** `nc`, `n.c`, `N.C.`: ways of writing "no chord". */
+const NO_CHORD_TEXT = /^n\.?\s*c\.?$/i
 
 /** Note letters capitalised (the root, and a slash bass): `d/f#` → `D/F#`. */
 function capitalise(text: string): string {
@@ -43,6 +46,7 @@ function capitalise(text: string): string {
 /** What the user typed, spelled as the catalog spells it: `a#m` → `Bbm`.
  * Unparseable text comes back trimmed and capitalised. */
 export function spellChord(text: string): string {
+  if (NO_CHORD_TEXT.test(text.trim())) return NO_CHORD
   return normalizeChord(capitalise(text))
 }
 
@@ -74,7 +78,14 @@ export function searchChords(args: {
   const { custom, limit = 8 } = args
   const all = [...CHORD_CATALOG, ...custom.filter((c) => !CATALOG_SET.has(c))]
   const typed = args.query.trim()
-  if (!typed) return all.slice(0, limit)
+  // "No chord" closes the everyday list, and leads once an `n` is typed.
+  if (!typed) return [...all.slice(0, limit - 1), NO_CHORD]
+  if (/^n/i.test(typed)) {
+    return NO_CHORD.toLowerCase().startsWith(typed.toLowerCase()) ||
+      NO_CHORD_TEXT.test(typed)
+      ? [NO_CHORD]
+      : []
+  }
 
   const prefixes = new Set([capitalise(typed), spellChord(typed)])
   const exact = spellChord(typed)

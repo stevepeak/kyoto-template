@@ -42,6 +42,7 @@ import {
   sheetToChordPro,
 } from './songbook/chordpro'
 import { parseChord, sheetChords } from './songbook/chords'
+import { DEFAULT_BEATS_PER_BAR } from './songbook/rhythm'
 import type { LyricSheet } from './songbook/lyrics'
 import { getWorkflowsClient } from './workflows'
 
@@ -56,7 +57,7 @@ type AccessTokenClaims = {
 
 const INSTRUCTIONS = `Tools for ${PRODUCT_NAME}, a songbook for kirtan and song circles, acting as the signed-in user. Call whoami first to learn who that is. Every tool takes an "intent" argument: say in one sentence why you are calling it.
 
-Songs: list_songs finds one, get_song reads it, update_song changes only the fields you pass. Lyrics are ChordPro-style text — "[G]Om namah [C]shivaya", "{section: Chorus}" on its own line before the line it starts, "{pron: ohm NAH-mah}" on its own line after the line it describes. A line of only chords places them by column: "[D]   [G]" puts G four columns after D. Rewriting lyrics keeps the rhythm of lines whose words you didn't change, so change only the lines you mean to.
+Songs: list_songs finds one, get_song reads it, update_song changes only the fields you pass. Lyrics are ChordPro-style text — "[G]Om namah [C]shivaya", "{section: Chorus}" on its own line before the line it starts, "{pron: ohm NAH-mah}" on its own line after the line it describes. "{alt: Hari om namah shivaya}" after a line is other words sung to it (e.g. the next verse's; Markdown), and "{comment: x2 w/ Em Am}" after a line is a performance direction for it — use these rather than writing alternate words or directions like "(x2)" or "hold / breath" as lyric lines. "[N.C.]" is "no chord". A chord is played when the letter after it is sung. A line of only chords places them by column, an 8th note each: "[D]   [G]" plays G two beats after D. Rewriting lyrics keeps the rhythm of lines whose words you didn't change, so change only the lines you mean to.
 
 Chords and key are at concert pitch — what the song sounds like. capo is the fret the guitarist's capo goes on; the app shows the shapes to play (each chord moved down by the capo). So a chart that gives only capo shapes, e.g. "Capo 5: Am C F G", must be moved up by the capo before saving: Dm F Bb C, capo 5, key Dm. Chords are stored as the standard catalog spells them (A# → Bb), and create_song and update_song report any they respelled.
 
@@ -362,15 +363,20 @@ const r2SampleAudio: SampleAudio = {
 function lyricsFromText(args: {
   text: string | undefined
   previous: LyricSheet | null
+  beatsPerBar: number
 }): ChordProResult | undefined {
   if (args.text === undefined) return undefined
-  return chordProToSheet({ text: args.text, previous: args.previous })
+  return chordProToSheet({
+    text: args.text,
+    previous: args.previous,
+    beatsPerBar: args.beatsPerBar,
+  })
 }
 
 /**
  * Adds the sheet's chords that are neither standard nor already custom to the
  * user's custom chords, as the editor's chord picker would. Names that don't
- * read as a chord (e.g. `N.C.`, or a misread chart) stay on the sheet but
+ * read as a chord (e.g. a riff's name, or a misread chart) stay on the sheet but
  * aren't added, so they don't clutter the picker.
  */
 async function addCustomChords(args: {
@@ -392,7 +398,10 @@ function songView(song: Awaited<ReturnType<Caller['songs']['get']>>) {
   const { userId: _userId, ...rest } = song
   return {
     ...rest,
-    lyrics: sheetToChordPro(song.lyrics),
+    lyrics: sheetToChordPro({
+      sheet: song.lyrics,
+      beatsPerBar: song.beatsPerBar,
+    }),
     chords: song.lyrics ? sheetChords(song.lyrics) : [],
   }
 }
@@ -483,7 +492,11 @@ function registerTools(args: {
         .describe(VOICINGS_HELP),
     },
     async ({ lyrics, pianoVoicings, ...fields }) => {
-      const parsed = lyricsFromText({ text: lyrics, previous: null })
+      const parsed = lyricsFromText({
+        text: lyrics,
+        previous: null,
+        beatsPerBar: fields.beatsPerBar ?? DEFAULT_BEATS_PER_BAR,
+      })
       const { id } = await caller.songs.create({
         artist: null,
         key: null,
@@ -517,6 +530,8 @@ function registerTools(args: {
       const parsed = lyricsFromText({
         text: lyrics,
         previous: current?.lyrics ?? null,
+        beatsPerBar:
+          fields.beatsPerBar ?? current?.beatsPerBar ?? DEFAULT_BEATS_PER_BAR,
       })
       let voicings: Record<string, number[]> | undefined
       if (pianoVoicings && current) {

@@ -4,42 +4,87 @@
 //   {section: Verse}
 //   [G]Om namah [C]shivaya
 //   {pron: ohm NAH-mah shi-VAH-yah}
+//   {alt: *Hari* om namah shivaya}
+//   {comment: x2}
 //
-// - `[Chord]` sits before the character it's played over. A line of only
-//   chords places them by column: `[G]   [C]` puts C at column 4.
+// - `[Chord]` sits before the character sung when it's played. A line of only
+//   chords places them by column, an 8th note each: `[G]   [C]` plays C two
+//   beats after G. `[N.C.]` is "no chord".
 // - `{section: …}` starts a section at the next line.
 // - `{pron: …}` is how the line above it is said.
+// - `{alt: …}` is other words sung to the line above it (Markdown).
+// - `{comment: …}` (or `{c: …}`) is a direction for the line above it, e.g.
+//   `x2 w/ Em Am`.
 // - Every other line, blank ones too, is a line of the sheet.
 //
-// Rhythm (syllable timing, strums, bars) has no text form. Reading text back
-// over an existing sheet keeps the rhythm of every line whose words didn't
-// change, and the timing of every chord still where it was.
+// Rhythm (syllable timing, strums, bars) has no text form; chords are written
+// where `chord-layout.ts` draws them. Reading text back over an existing sheet
+// keeps the rhythm of every line whose words didn't change, and the timing of
+// every chord still written where it was.
 //
 // TODO: a text form for rhythm, if assistants should edit it too.
 
 import { spellChord } from './chord-catalog'
-import type { Chord, LyricLine, LyricSheet } from './lyrics'
+import { layoutLine } from './chord-layout'
+import {
+  type Chord,
+  chordStep,
+  type LyricLine,
+  type LyricSheet,
+} from './lyrics'
 
-const DIRECTIVE = /^\{\s*(section|pron)\s*:([^}]*)\}$/i
+const DIRECTIVE = /^\{\s*(section|pron|alt|comment|c)\s*:([^}]*)\}$/i
+
+/** The directives that describe the line above them, by the field they set. */
+const LINE_DIRECTIVES = new Map<string, 'pronunciation' | 'alt' | 'note'>([
+  ['pron', 'pronunciation'],
+  ['alt', 'alt'],
+  ['comment', 'note'],
+  ['c', 'note'],
+])
 const CHORD = /\[([^[\]]+)\]/g
 
 /** Lines start two bars long, as in the editor. */
 const DEFAULT_BARS = 2
 
 /** The sheet as text; `null` lyrics are empty text. */
-export function sheetToChordPro(sheet: LyricSheet | null): string {
+export function sheetToChordPro(args: {
+  sheet: LyricSheet | null
+  beatsPerBar: number
+}): string {
+  const { sheet, beatsPerBar } = args
   if (!sheet) return ''
   const out: string[] = []
   for (const line of sheet.lines) {
     if (line.section) out.push(`{section: ${line.section}}`)
-    out.push(lineToText(line))
+    out.push(lineToText({ line, beatsPerBar }))
     if (line.pronunciation) out.push(`{pron: ${line.pronunciation}}`)
+    if (line.alt) out.push(`{alt: ${oneLine(line.alt)}}`)
+    if (line.note) out.push(`{comment: ${oneLine(line.note)}}`)
   }
   return out.join('\n')
 }
 
-function lineToText(line: LyricLine): string {
-  const chords = [...line.chords].sort((a, b) => a.at - b.at)
+/** A directive's value stays on its line. */
+function oneLine(text: string): string {
+  return text.replaceAll(/\s*\n\s*/g, ' ')
+}
+
+/** Each chord's character in the line's text, as the Chords view draws it. */
+function chordAts(args: {
+  line: LyricLine
+  beatsPerBar: number
+}): Map<string, number> {
+  return layoutLine(args).chordAts
+}
+
+function lineToText(args: { line: LyricLine; beatsPerBar: number }): string {
+  const { line } = args
+  const ats = chordAts(args)
+  const chords = line.chords
+    .filter((c) => c.name.trim())
+    .map((c) => ({ name: c.name, at: ats.get(c.id) ?? 0 }))
+    .sort((a, b) => a.at - b.at)
   let text = ''
   let i = 0
   for (const chord of chords) {
@@ -56,6 +101,20 @@ type ParsedLine = {
   chords: { name: string; at: number }[]
   section: string | null
   pronunciation: string | null
+  alt: string | null
+  note: string | null
+}
+
+/** A line with nothing but `section`, e.g. a label with no lines yet. */
+function emptyLine(section: string | null): ParsedLine {
+  return {
+    text: '',
+    chords: [],
+    section,
+    pronunciation: null,
+    alt: null,
+    note: null,
+  }
 }
 
 /** What reading the text noticed, for whoever wrote it to check. */
@@ -68,7 +127,7 @@ function parseLine(args: {
   raw: string
   row: number
   report: Report
-}): Omit<ParsedLine, 'section' | 'pronunciation'> {
+}): Pick<ParsedLine, 'text' | 'chords'> {
   const { raw, report } = args
   const chords: { name: string; at: number }[] = []
   let text = ''
@@ -104,18 +163,18 @@ function parse(args: { text: string; report: Report }): ParsedLine[] {
     const directive = DIRECTIVE.exec(trimmed)
     if (directive) {
       const value = directive[2]?.trim() || null
-      if (directive[1]?.toLowerCase() === 'section') {
+      const name = directive[1]?.toLowerCase() ?? ''
+      if (name === 'section') {
         // Two labels in a row: the first is a section with no lines yet.
-        if (section) {
-          lines.push({ text: '', chords: [], section, pronunciation: null })
-        }
+        if (section) lines.push(emptyLine(section))
         section = value
       } else {
+        const field = LINE_DIRECTIVES.get(name)
         const previous = lines.at(-1)
-        if (previous) previous.pronunciation = value
+        if (previous && field) previous[field] = value
         else {
           report.warnings.push(
-            `Line ${row}: {pron} has no line above it, so it was dropped.`,
+            `Line ${row}: {${name}} has no line above it, so it was dropped.`,
           )
         }
       }
@@ -123,20 +182,17 @@ function parse(args: { text: string; report: Report }): ParsedLine[] {
     }
     if (OTHER_DIRECTIVE.test(trimmed)) {
       report.warnings.push(
-        `Line ${row}: "${trimmed}" isn't a directive this songbook knows (only {section: …} and {pron: …}), so it was kept as a lyric line.`,
+        `Line ${row}: "${trimmed}" isn't a directive this songbook knows (only {section: …}, {pron: …}, {alt: …} and {comment: …}), so it was kept as a lyric line.`,
       )
     }
     lines.push({
+      ...emptyLine(section),
       ...parseLine({ raw, row, report }),
-      section,
-      pronunciation: null,
     })
     section = null
   }
   // A section label with no line after it still starts one.
-  if (section) {
-    lines.push({ text: '', chords: [], section, pronunciation: null })
-  }
+  if (section) lines.push(emptyLine(section))
   return lines
 }
 
@@ -159,7 +215,9 @@ export type ChordProResult = {
 export function chordProToSheet(args: {
   text: string
   previous: LyricSheet | null
+  beatsPerBar: number
 }): ChordProResult {
+  const { beatsPerBar } = args
   const report: Report = { respelled: new Map(), warnings: [] }
   const parsed = parse({ text: args.text, report })
   const result = {
@@ -174,31 +232,43 @@ export function chordProToSheet(args: {
     unused.set(key, [...(unused.get(key) ?? []), line])
   }
 
-  const lines = parsed.map((line): LyricLine => {
-    const match = unused.get(line.text)?.shift()
+  const lines = parsed.map((parsedLine): LyricLine => {
+    const match = unused.get(parsedLine.text)?.shift()
+    const fields = {
+      text: parsedLine.text,
+      section: parsedLine.section,
+      pronunciation: parsedLine.pronunciation,
+      alt: parsedLine.alt,
+      note: parsedLine.note,
+    }
+    const line: LyricLine = match
+      ? { ...match, ...fields, chords: [] }
+      : {
+          id: crypto.randomUUID(),
+          ...fields,
+          chords: [],
+          splits: [],
+          timing: [],
+          strokes: [],
+          bars: DEFAULT_BARS,
+        }
+    // A chord still written where it was keeps its timing; the rest are
+    // played when the letter they're written over is sung.
+    const oldAts = match ? chordAts({ line: match, beatsPerBar }) : new Map()
     const oldChords = [...(match?.chords ?? [])]
-    const chords = line.chords.map((chord): Chord => {
+    for (const chord of parsedLine.chords) {
       const index = oldChords.findIndex((old) => {
-        return old.name === chord.name && old.at === chord.at
+        return old.name === chord.name && oldAts.get(old.id) === chord.at
       })
       const [old] = index === -1 ? [] : oldChords.splice(index, 1)
-      return old ?? { id: crypto.randomUUID(), ...chord, step: null }
-    })
-    const fields = {
-      text: line.text,
-      chords,
-      section: line.section,
-      pronunciation: line.pronunciation,
+      const next: Chord = old ?? {
+        id: crypto.randomUUID(),
+        name: chord.name,
+        step: chordStep({ line, at: chord.at, beatsPerBar, chordId: null }),
+      }
+      line.chords = [...line.chords, next]
     }
-    if (match) return { ...match, ...fields }
-    return {
-      id: crypto.randomUUID(),
-      ...fields,
-      splits: [],
-      timing: [],
-      strokes: [],
-      bars: DEFAULT_BARS,
-    }
+    return line
   })
   return { sheet: { lines }, ...result }
 }

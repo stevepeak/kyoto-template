@@ -4,7 +4,11 @@ import { QRCodeSVG } from 'qrcode.react'
 
 import { MarkdownEditor } from '@/components/markdown/markdown-editor'
 import { capoShape, sheetChords, suggestCapo } from '@/lib/songbook/chords'
-import type { LyricLine, LyricSheet } from '@/lib/songbook/lyrics'
+import {
+  type LyricLine,
+  type LyricSheet,
+  plainAlt,
+} from '@/lib/songbook/lyrics'
 import {
   joinableRuns,
   normalizeWords,
@@ -13,6 +17,7 @@ import {
   singleUnits,
 } from '@/lib/songbook/print-layout'
 import { type LineShown, lineKey } from '@/lib/songbook/print-text'
+import { layoutLine } from '@/lib/songbook/chord-layout'
 
 export type PrintPart =
   | 'title'
@@ -25,6 +30,8 @@ export type PrintPart =
   | 'lineChords'
   | 'words'
   | 'pronunciation'
+  | 'alt'
+  | 'notes'
   | 'sections'
   | 'collapseRepeats'
   | 'joinLines'
@@ -60,6 +67,8 @@ export const SONG_PRINT_GROUPS: PrintGroup<PrintPart>[] = [
       { id: 'lineChords', label: 'Chords over words' },
       { id: 'words', label: 'Words' },
       { id: 'pronunciation', label: 'Pronunciation' },
+      { id: 'alt', label: 'Alternate lyrics' },
+      { id: 'notes', label: 'Notes' },
       { id: 'sections', label: 'Section names' },
     ],
   },
@@ -84,6 +93,8 @@ export const DEFAULT_SONG_PARTS: PrintParts = {
   lineChords: true,
   words: true,
   pronunciation: true,
+  alt: true,
+  notes: true,
   sections: true,
   collapseRepeats: false,
   joinLines: false,
@@ -125,6 +136,8 @@ export function songPrintInfo(args: { song: PrintableSong; capo: number }): {
     lineChords: chords.length > 0,
     words: lyricLines.length > 0,
     pronunciation: song.lyrics.lines.some((line) => line.pronunciation),
+    alt: song.lyrics.lines.some((line) => line.alt),
+    notes: song.lyrics.lines.some((line) => line.note),
     sections: song.lyrics.lines.some((line) => line.section),
     collapseRepeats: repeatUnits({
       lines: song.lyrics.lines,
@@ -227,13 +240,20 @@ export function PrintedSong({
         </div>
       ) : null}
 
-      {isOn('lineChords') || isOn('words') || isOn('pronunciation') ? (
+      {isOn('lineChords') ||
+      isOn('words') ||
+      isOn('pronunciation') ||
+      isOn('alt') ||
+      isOn('notes') ? (
         <PrintLyrics
           lines={song.lyrics.lines}
           chordName={chordName}
+          beatsPerBar={song.beatsPerBar}
           showChords={isOn('lineChords')}
           showWords={isOn('words')}
           showPronunciation={isOn('pronunciation')}
+          showAlt={isOn('alt')}
+          showNotes={isOn('notes')}
           showSections={isOn('sections')}
           collapseRepeats={isOn('collapseRepeats')}
           joinLines={isOn('joinLines')}
@@ -369,24 +389,43 @@ interface PrintLineProps extends LineShown {
   line: LyricLine
 }
 
-/** One lyric line: chords over the words (both monospace, so a chord's `at`
- * is its column in `ch`), and how to say it under them. Its section label is
- * printed by `PrintLyrics`. */
+/** One lyric line: chords over the words where they're played (both
+ * monospace, so a column is a `ch`), how to say it and other words sung to it under
+ * them, and its note after the words. Its section label is printed by
+ * `PrintLyrics`. */
 function PrintLine({
   line,
   chordName,
+  beatsPerBar,
   showChords,
   showWords,
   showPronunciation,
+  showAlt,
+  showNotes,
 }: PrintLineProps) {
   const chords = showChords ? line.chords.filter((c) => c.name.trim()) : []
   const hasWords = showWords && line.text.trim()
   const pronunciation = showPronunciation ? line.pronunciation : null
-  const isEmpty = chords.length === 0 && !hasWords && !pronunciation
+  const alt = showAlt ? plainAlt(line.alt ?? '') : ''
+  const note = showNotes ? line.note?.trim() : ''
+  const isEmpty =
+    chords.length === 0 && !hasWords && !pronunciation && !alt && !note
+  const noteView = note ? (
+    <span className="ml-[2ch] font-sans text-[13px] text-[#666] italic">
+      {note}
+    </span>
+  ) : null
+  // Chords too close together open up the words under them.
+  const spread = layoutLine({
+    line: { ...line, chords },
+    beatsPerBar,
+    chordName,
+  })
+  const columnOf = (id: string) => spread.chordColumns.get(id) ?? 0
   // Chords can sit past the words; the line is as wide as its last chord.
   const chordsEnd = Math.max(
     0,
-    ...chords.map((c) => c.at + chordName(c.name).length),
+    ...chords.map((c) => columnOf(c.id) + chordName(c.name).length),
   )
 
   if (isEmpty) {
@@ -404,18 +443,36 @@ function PrintLine({
             <span
               key={chord.id}
               className="absolute whitespace-nowrap"
-              style={{ left: `${chord.at}ch` }}
+              style={{ left: `${columnOf(chord.id)}ch` }}
             >
               {chordName(chord.name)}
             </span>
           ))}
         </div>
       ) : null}
-      {hasWords ? <p className="whitespace-pre">{line.text}</p> : null}
+      {hasWords ? (
+        <p className="whitespace-pre">
+          {spread.runs.map((run, i) => {
+            return run.isFiller ? (
+              <span key={i} className="text-[#999]">
+                {run.text}
+              </span>
+            ) : (
+              run.text
+            )
+          })}
+          {noteView}
+        </p>
+      ) : noteView ? (
+        <p className="-ml-[2ch]">{noteView}</p>
+      ) : null}
       {pronunciation ? (
         <p className="font-sans text-[13px] text-[#555] italic">
           {pronunciation}
         </p>
+      ) : null}
+      {alt ? (
+        <p className="font-sans text-[13px] text-[#555] italic">{alt}</p>
       ) : null}
     </div>
   )

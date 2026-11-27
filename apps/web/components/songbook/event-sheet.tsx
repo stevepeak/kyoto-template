@@ -96,6 +96,8 @@ export function EventSheet({ eventId }: EventSheetProps) {
     lineChords: false,
     words: true,
     pronunciation: true,
+    alt: true,
+    notes: true,
     sections: true,
     collapseRepeats: false,
     joinLines: false,

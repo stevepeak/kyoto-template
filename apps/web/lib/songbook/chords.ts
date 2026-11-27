@@ -87,6 +87,11 @@ function parseNote(note: string): number | null {
   return (base + shift + 12) % 12
 }
 
+/** "No chord": a rest the chart marks, e.g. a cappella bars. It isn't a
+ * chord, so it's never transposed, voiced or counted as one of the song's
+ * chords. */
+export const NO_CHORD = 'N.C.'
+
 /** The parts of a chord name, or null when it isn't one (e.g. `N.C.`). */
 export function parseChord(name: string): ParsedChord | null {
   const match = /^([A-G][#b]?)([^/]*)(?:\/([A-G][#b]?))?$/.exec(name.trim())
@@ -135,9 +140,11 @@ export function concertChord(args: { name: string; capo: number }): string {
 /** The sheet's distinct chord names, in the order they first appear. */
 export function sheetChords(sheet: LyricSheet): string[] {
   const names = sheet.lines.flatMap((line) => {
-    return [...line.chords].sort((a, b) => a.at - b.at).map((c) => c.name)
+    return line.chords.toSorted((a, b) => a.step - b.step).map((c) => c.name)
   })
-  return [...new Set(names.map((n) => n.trim()).filter(Boolean))]
+  return [
+    ...new Set(names.map((n) => n.trim()).filter((n) => n && n !== NO_CHORD)),
+  ]
 }
 
 /** 0 for an open shape, up to 3 for something awkward. */

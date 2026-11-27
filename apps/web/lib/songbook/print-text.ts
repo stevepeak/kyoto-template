@@ -1,26 +1,34 @@
 // Lyrics as plain monospace text rows, for the editable print: chords are
 // spaced out over their syllables, and joined lines are padded side by side.
 
-import type { LyricLine } from './lyrics'
+import { layoutLine } from './chord-layout'
+import { type LyricLine, plainAlt } from './lyrics'
 import { normalizeWords, type PrintUnit } from './print-layout'
 
-export type SegStyle = 'chord' | 'pronunciation' | 'muted'
+export type SegStyle = 'chord' | 'pronunciation' | 'note' | 'muted'
 /** A run of text in one style; `null` is plain. */
 export type Seg = { text: string; style: SegStyle | null }
-type RowKind = 'chords' | 'words' | 'pronunciation'
+type RowKind = 'chords' | 'words' | 'pronunciation' | 'alt'
 export type TextRow = { kind: RowKind; segs: Seg[] }
 
-/** Which parts of a line are printed. */
+/** Which parts of a line are printed, and how. */
 export type LineShown = {
   chordName: (name: string) => string
+  /** The song's time signature, which places chords over the words. */
+  beatsPerBar: number
   showChords: boolean
   showWords: boolean
   showPronunciation: boolean
+  showAlt: boolean
+  showNotes: boolean
 }
 
 /** Spaces between lines joined on one row. */
 const GAP = 3
-const ROW_KINDS: RowKind[] = ['chords', 'words', 'pronunciation']
+const ROW_KINDS: RowKind[] = ['chords', 'words', 'pronunciation', 'alt']
+
+/** Spaces between a line and its note. */
+const NOTE_GAP = 2
 
 /** What's printed of a line, to compare for repeats; `''` when nothing is. */
 export function lineKey(args: { line: LyricLine; shown: LineShown }): string {
@@ -30,10 +38,12 @@ export function lineKey(args: { line: LyricLine; shown: LineShown }): string {
     shown.showChords
       ? line.chords
           .filter((c) => c.name.trim())
-          .map((c) => `${c.at}:${c.name}`)
+          .map((c) => `${c.step}:${c.name}`)
           .join(' ')
       : '',
     shown.showPronunciation ? normalizeWords(line.pronunciation ?? '') : '',
+    shown.showAlt ? normalizeWords(plainAlt(line.alt ?? '')) : '',
+    shown.showNotes ? normalizeWords(line.note ?? '') : '',
   ]
   return parts.some(Boolean) ? parts.join('|') : ''
 }
@@ -64,30 +74,43 @@ function trimEnd(segs: Seg[]): Seg[] {
   return out
 }
 
-/** A line's chord, word and pronunciation rows; none when nothing shows. */
+/** A line's chord, word, pronunciation and alternate-lyric rows, with its
+ * note at the end of the first; none when nothing shows. */
 function lineRows(args: { line: LyricLine; shown: LineShown }): TextRow[] {
   const { line, shown } = args
   const rows: TextRow[] = []
-  if (shown.showChords) {
+  const chords = shown.showChords
+    ? line.chords
+        .filter((c) => c.name.trim())
+        .map((c) => ({ ...c, name: shown.chordName(c.name) }))
+    : []
+  // Chords too close together open up the words under them.
+  const spread = layoutLine({
+    line: { ...line, text: line.text.trimEnd(), chords },
+    beatsPerBar: shown.beatsPerBar,
+  })
+  if (chords.length > 0) {
     const segs: Seg[] = []
     let column = 0
-    const chords = line.chords
-      .filter((c) => c.name.trim())
-      .toSorted((a, b) => a.at - b.at)
-    for (const chord of chords) {
-      // Chords too close together are nudged right to keep a space between.
-      const at = Math.max(chord.at, column === 0 ? 0 : column + 1)
-      if (at > column) segs.push({ text: ' '.repeat(at - column), style: null })
-      const name = shown.chordName(chord.name)
-      segs.push({ text: name, style: 'chord' })
-      column = at + name.length
+    const placed = chords
+      .map((c) => ({ ...c, at: spread.chordColumns.get(c.id) ?? 0 }))
+      .sort((a, b) => a.at - b.at)
+    for (const chord of placed) {
+      if (chord.at > column) {
+        segs.push({ text: ' '.repeat(chord.at - column), style: null })
+      }
+      segs.push({ text: chord.name, style: 'chord' })
+      column = chord.at + chord.name.length
     }
-    if (segs.length > 0) rows.push({ kind: 'chords', segs })
+    rows.push({ kind: 'chords', segs })
   }
   if (shown.showWords && line.text.trim()) {
     rows.push({
       kind: 'words',
-      segs: [{ text: line.text.trimEnd(), style: null }],
+      segs: spread.runs.map((run) => ({
+        text: run.text,
+        style: run.isFiller ? ('muted' as const) : null,
+      })),
     })
   }
   if (shown.showPronunciation && line.pronunciation?.trim()) {
@@ -95,6 +118,22 @@ function lineRows(args: { line: LyricLine; shown: LineShown }): TextRow[] {
       kind: 'pronunciation',
       segs: [{ text: line.pronunciation.trim(), style: 'pronunciation' }],
     })
+  }
+  const alt = shown.showAlt ? plainAlt(line.alt ?? '') : ''
+  if (alt)
+    rows.push({ kind: 'alt', segs: [{ text: alt, style: 'pronunciation' }] })
+  const note = shown.showNotes ? line.note?.trim() : ''
+  if (note) {
+    // After the words, or the chords of a line without any.
+    const row =
+      rows.find((r) => r.kind === 'words') ??
+      rows.find((r) => r.kind === 'chords')
+    const seg: Seg = { text: note, style: 'note' }
+    if (row) {
+      row.segs.push({ text: ' '.repeat(NOTE_GAP), style: null }, seg)
+    } else {
+      rows.push({ kind: 'words', segs: [seg] })
+    }
   }
   return rows
 }

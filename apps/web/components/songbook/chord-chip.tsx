@@ -2,12 +2,15 @@
 
 import type { PointerEvent } from 'react'
 
+import { NO_CHORD } from '@/lib/songbook/chords'
 import type { Chord } from '@/lib/songbook/lyrics'
 
 import { ChordInput } from './chord-input'
 
 interface ChordChipProps {
   chord: Chord
+  /** The column it's shown at, which can be right of `chord.at`. */
+  column: number
   isEditing: boolean
   isDragging: boolean
   onPointerDown: (event: PointerEvent<HTMLElement>) => void
@@ -16,18 +19,19 @@ interface ChordChipProps {
 }
 
 const CHIP_CLASS =
-  'absolute top-0 -ml-1 rounded px-1 font-mono text-sm leading-6 font-bold text-chord'
+  'absolute top-0 -ml-1 rounded px-1 font-mono text-sm leading-6 font-bold'
 
 /** A chord over the lyrics, positioned by character. Drag it to move it;
  * click it to pick another chord (or clear it to remove it). */
 export function ChordChip({
   chord,
+  column,
   isEditing,
   isDragging,
   onPointerDown,
   onRename,
 }: ChordChipProps) {
-  const left = `${chord.at}ch`
+  const left = `${column}ch`
 
   if (isEditing) {
     return (
@@ -53,7 +57,9 @@ export function ChordChip({
       onPointerDown={onPointerDown}
       aria-label={`Chord ${chord.name}`}
       style={{ left }}
-      className={`${CHIP_CLASS} cursor-grab touch-none ring-chord/60 ring-inset transition-shadow select-none hover:bg-chord/10 hover:ring-1 ${
+      className={`${CHIP_CLASS} ${
+        chord.name === NO_CHORD ? 'text-muted-foreground' : 'text-chord'
+      } cursor-grab touch-none ring-chord/60 ring-inset transition-shadow select-none hover:bg-chord/10 hover:ring-1 ${
         isDragging ? 'z-10 cursor-grabbing bg-chord/10 shadow-sm ring-1' : ''
       }`}
     >

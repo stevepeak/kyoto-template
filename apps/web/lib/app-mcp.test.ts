@@ -220,14 +220,18 @@ describe('app MCP', () => {
     const { call } = await connect()
     const created = await call('create_song', {
       title: 'Hei Ja',
-      lyrics: '{pron: before any line}\n[D#m]Hei [N.C.]ja\n{comment: x2}',
+      lyrics: '{pron: before any line}\n[D#m]Hei [nc]ja [Riff]\n{comment: x2}',
     })
     expect(created).toMatchObject({
-      song: { lyrics: '[Ebm]Hei [N.C.]ja\n{comment: x2}' },
-      respelledChords: [{ from: 'D#m', to: 'Ebm' }],
+      song: { lyrics: '[Ebm]Hei [N.C.]ja[Riff]\n{comment: x2}' },
+      respelledChords: [
+        { from: 'D#m', to: 'Ebm' },
+        { from: 'nc', to: 'N.C.' },
+      ],
     })
     expect(created).not.toHaveProperty('addedCustomChords')
-    expect((created as { warnings: string[] }).warnings).toHaveLength(3)
+    // {pron} with no line above, and "Riff"; N.C. and {comment} are fine.
+    expect((created as { warnings: string[] }).warnings).toHaveLength(2)
     expect(await call('list_chords')).toEqual([])
     expect(await call('list_songs')).toMatchObject([
       { title: 'Hei Ja', hasLyrics: true },

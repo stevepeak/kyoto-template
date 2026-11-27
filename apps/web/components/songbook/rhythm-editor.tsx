@@ -196,7 +196,7 @@ export function RhythmEditor({
         {rows.map((row, rowIndex) => {
           const isLastRow = rowIndex === rows.length - 1
           const hasLabels = row.some(
-            (s) => s.from === 0 && s.timed.line.section,
+            (s) => s.from === 0 && (s.timed.line.section || s.timed.line.note),
           )
           return (
             <div

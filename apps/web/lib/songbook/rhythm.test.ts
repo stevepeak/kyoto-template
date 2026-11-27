@@ -20,6 +20,8 @@ function line(args: Partial<LyricLine> & { text: string }): LyricLine {
     chords: [],
     section: null,
     pronunciation: null,
+    alt: null,
+    note: null,
     splits: [],
     timing: [],
     strokes: [],
@@ -83,18 +85,28 @@ describe('lineRhythm', () => {
     expect(steps(l)).toEqual([0, 5, 10, 16])
   })
 
-  test('a chord plays with the syllable under it unless timed', () => {
+  test('chords play in order of their step', () => {
     const l = line({
       text: 'a b',
       chords: [
-        { id: 'G', name: 'G', at: 2, step: null },
-        { id: 'C', name: 'C', at: 0, step: 4 },
+        { id: 'G', name: 'G', step: 16 },
+        { id: 'C', name: 'C', step: 4 },
       ],
     })
     expect(lineRhythm({ line: l, beatsPerBar: 4 }).chords).toEqual([
       { id: 'C', name: 'C', step: 4 },
       { id: 'G', name: 'G', step: 16 },
     ])
+  })
+
+  test('a chord past the end of a shortened line plays on its last 16th', () => {
+    const l = line({
+      text: 'a b',
+      chords: [{ id: 'C', name: 'C', step: 40 }],
+    })
+    expect(
+      lineRhythm({ line: l, beatsPerBar: 4 }).chords.map((c) => c.step),
+    ).toEqual([31])
   })
 })
 
@@ -130,8 +142,8 @@ test('moveChord stays between its neighbours', () => {
   const l = line({
     text: 'a b',
     chords: [
-      { id: 'G', name: 'G', at: 0, step: null },
-      { id: 'C', name: 'C', at: 2, step: null },
+      { id: 'G', name: 'G', step: 0 },
+      { id: 'C', name: 'C', step: 16 },
     ],
   })
   const moved = moveChord({
@@ -298,7 +310,7 @@ describe('bars', () => {
           { at: 0, step: 0 },
           { at: 4, step: 40 },
         ],
-        chords: [{ id: 'c', name: 'G', at: 4, step: 44 }],
+        chords: [{ id: 'c', name: 'G', step: 44 }],
         strokes: [
           { step: 0, direction: 'down' },
           { step: 36, direction: 'up' },
