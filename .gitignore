@@ -33,3 +33,6 @@ next-env.d.ts
 # Claude Code agent worktrees
 .claude/worktrees
 .react-email
+
+# Unscrubbed DB dumps (sessions, password hashes, OAuth creds)
+backups/full/
