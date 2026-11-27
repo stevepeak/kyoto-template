@@ -16,7 +16,8 @@ type EventLinksValues = {
   linkTitle: string | null
 }
 
-const LINKS: LinkSpec<keyof EventLinksValues>[] = [
+/** Also the public page's read-only pills. */
+export const EVENT_LINKS: LinkSpec<keyof EventLinksValues>[] = [
   {
     field: 'mapsUrl',
     titleField: 'mapsTitle',
@@ -65,5 +66,5 @@ export function EventLinks({
   values,
   onChange,
 }: EventLinksProps): ReactElement {
-  return <LinkPills specs={LINKS} values={values} onChange={onChange} />
+  return <LinkPills specs={EVENT_LINKS} values={values} onChange={onChange} />
 }

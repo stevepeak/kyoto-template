@@ -1,32 +1,17 @@
 'use client'
 
-import { Piano, Plus } from 'lucide-react'
-import { useState } from 'react'
-import { toast } from 'sonner'
+import { ChevronRight, Piano } from 'lucide-react'
+import Link from 'next/link'
 
 import { EmptyState, LoadingState } from '@/components/states'
 import { trpc } from '@/lib/trpc'
 
-import { InstrumentCard } from './instrument-card'
+import { KINDS } from './sample-label-picker'
 
-const inputClass =
-  'rounded-md border border-input bg-background px-3 py-1.5 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:ring-2 focus:ring-ring/20'
-
-/** The user's instruments, each with its samples, and a box to add one. */
+/** An overview of the user's instruments, each linking to its own page. */
 export function InstrumentsPanel() {
-  const utils = trpc.useUtils()
   const instruments = trpc.instruments.list.useQuery()
   const samples = trpc.samples.list.useQuery()
-  const [name, setName] = useState('')
-  const [key, setKey] = useState('')
-  const create = trpc.instruments.create.useMutation({
-    onSuccess: async () => {
-      setName('')
-      setKey('')
-      await utils.instruments.list.invalidate()
-    },
-    onError: (error) => toast.error(error.message),
-  })
 
   if (instruments.isLoading || samples.isLoading) {
     return <LoadingState variant="block" />
@@ -36,57 +21,63 @@ export function InstrumentsPanel() {
 
   return (
     <div className="flex flex-col gap-6">
-      <form
-        className="flex flex-col gap-2 sm:flex-row"
-        onSubmit={(event) => {
-          event.preventDefault()
-          if (name.trim()) create.mutate({ name: name.trim(), key: key.trim() })
-        }}
-      >
-        <input
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          placeholder="New instrument, e.g. Hang drum"
-          aria-label="Instrument name"
-          maxLength={100}
-          className={`${inputClass} sm:flex-1`}
-        />
-        <input
-          value={key}
-          onChange={(event) => setKey(event.target.value)}
-          placeholder="Key (optional), e.g. D minor"
-          aria-label="Key"
-          maxLength={30}
-          className={`${inputClass} sm:w-56`}
-        />
-        <button
-          type="submit"
-          disabled={create.isPending || !name.trim()}
-          className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-50"
-        >
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          Add instrument
-        </button>
-      </form>
-
       {allInstruments.length === 0 ? (
         <EmptyState
           icon={Piano}
           title="No instruments yet"
-          description="Add one above — a harmonium, a guitar, a hang drum in D minor — then record its notes and chords."
+          description="Add one — a harmonium, a guitar, a hang drum in D minor — then open it to record its notes and chords."
         />
       ) : (
-        <div className="grid gap-4 lg:grid-cols-2">
-          {allInstruments.map((instrument) => (
-            <InstrumentCard
-              key={instrument.id}
-              instrument={instrument}
-              samples={allSamples.filter((s) => {
-                return s.instrumentId === instrument.id
-              })}
-            />
-          ))}
-        </div>
+        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {allInstruments.map((instrument) => {
+            const ofInstrument = allSamples.filter((s) => {
+              return s.instrumentId === instrument.id
+            })
+            return (
+              <li key={instrument.id}>
+                <Link
+                  href={`/instruments/${instrument.id}`}
+                  className="flex items-center gap-3 rounded-lg border border-border bg-card p-4 hover:bg-muted/50"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-semibold text-foreground">
+                      {instrument.name}
+                    </p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {instrument.key || 'Any key'}
+                    </p>
+                    <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                      {ofInstrument.length === 0
+                        ? 'No samples yet'
+                        : KINDS.map(({ kind, label, icon: Icon }) => {
+                            const count = ofInstrument.filter((s) => {
+                              return s.kind === kind
+                            }).length
+                            if (count === 0) return null
+                            return (
+                              <span
+                                key={kind}
+                                className="inline-flex items-center gap-1"
+                              >
+                                <Icon
+                                  className="h-3.5 w-3.5"
+                                  aria-hidden="true"
+                                />
+                                {count} {count === 1 ? label : `${label}s`}
+                              </span>
+                            )
+                          })}
+                    </p>
+                  </div>
+                  <ChevronRight
+                    className="h-4 w-4 shrink-0 text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                </Link>
+              </li>
+            )
+          })}
+        </ul>
       )}
     </div>
   )

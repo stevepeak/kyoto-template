@@ -1,3 +1,5 @@
+import type { ShareImage } from '@app/db'
+
 import { trpc } from '@/lib/trpc'
 
 import { useAutosave } from './use-autosave'
@@ -21,6 +23,15 @@ export type EventDoc = {
   mapsTitle: string | null
   youtubeTitle: string | null
   venmoTitle: string | null
+  /** The public page (`/e/<id>`) is up. */
+  isLive: boolean
+  showSongs: boolean
+  isRsvpOpen: boolean
+  showRsvpCount: boolean
+  /** Link-preview overrides; `null` uses the name and details. */
+  shareTitle: string | null
+  shareDescription: string | null
+  shareImage: ShareImage
   /** In playing order; an empty note is no note. */
   songs: { songId: string; note: string }[]
   /** The artists playing, in billing order. */
@@ -43,8 +54,12 @@ export function useEventAutosave(args: {
     errorMessage: 'Could not save the event — try again.',
     save: async (doc) => {
       await utils.client.events.update.mutate({ id: args.eventId, ...doc })
-      // Their past events list this one.
-      await Promise.all([utils.events.invalidate(), utils.artists.invalidate()])
+      // Their past events list this one; the preview shows the public page.
+      await Promise.all([
+        utils.events.invalidate(),
+        utils.artists.invalidate(),
+        utils.publicEvents.invalidate(),
+      ])
     },
   })
 }

@@ -1,7 +1,6 @@
 'use client'
 
-import { ArrowLeft, PenLine, Printer, X } from 'lucide-react'
-import { QRCodeSVG } from 'qrcode.react'
+import { PenLine, Printer, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
@@ -16,11 +15,11 @@ import { PrintOptions } from './print-options'
 import {
   DEFAULT_SONG_PARTS,
   type PrintableSong,
-  PrintedSong,
   type PrintParts,
   SONG_PRINT_GROUPS,
   songPrintInfo,
 } from './print-song'
+import { confirmLeave, useLeaveWarning } from './use-leave-warning'
 
 /** The dialog's class; `globals.css` prints only it while it's open. */
 const PRINT_DIALOG_CLASS = 'song-print-dialog'
@@ -45,8 +44,10 @@ export function PrintSongDialog({
 }: PrintSongDialogProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const [shown, setShown] = useState<PrintParts>(DEFAULT_SONG_PARTS)
-  // Customizing turns the print into a page to edit; going back drops edits.
+  // The print is always the editor; customizing makes it editable and locks
+  // the settings, with no going back to them.
   const [isCustomizing, setIsCustomizing] = useState(false)
+  useLeaveWarning({ isOn: isCustomizing })
 
   useEffect(() => {
     ref.current?.showModal()
@@ -58,6 +59,10 @@ export function PrintSongDialog({
   // Only rendered after a click, so `window` is always there.
   // TODO: a public song page, so the code works for people not signed in.
   const songUrl = `${window.location.origin}/songs/${songId}`
+
+  const close = () => {
+    if (confirmLeave({ isOn: isCustomizing })) ref.current?.close()
+  }
 
   const print = () => {
     // The browser names the PDF after the page title.
@@ -71,9 +76,14 @@ export function PrintSongDialog({
     <dialog
       ref={ref}
       onClose={onClose}
+      // Escape asks first too, while there are edits.
+      onCancel={(e) => {
+        e.preventDefault()
+        close()
+      }}
       // A click on the backdrop lands on the <dialog> itself.
       onClick={(e) => {
-        if (e.target === e.currentTarget) ref.current?.close()
+        if (e.target === e.currentTarget) close()
       }}
       className={`${PRINT_DIALOG_CLASS} m-auto h-[90vh] w-full max-w-5xl overflow-hidden rounded-xl border bg-background p-0 text-foreground shadow-xl`}
     >
@@ -83,7 +93,7 @@ export function PrintSongDialog({
             <h2 className="text-base font-semibold">Print</h2>
             <button
               type="button"
-              onClick={() => ref.current?.close()}
+              onClick={close}
               aria-label="Close"
               className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
             >
@@ -96,15 +106,10 @@ export function PrintSongDialog({
                 Type to change the page, or select text to bold, colour or
                 highlight it.
               </p>
-              <p>Edits aren&apos;t saved, and going back drops them.</p>
-              <button
-                type="button"
-                onClick={() => setIsCustomizing(false)}
-                className={`${secondaryButtonClass} self-start`}
-              >
-                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-                Back to options
-              </button>
+              <p>
+                The settings are locked in. Edits aren&apos;t saved — closing
+                drops them.
+              </p>
             </div>
           ) : (
             <div className="flex flex-col gap-4 overflow-y-auto">
@@ -129,12 +134,17 @@ export function PrintSongDialog({
                 <PenLine className="h-4 w-4" aria-hidden="true" />
                 Customize
               </button>
+              <p className="text-xs text-muted-foreground">
+                Locks in these settings and turns the print into a page you can
+                type on and style. There&apos;s no going back to the settings,
+                and edits aren&apos;t saved.
+              </p>
             </div>
           )}
           <div className="mt-auto flex gap-2">
             <button
               type="button"
-              onClick={() => ref.current?.close()}
+              onClick={close}
               className={secondaryButtonClass}
             >
               Cancel
@@ -151,46 +161,23 @@ export function PrintSongDialog({
         </aside>
 
         <div className="flex-1 overflow-y-auto bg-muted p-6 print:overflow-visible print:bg-transparent print:p-0">
-          <article className="relative mx-auto max-w-[8.5in] bg-[#fff] p-12 text-[#111] shadow-sm print:max-w-none print:p-0 print:shadow-none">
-            {isCustomizing ? (
-              <>
-                {isAvailable.qr && shown.qr ? (
-                  <QRCodeSVG
-                    value={songUrl}
-                    size={80}
-                    marginSize={0}
-                    bgColor="#fff"
-                    fgColor="#111"
-                    title={`Open ${song.title.trim() || 'this song'}`}
-                    className="absolute top-12 right-12 print:top-0 print:right-0"
-                  />
-                ) : null}
-                <PrintEditor
-                  widthPx={TEXT_WIDTH_PX}
-                  // Keeps the heading clear of the QR code.
-                  className={
-                    shown.qr ? '[&_.ProseMirror>:nth-child(-n+3)]:pr-24' : ''
-                  }
-                  build={({ parseMarkdown, widthCh }) => {
-                    return songDoc({
-                      song,
-                      capo,
-                      shown,
-                      level: 1,
-                      widthCh,
-                      parseMarkdown,
-                    })
-                  }}
-                />
-              </>
-            ) : (
-              <PrintedSong
-                song={song}
-                capo={capo}
-                shown={shown}
-                songUrl={songUrl}
-              />
-            )}
+          <article className="mx-auto max-w-[8.5in] bg-[#fff] p-12 text-[#111] shadow-sm print:max-w-none print:p-0 print:shadow-none">
+            <PrintEditor
+              widthPx={TEXT_WIDTH_PX}
+              isEditable={isCustomizing}
+              buildKey={JSON.stringify(shown)}
+              build={({ parseMarkdown, widthCh }) => {
+                return songDoc({
+                  song,
+                  capo,
+                  shown,
+                  songUrl,
+                  level: 1,
+                  widthCh,
+                  parseMarkdown,
+                })
+              }}
+            />
           </article>
         </div>
       </div>

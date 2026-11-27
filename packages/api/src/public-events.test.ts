@@ -1,0 +1,172 @@
+import { schema } from '@app/db'
+import { freshDb } from '@app/db/testing'
+import type { WorkflowsRpc } from '@app/workflows-client'
+import { describe, expect, test } from 'bun:test'
+
+import { createCaller } from './index'
+
+const workflows = {} as WorkflowsRpc
+const ada = { id: 'u-1', email: 'ada@test', name: 'Ada' }
+
+async function setup() {
+  const db = freshDb()
+  await db.insert(schema.user).values({
+    ...ada,
+    emailVerified: true,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  })
+  const asAda = createCaller({ db, user: ada, workflows })
+  const asVisitor = createCaller({ db, user: null, workflows })
+  const { id: eventId } = await asAda.events.create({
+    name: 'Full moon kirtan',
+    date: '2026-12-24',
+  })
+  const { id: songId } = await asAda.songs.create({
+    title: 'Om Namah Shivaya',
+    artist: null,
+    key: 'G',
+    capo: 0,
+    meaning: null,
+  })
+  const { id: artistId } = await asAda.artists.create({
+    name: 'Ravi',
+    email: 'ravi@test.com',
+    phone: '555-0100',
+    bio: 'Plays harmonium.',
+  })
+  await asAda.events.update({
+    id: eventId,
+    songs: [{ songId, note: 'Ravi leads' }],
+    artistIds: [artistId],
+  })
+  return { asAda, asVisitor, eventId }
+}
+
+describe('publicEvents', () => {
+  test('a draft is hidden from visitors but previewable by its owner', async () => {
+    const { asAda, asVisitor, eventId } = await setup()
+    await expect(asVisitor.publicEvents.get({ id: eventId })).rejects.toThrow()
+    expect(await asAda.publicEvents.get({ id: eventId })).toMatchObject({
+      isOwner: true,
+      isLive: false,
+    })
+  })
+
+  test('a live page hides contact details, and songs unless shown', async () => {
+    const { asAda, asVisitor, eventId } = await setup()
+    await asAda.events.update({ id: eventId, isLive: true })
+    const page = await asVisitor.publicEvents.get({ id: eventId })
+    expect(page.isOwner).toBe(false)
+    expect(page.songs).toEqual([])
+    expect(page.rsvpCount).toBeNull()
+    expect(page.artists[0]).toMatchObject({
+      name: 'Ravi',
+      bio: 'Plays harmonium.',
+    })
+    expect(JSON.stringify(page)).not.toContain('ravi@test.com')
+    expect(JSON.stringify(page)).not.toContain('555-0100')
+
+    await asAda.events.update({ id: eventId, showSongs: true })
+    const shown = await asVisitor.publicEvents.get({ id: eventId })
+    expect(shown.songs.map((song) => song.title)).toEqual(['Om Namah Shivaya'])
+    expect(JSON.stringify(shown)).not.toContain('Ravi leads')
+  })
+
+  test('RSVPs add fans once, by email, and count guests', async () => {
+    const { asAda, asVisitor, eventId } = await setup()
+    await expect(
+      asVisitor.publicEvents.rsvp({
+        eventId,
+        name: 'Sam',
+        email: 'sam@test.com',
+      }),
+    ).rejects.toThrow()
+
+    await asAda.events.update({
+      id: eventId,
+      isLive: true,
+      showRsvpCount: true,
+    })
+    await asAda.fans.create({ name: null, email: 'sam@test.com' })
+    await asVisitor.publicEvents.rsvp({
+      eventId,
+      name: 'Sam',
+      email: 'SAM@test.com',
+      guests: 2,
+    })
+    await asVisitor.publicEvents.rsvp({
+      eventId,
+      name: 'Sam again',
+      email: 'sam@test.com',
+      guests: 3,
+    })
+    await asVisitor.publicEvents.rsvp({
+      eventId,
+      name: 'Kim',
+      email: '',
+      phone: '555-0199',
+    })
+
+    const fans = await asAda.fans.list()
+    expect(fans.map((fan) => fan.name)).toEqual(['Sam', 'Kim'])
+    expect((await asVisitor.publicEvents.get({ id: eventId })).rsvpCount).toBe(
+      4,
+    )
+    const rsvps = (await asAda.events.get({ id: eventId })).rsvps
+    // Made in the same millisecond, so in no set order.
+    expect(
+      rsvps
+        .map((rsvp) => ({ name: rsvp.name, guests: rsvp.guests }))
+        .toSorted((a, b) => (a.name ?? '').localeCompare(b.name ?? '')),
+    ).toEqual([
+      { name: 'Kim', guests: 1 },
+      { name: 'Sam', guests: 3 },
+    ])
+
+    await asAda.events.update({ id: eventId, isRsvpOpen: false })
+    await expect(
+      asVisitor.publicEvents.rsvp({ eventId, name: 'Lee', phone: '1' }),
+    ).rejects.toThrow('closed')
+  })
+
+  test('RSVP needs an email or a phone', async () => {
+    const { asAda, asVisitor, eventId } = await setup()
+    await asAda.events.update({ id: eventId, isLive: true })
+    await expect(
+      asVisitor.publicEvents.rsvp({ eventId, name: 'Sam' }),
+    ).rejects.toThrow()
+  })
+
+  test('a song page shows only while the song list does', async () => {
+    const { asAda, asVisitor, eventId } = await setup()
+    const [song] = (await asAda.events.get({ id: eventId })).songs
+    const songId = song?.id ?? ''
+    await asAda.events.update({ id: eventId, isLive: true })
+    await expect(
+      asVisitor.publicEvents.song({ eventId, songId }),
+    ).rejects.toThrow()
+
+    await asAda.events.update({ id: eventId, showSongs: true })
+    const page = await asVisitor.publicEvents.song({ eventId, songId })
+    expect(page).toMatchObject({
+      title: 'Om Namah Shivaya',
+      position: 1,
+      songCount: 1,
+      previous: null,
+      next: null,
+    })
+    expect(JSON.stringify(page)).not.toContain('Ravi leads')
+
+    const { id: otherId } = await asAda.songs.create({
+      title: 'Not on the list',
+      artist: null,
+      key: null,
+      capo: null,
+      meaning: null,
+    })
+    await expect(
+      asVisitor.publicEvents.song({ eventId, songId: otherId }),
+    ).rejects.toThrow()
+  })
+})

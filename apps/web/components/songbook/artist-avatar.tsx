@@ -13,7 +13,7 @@ type ArtistAvatarProps = {
 }
 
 /** Up to two initials, e.g. "Ravi Shankar" → "RS". */
-function initials(name: string): string {
+export function initials(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean)
   return words
     .slice(0, 2)

@@ -1,6 +1,7 @@
 'use client'
 
-import { MoreHorizontal, Trash2 } from 'lucide-react'
+import { MoreHorizontal, Printer, Trash2 } from 'lucide-react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
@@ -12,7 +13,7 @@ interface EventActionsMenuProps {
 }
 
 /**
- * The event page's `⋯` menu. Delete takes two clicks: the first arms it, the
+ * The event page's `⋯` menu: the printable sheet, and delete. Delete takes two clicks: the first arms it, the
  * second confirms.
  */
 export function EventActionsMenu({ eventId }: EventActionsMenuProps) {
@@ -69,6 +70,14 @@ export function EventActionsMenu({ eventId }: EventActionsMenuProps) {
           role="menu"
           className="absolute top-full right-0 z-20 mt-1 flex min-w-48 flex-col rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
         >
+          <Link
+            href={`/events/${eventId}/sheet`}
+            role="menuitem"
+            className="flex items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-muted"
+          >
+            <Printer className="h-4 w-4" aria-hidden="true" />
+            Printable sheet
+          </Link>
           <button
             type="button"
             role="menuitem"

@@ -17,6 +17,8 @@ interface InstrumentCardProps {
   instrument: Instrument
   /** This instrument's samples. */
   samples: Sample[]
+  /** Just created: focus its name, selected, so typing replaces it. */
+  isNew?: boolean
 }
 
 /** Notes low to high; chords and riffs by name. */
@@ -27,7 +29,11 @@ function byPitchOrName(a: Sample, b: Sample): number {
 
 /** An instrument and its samples: record new ones, and play its notes on
  * a keyboard. */
-export function InstrumentCard({ instrument, samples }: InstrumentCardProps) {
+export function InstrumentCard({
+  instrument,
+  samples,
+  isNew = false,
+}: InstrumentCardProps) {
   const utils = trpc.useUtils()
   const [name, setName] = useState(instrument.name)
   const [key, setKey] = useState(instrument.key ?? '')
@@ -57,6 +63,8 @@ export function InstrumentCard({ instrument, samples }: InstrumentCardProps) {
           value={name}
           onChange={(event) => setName(event.target.value)}
           onBlur={save}
+          autoFocus={isNew}
+          onFocus={(event) => event.target.select()}
           aria-label="Instrument name"
           maxLength={100}
           className="min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-2 py-1 text-lg font-semibold text-foreground outline-none hover:border-input focus:ring-2 focus:ring-ring/20"

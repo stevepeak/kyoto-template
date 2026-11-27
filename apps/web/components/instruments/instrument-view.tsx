@@ -2,6 +2,7 @@
 
 import { ArrowLeft } from 'lucide-react'
 import Link from 'next/link'
+import { useSearchParams } from 'next/navigation'
 import type { ReactElement } from 'react'
 
 import { EmptyState, LoadingState } from '@/components/states'
@@ -17,6 +18,8 @@ type InstrumentViewProps = {
 export function InstrumentView({
   instrumentId,
 }: InstrumentViewProps): ReactElement {
+  // Set when it was just created, so its name is ready to type over.
+  const isNew = useSearchParams().has('new')
   // TODO: an `instruments.get` would save loading every instrument here.
   const instruments = trpc.instruments.list.useQuery()
   const samples = trpc.samples.list.useQuery()
@@ -39,6 +42,7 @@ export function InstrumentView({
         <InstrumentCard
           key={instrument.id}
           instrument={instrument}
+          isNew={isNew}
           samples={(samples.data ?? []).filter(
             (s) => s.instrumentId === instrument.id,
           )}

@@ -96,7 +96,8 @@ const UNWRAPPED_API_ROUTES: {
   {
     route: '/api/event-covers/[userId]/[id]',
     methods: ['GET'],
-    reason: 'checks readSessionUser inline; 404s unless the caller owns it',
+    reason:
+      'public while its event is live (the public page); otherwise checks readSessionUser inline and 404s unless the caller owns it',
   },
   {
     route: '/api/artists/[artistId]/photo',
@@ -107,7 +108,8 @@ const UNWRAPPED_API_ROUTES: {
   {
     route: '/api/artist-photos/[userId]/[id]',
     methods: ['GET'],
-    reason: 'checks readSessionUser inline; 404s unless the caller owns it',
+    reason:
+      'public while the artist is billed on a live event; otherwise checks readSessionUser inline and 404s unless the caller owns it',
   },
   {
     route: '/api/health',

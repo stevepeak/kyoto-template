@@ -10,10 +10,8 @@ import {
   StickyNote,
 } from 'lucide-react'
 import Link from 'next/link'
-import { QRCodeSVG } from 'qrcode.react'
 import { type ReactNode, useState, useSyncExternalStore } from 'react'
 
-import { MarkdownEditor } from '@/components/markdown/markdown-editor'
 import {
   primaryButtonClass,
   secondaryButtonClass,
@@ -22,19 +20,29 @@ import { EmptyState, LoadingState } from '@/components/states'
 import { formatEventDate } from '@/lib/songbook/format-date'
 import { trpc } from '@/lib/trpc'
 
-import { eventHeadingDoc, songDoc } from './print-doc'
+import { PrintArtistOrder } from './print-artist-order'
+import { eventDoc, songDoc } from './print-doc'
 import { PrintEditor } from './print-editor'
 import { PrintOptions } from './print-options'
 import {
   type PrintGroup,
-  PrintedSong,
   type PrintParts,
   SONG_PRINT_GROUPS,
 } from './print-song'
+import { artistLink } from './printed-artists'
 import { SegmentedControl } from './segmented-control'
 import { useFitToPage } from './use-fit-to-page'
+import { confirmLeave, useLeaveWarning } from './use-leave-warning'
 
-type EventPart = 'cover' | 'name' | 'details' | 'description' | 'qr'
+type EventPart =
+  | 'cover'
+  | 'name'
+  | 'details'
+  | 'description'
+  | 'qr'
+  | 'artists'
+  | 'artistPhotos'
+  | 'artistLinks'
 
 const EVENT_GROUPS: PrintGroup<EventPart>[] = [
   {
@@ -45,6 +53,14 @@ const EVENT_GROUPS: PrintGroup<EventPart>[] = [
       { id: 'details', label: 'Date, time & place' },
       { id: 'description', label: 'Description' },
       { id: 'qr', label: 'QR code to the event' },
+    ],
+  },
+  {
+    label: 'Artists',
+    parts: [
+      { id: 'artists', label: 'Artists' },
+      { id: 'artistPhotos', label: 'Avatars', isNested: true },
+      { id: 'artistLinks', label: 'Social link', isNested: true },
     ],
   },
 ]
@@ -76,18 +92,23 @@ interface EventSheetProps {
  */
 export function EventSheet({ eventId }: EventSheetProps) {
   const event = trpc.events.get.useQuery({ id: eventId }, { retry: false })
-  const [pages, setPages] = useState<Pages>('one')
-  const [columns, setColumns] = useState<Columns>(1)
+  const [pages, setPages] = useState<Pages>('many')
+  const [columns, setColumns] = useState<Columns>(2)
+  // The artists' ids in the order they print; `null` keeps the event's.
+  const [artistOrder, setArtistOrder] = useState<string[] | null>(null)
   const [eventShown, setEventShown] = useState<Record<EventPart, boolean>>({
     cover: false,
     name: true,
     details: true,
     description: false,
     qr: true,
+    artists: true,
+    artistPhotos: true,
+    artistLinks: true,
   })
   const [songShown, setSongShown] = useState<PrintParts>({
     title: true,
-    artist: true,
+    artist: false,
     signature: false,
     qr: false,
     chordList: false,
@@ -96,9 +117,9 @@ export function EventSheet({ eventId }: EventSheetProps) {
     lineChords: false,
     words: true,
     pronunciation: true,
-    alt: true,
-    notes: true,
-    sections: true,
+    alt: false,
+    notes: false,
+    sections: false,
     collapseRepeats: false,
     joinLines: false,
   })
@@ -107,8 +128,10 @@ export function EventSheet({ eventId }: EventSheetProps) {
     () => window.location.origin,
     () => '',
   )
-  // Customizing turns the sheet into a page to edit; going back drops edits.
+  // The sheet is always the editor; customizing makes it editable and locks
+  // the settings, with no going back to them.
   const [isCustomizing, setIsCustomizing] = useState(false)
+  useLeaveWarning({ isOn: isCustomizing })
   const isOnePage = pages === 'one'
   const { frameRef, measureRef, contentRef, fit } = useFitToPage({
     isOn: isOnePage,
@@ -119,6 +142,13 @@ export function EventSheet({ eventId }: EventSheetProps) {
   if (!event.data) return <EmptyState title="Event not found" />
   const { name, coverUrl, description, date, time, location, songs } =
     event.data
+  const artists = inOrder({ items: event.data.artists, ids: artistOrder })
+  const moveArtist = ({ index, by }: { index: number; by: -1 | 1 }) => {
+    const ids = artists.map((artist) => artist.id)
+    const [moved] = ids.splice(index, 1)
+    ids.splice(index + by, 0, moved)
+    setArtistOrder(ids)
+  }
 
   const printed = songs.map((song) => ({
     id: song.id,
@@ -132,22 +162,19 @@ export function EventSheet({ eventId }: EventSheetProps) {
     if (part === 'cover') return Boolean(coverUrl)
     if (part === 'details') return Boolean(details)
     if (part === 'description') return Boolean(description?.trim())
+    if (part === 'artists') return artists.length > 0
+    if (part === 'artistPhotos') return eventShown.artists && artists.length > 0
+    if (part === 'artistLinks') {
+      return (
+        eventShown.artists &&
+        artists.some((artist) => artistLink({ artist }) !== null)
+      )
+    }
     return true
   }
   const isEventOn = (part: EventPart) => {
     return eventShown[part] && isEventAvailable(part)
   }
-  const cover =
-    isEventOn('cover') && coverUrl ? (
-      <img
-        src={coverUrl}
-        alt=""
-        className="mb-4 h-[1.75in] w-full rounded-md object-cover"
-      />
-    ) : null
-  // TODO: a public event page, so the code works for people not signed in.
-  const eventUrl = `${origin}/events/${eventId}`
-
   const print = () => {
     // The browser names the PDF after the page title.
     const pageTitle = document.title
@@ -163,6 +190,9 @@ export function EventSheet({ eventId }: EventSheetProps) {
       <aside className="flex shrink-0 flex-col gap-5 border-b bg-background p-5 md:sticky md:top-0 md:h-screen md:w-64 md:overflow-y-auto md:border-r md:border-b-0 print:hidden">
         <Link
           href={`/events/${eventId}`}
+          onClick={(e) => {
+            if (!confirmLeave({ isOn: isCustomizing })) e.preventDefault()
+          }}
           className={`${secondaryButtonClass} self-start`}
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
@@ -170,28 +200,34 @@ export function EventSheet({ eventId }: EventSheetProps) {
         </Link>
 
         <SidebarSection icon={StickyNote} title="Paper">
-          <SegmentedControl
-            label="Pages"
-            options={[
-              { value: 'one', label: 'Fit to one' },
-              { value: 'many', label: 'As needed' },
-            ]}
-            value={pages}
-            onChange={({ value }) => setPages(value)}
-          />
-          {/* Joined lines are packed to the column, so it's fixed while
-              customizing. */}
           {isCustomizing ? null : (
-            <SegmentedControl
-              label="Columns"
-              options={[
-                { value: 1, label: 'One' },
-                { value: 2, label: 'Two' },
-              ]}
-              value={columns}
-              onChange={({ value }) => setColumns(value)}
-            />
+            <>
+              <SegmentedControl
+                label="Pages"
+                options={[
+                  { value: 'one', label: 'Fit to one' },
+                  { value: 'many', label: 'As needed' },
+                ]}
+                value={pages}
+                onChange={({ value }) => setPages(value)}
+              />
+              <SegmentedControl
+                label="Columns"
+                options={[
+                  { value: 1, label: 'One' },
+                  { value: 2, label: 'Two' },
+                ]}
+                value={columns}
+                onChange={({ value }) => setColumns(value)}
+              />
+            </>
           )}
+          {isCustomizing ? (
+            <p className="text-sm text-muted-foreground">
+              {isOnePage ? 'Fit to one page' : 'As many pages as needed'} ·{' '}
+              {columns === 1 ? 'One column' : 'Two columns'}
+            </p>
+          ) : null}
           {isOnePage && fit.zoom < 1 ? (
             <p
               className={`text-xs ${
@@ -199,8 +235,12 @@ export function EventSheet({ eventId }: EventSheetProps) {
               }`}
             >
               {fit.overflows
-                ? 'Too much for one page — switch some parts off, use two columns, or print as many pages as needed.'
-                : `Shrunk to ${Math.round(fit.zoom * 100)}% to fit. Switch parts off or use two columns for bigger text.`}
+                ? isCustomizing
+                  ? 'Too much for one page — cut some text.'
+                  : 'Too much for one page — switch some parts off, use two columns, or print as many pages as needed.'
+                : isCustomizing
+                  ? `Shrunk to ${Math.round(fit.zoom * 100)}% to fit. Cut some text for bigger text.`
+                  : `Shrunk to ${Math.round(fit.zoom * 100)}% to fit. Switch parts off or use two columns for bigger text.`}
             </p>
           ) : null}
         </SidebarSection>
@@ -209,16 +249,12 @@ export function EventSheet({ eventId }: EventSheetProps) {
           <SidebarSection icon={PenLine} title="Customize">
             <p className="text-sm text-muted-foreground">
               Type to change the page, or select text to bold, colour or
-              highlight it. Edits aren&apos;t saved, and going back drops them.
+              highlight it.
             </p>
-            <button
-              type="button"
-              onClick={() => setIsCustomizing(false)}
-              className={`${secondaryButtonClass} self-start`}
-            >
-              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-              Back to options
-            </button>
+            <p className="text-sm text-muted-foreground">
+              The settings are locked in. Edits aren&apos;t saved — leaving or
+              reloading the page drops them.
+            </p>
           </SidebarSection>
         ) : (
           <>
@@ -235,6 +271,9 @@ export function EventSheet({ eventId }: EventSheetProps) {
                   setEventShown({ ...eventShown, [part]: isOn })
                 }}
               />
+              {isEventOn('artists') && artists.length > 1 ? (
+                <PrintArtistOrder artists={artists} onMove={moveArtist} />
+              ) : null}
             </SidebarSection>
 
             <SidebarSection
@@ -261,8 +300,9 @@ export function EventSheet({ eventId }: EventSheetProps) {
                 Customize
               </button>
               <p className="text-xs text-muted-foreground">
-                Turns the sheet into a page you can type on and style.
-                Songs&apos; QR codes aren&apos;t included.
+                Locks in these settings and turns the sheet into a page you can
+                type on and style. There&apos;s no going back to the settings,
+                and edits aren&apos;t saved.
               </p>
             </SidebarSection>
           </>
@@ -289,131 +329,59 @@ export function EventSheet({ eventId }: EventSheetProps) {
           >
             <div ref={measureRef}>
               <div ref={contentRef}>
-                {cover}
-                {isCustomizing ? (
-                  <div className="relative">
-                    {isEventOn('qr') && origin ? (
-                      <QRCodeSVG
-                        value={eventUrl}
-                        size={80}
-                        marginSize={0}
-                        bgColor="#fff"
-                        fgColor="#111"
-                        title={`Open ${name}`}
-                        className="absolute top-0 right-0"
-                      />
-                    ) : null}
-                    <PrintEditor
-                      widthPx={COLUMN_WIDTH_PX[columns]}
-                      className={`${
-                        isEventOn('qr')
-                          ? '[&_.ProseMirror>:nth-child(-n+2)]:pr-24'
-                          : ''
-                      } ${
-                        columns === 2
-                          ? '[&_.ProseMirror]:columns-2 [&_.ProseMirror]:gap-x-[0.4in] [&_.ProseMirror]:[column-rule:1px_solid_#ddd]'
-                          : ''
-                      }`}
-                      build={({ parseMarkdown, widthCh }) => {
-                        const heading = eventHeadingDoc({
-                          name: isEventOn('name') ? name : null,
-                          details: isEventOn('details') ? details : null,
+                <PrintEditor
+                  widthPx={COLUMN_WIDTH_PX[columns]}
+                  isEditable={isCustomizing}
+                  buildKey={JSON.stringify({
+                    eventShown,
+                    artistOrder,
+                    songShown,
+                    columns,
+                    origin,
+                    updatedAt: event.dataUpdatedAt,
+                  })}
+                  build={({ parseMarkdown, widthCh }) => {
+                    return eventDoc({
+                      coverUrl: isEventOn('cover') ? coverUrl : null,
+                      name: isEventOn('name') ? name : null,
+                      details: isEventOn('details') ? details : null,
+                      description: isEventOn('description')
+                        ? description
+                        : null,
+                      artists: isEventOn('artists')
+                        ? {
+                            artists,
+                            isPhotoShown: isEventOn('artistPhotos'),
+                            isLinkShown: isEventOn('artistLinks'),
+                          }
+                        : null,
+                      // TODO: a public event page, so the code works for
+                      // people not signed in.
+                      qrUrl:
+                        isEventOn('qr') && origin
+                          ? `${origin}/events/${eventId}`
+                          : null,
+                      columns,
+                      songs: printed.map(({ id, song, capo }) => {
+                        return songDoc({
+                          song,
+                          capo,
+                          shown: songShown,
+                          songUrl: `${origin}/songs/${id}`,
+                          level: 2,
+                          widthCh,
+                          parseMarkdown,
                         })
-                        return [
-                          ...heading,
-                          ...(isEventOn('description') && description
-                            ? parseMarkdown(description)
-                            : []),
-                          ...(heading.length > 0
-                            ? [
-                                {
-                                  type: 'horizontalRule',
-                                  attrs: { wide: true },
-                                },
-                              ]
-                            : []),
-                          ...printed.flatMap(({ song, capo }, i) => [
-                            ...(i > 0 ? [{ type: 'horizontalRule' }] : []),
-                            ...songDoc({
-                              song,
-                              capo,
-                              shown: songShown,
-                              level: 2,
-                              widthCh,
-                              parseMarkdown,
-                            }),
-                          ]),
-                        ]
-                      }}
-                    />
-                  </div>
-                ) : (
-                  <>
-                    {isEventOn('name') ||
-                    isEventOn('details') ||
-                    isEventOn('description') ||
-                    isEventOn('qr') ? (
-                      <header className="mb-4 flex items-start gap-4 border-b border-[#bbb] pb-3">
-                        <div className="min-w-0 flex-1">
-                          {isEventOn('name') ? (
-                            <h1 className="text-3xl font-bold tracking-tight">
-                              {name}
-                            </h1>
-                          ) : null}
-                          {isEventOn('details') ? (
-                            <p className="mt-1 text-[#555]">{details}</p>
-                          ) : null}
-                          {isEventOn('description') && description ? (
-                            <div className="mt-2 text-[15px]">
-                              <MarkdownEditor
-                                readOnly
-                                value={description}
-                                className=""
-                              />
-                            </div>
-                          ) : null}
-                        </div>
-                        {isEventOn('qr') && origin ? (
-                          <QRCodeSVG
-                            value={eventUrl}
-                            size={80}
-                            marginSize={0}
-                            bgColor="#fff"
-                            fgColor="#111"
-                            title={`Open ${name}`}
-                            className="shrink-0"
-                          />
-                        ) : null}
-                      </header>
-                    ) : null}
-
-                    {songs.length === 0 ? (
-                      <p className="text-[#555] print:hidden">
-                        No songs chosen for this event yet.
-                      </p>
-                    ) : null}
-
-                    <div
-                      style={{ columnCount: columns }}
-                      className="gap-x-[0.4in] [column-rule:1px_solid_#ddd]"
-                    >
-                      {printed.map(({ id, song, capo }) => (
-                        <section
-                          key={id}
-                          className="mb-4 break-inside-avoid border-b border-[#ddd] pb-4 last:mb-0 last:border-b-0 last:pb-0"
-                        >
-                          <PrintedSong
-                            song={song}
-                            capo={capo}
-                            shown={songShown}
-                            songUrl={`${origin}/songs/${id}`}
-                            level={2}
-                          />
-                        </section>
-                      ))}
-                    </div>
-                  </>
-                )}
+                      }),
+                      parseMarkdown,
+                    })
+                  }}
+                />
+                {songs.length === 0 ? (
+                  <p className="text-[#555] print:hidden">
+                    No songs chosen for this event yet.
+                  </p>
+                ) : null}
               </div>
             </div>
           </div>
@@ -421,6 +389,21 @@ export function EventSheet({ eventId }: EventSheetProps) {
       </div>
     </div>
   )
+}
+
+/** `items` in the order of `ids`; any not in it (added since) go last, as
+ * they came. */
+function inOrder<Item extends { id: string }>(args: {
+  items: Item[]
+  ids: string[] | null
+}): Item[] {
+  const { items, ids } = args
+  if (!ids) return items
+  const rank = (item: Item) => {
+    const at = ids.indexOf(item.id)
+    return at === -1 ? ids.length : at
+  }
+  return items.toSorted((a, b) => rank(a) - rank(b))
 }
 
 interface SidebarSectionProps {

@@ -3,6 +3,7 @@ import { Mail } from 'lucide-react'
 import { PRODUCT_DESCRIPTION, PRODUCT_NAME, X_HANDLE } from '@/lib/brand'
 
 import { CopyLinkButton } from './copy-link-button'
+import { InstagramShareButton } from './instagram-share-button'
 
 // Brand marks from simple-icons (lucide ships no brand icons).
 const X_PATH =
@@ -12,33 +13,63 @@ const LINKEDIN_PATH =
 const FACEBOOK_PATH =
   'M9.101 23.691v-7.98H6.627v-3.667h2.474v-1.58c0-4.085 1.848-5.978 5.858-5.978.401 0 .955.042 1.468.103a8.68 8.68 0 0 1 1.141.195v3.325a8.623 8.623 0 0 0-.653-.036 26.805 26.805 0 0 0-.733-.009c-.707 0-1.259.096-1.675.309a1.686 1.686 0 0 0-.679.622c-.258.42-.374.995-.374 1.752v1.297h3.919l-.386 2.103-.287 1.564h-3.246v8.245C19.396 23.238 24 18.179 24 12.044c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.628 3.874 10.35 9.101 11.647Z'
 
+export type ShareNetwork =
+  'x' | 'linkedin' | 'facebook' | 'instagram' | 'email' | 'copy'
+
+const DEFAULT_NETWORKS: readonly ShareNetwork[] = [
+  'x',
+  'linkedin',
+  'facebook',
+  'email',
+  'copy',
+]
+
 export type ShareLinksProps = {
+  /** Which buttons to show, in order; defaults to X, LinkedIn, Facebook, email, copy. */
+  networks?: readonly ShareNetwork[]
   /** Absolute URL to share. */
   url: string
+  /** The post's text and email subject; defaults to the product's. */
+  title?: string
+  text?: string
 }
 
-/** "Share this" icons: X, LinkedIn, Facebook, email and copy link. */
-export function ShareLinks({ url }: ShareLinksProps) {
-  const text = `${PRODUCT_NAME} — ${PRODUCT_DESCRIPTION}`
+/** "Share this" icons for the chosen networks. */
+export function ShareLinks({
+  networks = DEFAULT_NETWORKS,
+  url,
+  title = PRODUCT_NAME,
+  text = `${PRODUCT_NAME} — ${PRODUCT_DESCRIPTION}`,
+}: ShareLinksProps) {
   const xParams = new URLSearchParams({ url, text })
   if (X_HANDLE) xParams.set('via', X_HANDLE.replace(/^@/, ''))
-  const links = [
-    {
-      label: 'Share on X',
-      href: `https://x.com/intent/post?${xParams}`,
-      path: X_PATH,
-    },
-    {
-      label: 'Share on LinkedIn',
-      href: `https://www.linkedin.com/sharing/share-offsite/?${new URLSearchParams({ url })}`,
-      path: LINKEDIN_PATH,
-    },
-    {
-      label: 'Share on Facebook',
-      href: `https://www.facebook.com/sharer/sharer.php?${new URLSearchParams({ u: url })}`,
-      path: FACEBOOK_PATH,
-    },
-  ]
+  const links = (
+    [
+      {
+        network: 'x',
+        label: 'Share on X',
+        href: `https://x.com/intent/post?${xParams}`,
+        path: X_PATH,
+      },
+      {
+        network: 'linkedin',
+        label: 'Share on LinkedIn',
+        href: `https://www.linkedin.com/sharing/share-offsite/?${new URLSearchParams({ url })}`,
+        path: LINKEDIN_PATH,
+      },
+      {
+        network: 'facebook',
+        label: 'Share on Facebook',
+        href: `https://www.facebook.com/sharer/sharer.php?${new URLSearchParams({ u: url })}`,
+        path: FACEBOOK_PATH,
+      },
+    ] satisfies {
+      network: ShareNetwork
+      label: string
+      href: string
+      path: string
+    }[]
+  ).filter((link) => networks.includes(link.network))
   const iconClass =
     'text-muted-foreground hover:text-foreground hover:bg-muted rounded-md p-2 transition-colors'
 
@@ -64,15 +95,22 @@ export function ShareLinks({ url }: ShareLinksProps) {
           </svg>
         </a>
       ))}
-      <a
-        href={`mailto:?${new URLSearchParams({ subject: PRODUCT_NAME, body: `${text}\n\n${url}` }).toString().replaceAll('+', '%20')}`}
-        aria-label="Share by email"
-        title="Share by email"
-        className={iconClass}
-      >
-        <Mail className="size-4" aria-hidden="true" />
-      </a>
-      <CopyLinkButton url={url} className={iconClass} />
+      {networks.includes('instagram') ? (
+        <InstagramShareButton url={url} className={iconClass} />
+      ) : null}
+      {networks.includes('email') ? (
+        <a
+          href={`mailto:?${new URLSearchParams({ subject: title, body: `${text}\n\n${url}` }).toString().replaceAll('+', '%20')}`}
+          aria-label="Share by email"
+          title="Share by email"
+          className={iconClass}
+        >
+          <Mail className="size-4" aria-hidden="true" />
+        </a>
+      ) : null}
+      {networks.includes('copy') ? (
+        <CopyLinkButton url={url} className={iconClass} />
+      ) : null}
     </div>
   )
 }

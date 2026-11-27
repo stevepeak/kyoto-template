@@ -13,6 +13,7 @@ export type {
   LyricLine,
   LyricSheet,
   PianoVoicings,
+  ShareImage,
   SongMediaKind,
   Stroke,
   StrokeDirection,

@@ -4,18 +4,18 @@ import { FormatButton } from './format-button'
 
 interface SwatchRowProps {
   label: string
-  colors: ReadonlyArray<{ name: string; value: string }>
-  /** The selection's colour, or `null` when it has none. */
+  options: ReadonlyArray<{ name: string; value: string }>
+  /** The selection's value, or `null` when it has none. */
   current: string | null
-  onPick: (color: string) => void
+  onPick: (value: string) => void
   onClear: () => void
-  renderSwatch: (color: string) => ReactNode
+  renderSwatch: (value: string) => ReactNode
 }
 
-/** A "none" button followed by one button per colour. */
+/** A "none" button followed by one button per option, e.g. a colour. */
 export function SwatchRow({
   label,
-  colors,
+  options,
   current,
   onPick,
   onClear,
@@ -30,14 +30,14 @@ export function SwatchRow({
       >
         <span className="text-sm">∅</span>
       </FormatButton>
-      {colors.map((color) => (
+      {options.map((option) => (
         <FormatButton
-          key={color.value}
-          label={`${label}: ${color.name}`}
-          isActive={current === color.value}
-          onClick={() => onPick(color.value)}
+          key={option.value}
+          label={`${label}: ${option.name}`}
+          isActive={current === option.value}
+          onClick={() => onPick(option.value)}
         >
-          {renderSwatch(color.value)}
+          {renderSwatch(option.value)}
         </FormatButton>
       ))}
     </div>

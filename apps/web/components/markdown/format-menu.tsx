@@ -27,27 +27,34 @@ const HIGHLIGHT_COLORS = [
   { name: 'Purple', value: '#c084fc66' },
 ] as const
 
-/** The selection's colours; parsed spans carry '' for one they don't set. */
+/** A non-empty string, else `null`. */
+function textOf(value: unknown): string | null {
+  return typeof value === 'string' && value ? value : null
+}
+
+/** The selection's styles; parsed spans carry '' for one they don't set. */
 function styleOf(attrs: Record<string, unknown>): {
   color: string | null
   backgroundColor: string | null
+  fontSize: string | null
 } {
-  const { color, backgroundColor } = attrs
   return {
-    color: typeof color === 'string' && color ? color : null,
-    backgroundColor:
-      typeof backgroundColor === 'string' && backgroundColor
-        ? backgroundColor
-        : null,
+    color: textOf(attrs.color),
+    backgroundColor: textOf(attrs.backgroundColor),
+    fontSize: textOf(attrs.fontSize),
   }
 }
 
 interface FormatMenuProps {
   editor: Editor
+  /** Offers these text sizes, e.g. `13px`. The editor needs the `FontSize`
+   * extension for them. */
+  fontSizes?: ReadonlyArray<{ name: string; value: string }>
 }
 
-/** Appears over selected text: marks, text colour and highlight. */
-export function FormatMenu({ editor }: FormatMenuProps) {
+/** Appears over selected text: marks, text colour, highlight and (when
+ * offered) size. */
+export function FormatMenu({ editor, fontSizes }: FormatMenuProps) {
   const state = useEditorState({
     editor,
     selector: ({ editor: current }) => ({
@@ -96,7 +103,7 @@ export function FormatMenu({ editor }: FormatMenuProps) {
       </div>
       <SwatchRow
         label="Text color"
-        colors={TEXT_COLORS}
+        options={TEXT_COLORS}
         current={state.color}
         onPick={(color) => editor.chain().focus().setColor(color).run()}
         onClear={() => editor.chain().focus().unsetColor().run()}
@@ -108,7 +115,7 @@ export function FormatMenu({ editor }: FormatMenuProps) {
       />
       <SwatchRow
         label="Highlight"
-        colors={HIGHLIGHT_COLORS}
+        options={HIGHLIGHT_COLORS}
         current={state.backgroundColor}
         onPick={(color) => {
           return editor.chain().focus().setBackgroundColor(color).run()
@@ -121,6 +128,24 @@ export function FormatMenu({ editor }: FormatMenuProps) {
           />
         )}
       />
+      {fontSizes ? (
+        <SwatchRow
+          label="Text size"
+          options={fontSizes}
+          current={state.fontSize}
+          onPick={(size) => editor.chain().focus().setFontSize(size).run()}
+          onClear={() => editor.chain().focus().unsetFontSize().run()}
+          renderSwatch={(size) => (
+            // Capped so the biggest still fits its button.
+            <span
+              className="leading-none font-semibold"
+              style={{ fontSize: `min(${size}, 18px)` }}
+            >
+              A
+            </span>
+          )}
+        />
+      ) : null}
     </BubbleMenu>
   )
 }

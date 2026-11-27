@@ -18,7 +18,8 @@ type ArtistLinksValues = {
   websiteUrl: string | null
 }
 
-const LINKS: LinkSpec<keyof ArtistLinksValues>[] = [
+/** Also the public page's read-only pills. */
+export const ARTIST_LINKS: LinkSpec<keyof ArtistLinksValues>[] = [
   {
     field: 'instagramUrl',
     name: 'Instagram',
@@ -68,7 +69,7 @@ export function ArtistLinks({
 }: ArtistLinksProps): ReactElement {
   return (
     <LinkPills
-      specs={LINKS}
+      specs={ARTIST_LINKS}
       values={values}
       onChange={(patch) => onChange(patch)}
     />

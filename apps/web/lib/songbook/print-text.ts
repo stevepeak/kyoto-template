@@ -9,7 +9,8 @@ export type SegStyle = 'chord' | 'pronunciation' | 'note' | 'muted'
 /** A run of text in one style; `null` is plain. */
 export type Seg = { text: string; style: SegStyle | null }
 type RowKind = 'chords' | 'words' | 'pronunciation' | 'alt'
-export type TextRow = { kind: RowKind; segs: Seg[] }
+/** `isRepeat` rows are a block sung again, printed once with a bar. */
+export type TextRow = { kind: RowKind; segs: Seg[]; isRepeat?: boolean }
 
 /** Which parts of a line are printed, and how. */
 export type LineShown = {
@@ -141,12 +142,7 @@ function unitRows(args: { unit: PrintUnit; shown: LineShown }): TextRow[] {
   const isBlock = unit.lines.length > 1 && unit.times > 1
   return unit.lines.flatMap((line) => {
     return lineRows({ line, shown }).map((row) => {
-      return isBlock
-        ? {
-            ...row,
-            segs: [{ text: '│ ', style: 'muted' as const }, ...row.segs],
-          }
-        : row
+      return isBlock ? { ...row, isRepeat: true } : row
     })
   })
 }

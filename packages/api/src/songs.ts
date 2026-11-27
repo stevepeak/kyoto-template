@@ -51,7 +51,7 @@ export const lyricSheetSchema = z.object({
 })
 
 /** Piano voicings by chord name: MIDI notes, low to high (A0–C8). */
-const pianoVoicingsSchema = z
+export const pianoVoicingsSchema = z
   .record(
     z.string().trim().min(1).max(20),
     z.array(z.number().int().min(21).max(108)).min(1).max(8),

@@ -6,6 +6,8 @@ interface ToggleSwitchProps {
   label: string
   isOn: boolean
   isDisabled?: boolean
+  /** Indented, as a sub-option of the switch above. */
+  isNested?: boolean
   onChange: (isOn: boolean) => void
 }
 
@@ -14,6 +16,7 @@ export function ToggleSwitch({
   label,
   isOn,
   isDisabled = false,
+  isNested = false,
   onChange,
 }: ToggleSwitchProps) {
   return (
@@ -23,7 +26,7 @@ export function ToggleSwitch({
       aria-checked={isOn}
       disabled={isDisabled}
       onClick={() => onChange(!isOn)}
-      className="group flex w-full items-center justify-between gap-3 rounded-md px-2 py-1.5 text-left text-sm transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
+      className={`group flex w-full items-center justify-between gap-3 rounded-md py-1.5 pr-2 ${isNested ? 'pl-6' : 'pl-2'} text-left text-sm transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent`}
     >
       <span className={isOn ? 'text-foreground' : 'text-muted-foreground'}>
         {label}

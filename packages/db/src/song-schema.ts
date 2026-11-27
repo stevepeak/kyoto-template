@@ -124,6 +124,9 @@ export const song = sqliteTable(
   (t) => [index('song_user_title_idx').on(t.userId, t.title)],
 )
 
+export const SHARE_IMAGES = ['cover', 'card'] as const
+export type ShareImage = (typeof SHARE_IMAGES)[number]
+
 /** A gathering (kirtan, circle, class) with an ordered list of songs. */
 export const event = sqliteTable(
   'event',
@@ -157,9 +160,51 @@ export const event = sqliteTable(
     mapsTitle: text('maps_title'),
     youtubeTitle: text('youtube_title'),
     venmoTitle: text('venmo_title'),
+    /** Anyone with the link can see the public page (`/e/<id>`). */
+    isLive: integer('is_live', { mode: 'boolean' }).notNull().default(false),
+    /** The public page lists the songs, in playing order. */
+    showSongs: integer('show_songs', { mode: 'boolean' })
+      .notNull()
+      .default(false),
+    /** Visitors can RSVP from the public page, joining the user's fans. */
+    isRsvpOpen: integer('is_rsvp_open', { mode: 'boolean' })
+      .notNull()
+      .default(true),
+    /** The public page says how many have RSVP'd. */
+    showRsvpCount: integer('show_rsvp_count', { mode: 'boolean' })
+      .notNull()
+      .default(false),
+    // Link previews (og/twitter tags); `null` falls back to the name and
+    // description.
+    shareTitle: text('share_title'),
+    shareDescription: text('share_description'),
+    /** The link-preview image: the cover, or a card drawn from the details. */
+    shareImage: text('share_image', { enum: SHARE_IMAGES })
+      .notNull()
+      .default('cover'),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
   },
   (t) => [index('event_user_idx').on(t.userId)],
+)
+
+/** A fan who said they're coming to an event, from its public page. */
+export const eventRsvp = sqliteTable(
+  'event_rsvp',
+  {
+    eventId: text('event_id')
+      .notNull()
+      .references(() => event.id, { onDelete: 'cascade' }),
+    fanId: text('fan_id')
+      .notNull()
+      .references(() => fan.id, { onDelete: 'cascade' }),
+    /** How many are coming, counting the fan. */
+    guests: integer('guests').notNull().default(1),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.eventId, t.fanId] }),
+    index('event_rsvp_fan_idx').on(t.fanId),
+  ],
 )
 
 /** The songs chosen for an event, in playing order. */

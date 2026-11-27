@@ -42,6 +42,13 @@ export function EventView({ eventId }: EventViewProps): ReactElement {
         mapsTitle: fields.mapsTitle,
         youtubeTitle: fields.youtubeTitle,
         venmoTitle: fields.venmoTitle,
+        isLive: fields.isLive,
+        showSongs: fields.showSongs,
+        isRsvpOpen: fields.isRsvpOpen,
+        showRsvpCount: fields.showRsvpCount,
+        shareTitle: fields.shareTitle,
+        shareDescription: fields.shareDescription,
+        shareImage: fields.shareImage,
         songs: songs.map((song) => ({
           songId: song.id,
           note: song.note ?? '',

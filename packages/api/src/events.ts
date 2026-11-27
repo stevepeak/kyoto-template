@@ -15,6 +15,11 @@ export const MAX_EVENT_SONGS = 25
 /** Artists per event; 3 bound parameters per inserted row. */
 export const MAX_EVENT_ARTISTS = 30
 
+/** Longer than this and Facebook, X and iMessage cut the preview anyway.
+ * `event-share-menu.tsx` mirrors these. */
+const SHARE_TITLE_MAX = 100
+const SHARE_DESCRIPTION_MAX = 300
+
 const eventFields = z.object({
   name: z.string().trim().min(1).max(200),
   /** One emoji; a flag or family sequence runs to a couple dozen units. */
@@ -33,6 +38,15 @@ const eventFields = z.object({
   mapsTitle: optionalText(80).default(null),
   youtubeTitle: optionalText(80).default(null),
   venmoTitle: optionalText(80).default(null),
+  /** The public page (`/e/<id>`) is up. */
+  isLive: z.boolean().default(false),
+  showSongs: z.boolean().default(false),
+  isRsvpOpen: z.boolean().default(true),
+  showRsvpCount: z.boolean().default(false),
+  /** Link-preview overrides; `null` uses the name and description. */
+  shareTitle: optionalText(SHARE_TITLE_MAX).default(null),
+  shareDescription: optionalText(SHARE_DESCRIPTION_MAX).default(null),
+  shareImage: z.enum(schema.SHARE_IMAGES).default('cover'),
 })
 
 /** Every event field optional, for a patch. */
@@ -95,6 +109,13 @@ export const eventsRouter = router({
         mapsTitle: schema.event.mapsTitle,
         youtubeTitle: schema.event.youtubeTitle,
         venmoTitle: schema.event.venmoTitle,
+        isLive: schema.event.isLive,
+        showSongs: schema.event.showSongs,
+        isRsvpOpen: schema.event.isRsvpOpen,
+        showRsvpCount: schema.event.showRsvpCount,
+        shareTitle: schema.event.shareTitle,
+        shareDescription: schema.event.shareDescription,
+        shareImage: schema.event.shareImage,
       })
       .from(schema.event)
       .where(
@@ -128,6 +149,11 @@ export const eventsRouter = router({
         id: schema.artist.id,
         name: schema.artist.name,
         photoUrl: schema.artist.photoUrl,
+        instagramUrl: schema.artist.instagramUrl,
+        facebookUrl: schema.artist.facebookUrl,
+        youtubeUrl: schema.artist.youtubeUrl,
+        spotifyUrl: schema.artist.spotifyUrl,
+        websiteUrl: schema.artist.websiteUrl,
       })
       .from(schema.eventArtist)
       .innerJoin(
@@ -136,10 +162,23 @@ export const eventsRouter = router({
       )
       .where(eq(schema.eventArtist.eventId, event.id))
       .orderBy(asc(schema.eventArtist.position))
+    const rsvps = await ctx.db
+      .select({
+        fanId: schema.fan.id,
+        name: schema.fan.name,
+        email: schema.fan.email,
+        phone: schema.fan.phone,
+        guests: schema.eventRsvp.guests,
+      })
+      .from(schema.eventRsvp)
+      .innerJoin(schema.fan, eq(schema.eventRsvp.fanId, schema.fan.id))
+      .where(eq(schema.eventRsvp.eventId, event.id))
+      .orderBy(asc(schema.eventRsvp.createdAt))
     // JSON columns are only asserted by Drizzle; check what came back.
     return {
       ...event,
       artists,
+      rsvps,
       songs: songs.map((song) => ({
         ...song,
         lyrics: lyricSheetSchema.nullable().parse(song.lyrics),

@@ -6,12 +6,18 @@ import {
   ArrowUp,
   ImagePlus,
   Music,
-  Printer,
   X,
 } from 'lucide-react'
 import Link from 'next/link'
-import { type ReactElement, useLayoutEffect, useRef, useState } from 'react'
+import {
+  type ReactElement,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 
+import { PublicEventPreview } from '@/components/public-event/public-event-preview'
 import { EmptyState } from '@/components/states'
 import { trpc } from '@/lib/trpc'
 
@@ -21,9 +27,13 @@ import { EventArtists } from './event-artists'
 import { EventDescription } from './event-description'
 import { EventIconPicker } from './event-icon-picker'
 import { EventLinks } from './event-links'
+import { EventRsvps } from './event-rsvps'
+import { EventShareMenu } from './event-share-menu'
 import { EventSongNote } from './event-song-note'
+import { type EventTab, EventTabs } from './event-tabs'
 import { ItemPicker } from './item-picker'
 import { SaveStatus } from './save-status'
+import { SlidingToggle } from './sliding-toggle'
 import { type EventDoc, useEventAutosave } from './use-event-autosave'
 import { useImageUpload } from './use-image-upload'
 import {
@@ -33,6 +43,11 @@ import {
 } from './use-undo-history'
 
 const NAME_MAX = 200
+
+const VIEW_AS = [
+  { value: 'edit', label: 'Edit' },
+  { value: 'public', label: 'Public' },
+] as const
 
 const iconButtonClass =
   'rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-30'
@@ -95,7 +110,12 @@ export function EventEditor({
     endpoint: `/api/events/${eventId}/cover`,
     initialUrl: initialCoverUrl,
     noun: 'cover',
-    onChange: () => utils.events.invalidate(),
+    onChange: () => {
+      return Promise.all([
+        utils.events.invalidate(),
+        utils.publicEvents.invalidate(),
+      ])
+    },
   })
   const {
     state: doc,
@@ -113,6 +133,10 @@ export function EventEditor({
   ) => {
     change((d) => ({ ...d, songs: update(d.songs) }), options)
   }
+  // Swaps the editor for the public page, as visitors see it.
+  const [isPreview, setIsPreview] = useState(false)
+  const [tab, setTab] = useState<EventTab>('songs')
+  const formId = useId()
   const problem = nameProblem(doc.name)
   const { isDirty, hasFailed, saveNow } = useEventAutosave({
     eventId,
@@ -152,13 +176,7 @@ export function EventEditor({
   }
 
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault()
-        saveNow()
-      }}
-      className="flex flex-col gap-6"
-    >
+    <div className="flex flex-col gap-6">
       {/* Page bar, as on the song page: sticks to the top of the scrolling
           pane, spanning `main`'s padding edge to edge. */}
       <div className="sticky top-0 z-10 -mx-6 -mt-10 flex flex-wrap items-center gap-2 border-b border-border bg-background px-6 py-3 md:-mx-8 md:px-8">
@@ -178,309 +196,339 @@ export function EventEditor({
         <div className="flex items-center gap-2">
           <ChangeList changes={changes} />
           <SaveStatus
+            form={formId}
             isDirty={isDirty}
             problem={problem}
             hasFailed={hasFailed}
           />
-          <Link
-            href={`/events/${eventId}/sheet`}
-            aria-label="Printable sheet"
-            title="Printable sheet"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-          >
-            <Printer className="h-4 w-4" aria-hidden="true" />
-          </Link>
+          <EventShareMenu
+            eventId={eventId}
+            values={doc}
+            coverUrl={cover.url}
+            onChange={set}
+          />
+          <SlidingToggle
+            label="View as"
+            options={VIEW_AS}
+            value={isPreview ? 'public' : 'edit'}
+            onChange={(view) => setIsPreview(view === 'public')}
+          />
           <EventActionsMenu eventId={eventId} />
         </div>
       </div>
 
-      {cover.url ? (
-        <div className="group/cover relative -mx-6 -mt-6 h-48 bg-muted md:-mx-8 md:h-56">
-          <img src={cover.url} alt="" className="h-full w-full object-cover" />
-          <div className="absolute right-4 bottom-3 flex gap-1.5 group-focus-within/cover:opacity-100 group-hover/cover:opacity-100 md:opacity-0">
-            <button
-              type="button"
-              disabled={cover.isPending}
-              onClick={cover.pick}
-              className={coverButtonClass}
-            >
-              Change cover
-            </button>
-            <button
-              type="button"
-              disabled={cover.isPending}
-              onClick={() => void cover.remove()}
-              className={coverButtonClass}
-            >
-              Remove
-            </button>
-          </div>
-        </div>
-      ) : null}
-
-      <header className="group/header flex flex-col gap-2">
-        {doc.icon ? (
-          // Over the cover's bottom edge, as in Notion.
-          <div className={cover.url ? 'relative -mt-14' : undefined}>
-            <EventIconPicker
-              icon={doc.icon}
-              onChange={({ icon }) => {
-                set(
-                  { icon },
-                  { label: icon ? 'Changed the icon' : 'Removed the icon' },
-                )
-              }}
+      {isPreview ? <PublicEventPreview eventId={eventId} /> : null}
+      {/* Hidden, not unmounted, so the editor keeps its place and text.
+          The preview sits outside it: its RSVP form can't nest in this one. */}
+      <form
+        id={formId}
+        onSubmit={(e) => {
+          e.preventDefault()
+          saveNow()
+        }}
+        className={isPreview ? 'hidden' : 'contents'}
+      >
+        {cover.url ? (
+          <div className="group/cover relative -mx-6 -mt-6 h-48 bg-muted md:-mx-8 md:h-56">
+            <img
+              src={cover.url}
+              alt=""
+              className="h-full w-full object-cover"
             />
-          </div>
-        ) : null}
-        {!doc.icon || !cover.url ? (
-          // Shown on hover (always on touch screens), as in Notion.
-          <div className="-mx-1.5 flex flex-wrap gap-1 group-focus-within/header:opacity-100 group-hover/header:opacity-100 md:opacity-0">
-            {doc.icon ? null : (
-              <EventIconPicker
-                icon={null}
-                onChange={({ icon }) => {
-                  set({ icon }, { label: 'Added an icon' })
-                }}
-              />
-            )}
-            {cover.url ? null : (
+            <div className="absolute right-4 bottom-3 flex gap-1.5 group-focus-within/cover:opacity-100 group-hover/cover:opacity-100 md:opacity-0">
               <button
                 type="button"
                 disabled={cover.isPending}
                 onClick={cover.pick}
-                className={pageButtonClass}
+                className={coverButtonClass}
               >
-                <ImagePlus className="h-4 w-4" aria-hidden="true" />
-                {cover.isPending ? 'Uploading…' : 'Add cover'}
+                Change cover
               </button>
-            )}
+              <button
+                type="button"
+                disabled={cover.isPending}
+                onClick={() => void cover.remove()}
+                className={coverButtonClass}
+              >
+                Remove
+              </button>
+            </div>
           </div>
         ) : null}
-        <h1
-          ref={nameRef}
-          contentEditable="plaintext-only"
-          suppressContentEditableWarning
-          role="textbox"
-          {...undoable}
-          aria-label="Event name"
-          data-placeholder="Untitled event"
-          onInput={(e) => {
+
+        <header className="group/header flex flex-col gap-2">
+          {doc.icon ? (
+            // Over the cover's bottom edge, as in Notion.
+            <div className={cover.url ? 'relative -mt-14' : undefined}>
+              <EventIconPicker
+                icon={doc.icon}
+                onChange={({ icon }) => {
+                  set(
+                    { icon },
+                    { label: icon ? 'Changed the icon' : 'Removed the icon' },
+                  )
+                }}
+              />
+            </div>
+          ) : null}
+          {!doc.icon || !cover.url ? (
+            // Shown on hover (always on touch screens), as in Notion.
+            <div className="-mx-1.5 flex flex-wrap gap-1 group-focus-within/header:opacity-100 group-hover/header:opacity-100 md:opacity-0">
+              {doc.icon ? null : (
+                <EventIconPicker
+                  icon={null}
+                  onChange={({ icon }) => {
+                    set({ icon }, { label: 'Added an icon' })
+                  }}
+                />
+              )}
+              {cover.url ? null : (
+                <button
+                  type="button"
+                  disabled={cover.isPending}
+                  onClick={cover.pick}
+                  className={pageButtonClass}
+                >
+                  <ImagePlus className="h-4 w-4" aria-hidden="true" />
+                  {cover.isPending ? 'Uploading…' : 'Add cover'}
+                </button>
+              )}
+            </div>
+          ) : null}
+          <h1
+            ref={nameRef}
+            contentEditable="plaintext-only"
+            suppressContentEditableWarning
+            role="textbox"
+            {...undoable}
+            aria-label="Event name"
+            data-placeholder="Untitled event"
+            onInput={(e) => {
+              set(
+                { name: e.currentTarget.textContent ?? '' },
+                { label: 'Edited the name', group: 'name' },
+              )
+            }}
+            onKeyDown={(e) => {
+              // Single line: Enter is done.
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                e.currentTarget.blur()
+              }
+            }}
+            className="text-3xl font-semibold tracking-tight text-foreground outline-none empty:before:text-muted-foreground empty:before:content-[attr(data-placeholder)]"
+          >
+            {initialName}
+          </h1>
+          <div className="-mx-1.5 flex flex-wrap items-center gap-x-1 text-sm">
+            <input
+              type="date"
+              value={doc.date ?? ''}
+              onChange={(e) => {
+                const date = e.target.value || null
+                set(
+                  { date },
+                  {
+                    label: date ? 'Changed the date' : 'Cleared the date',
+                    group: 'date',
+                  },
+                )
+              }}
+              {...undoable}
+              aria-label="Date"
+              // Chrome's calendar icon sits at the end; move it to the start.
+              className={`${detailClass} [&::-webkit-calendar-picker-indicator]:order-first [&::-webkit-calendar-picker-indicator]:ml-0 [&::-webkit-calendar-picker-indicator]:mr-1.5`}
+            />
+            <span className="text-muted-foreground/50" aria-hidden="true">
+              ·
+            </span>
+            <input
+              value={doc.time ?? ''}
+              onChange={(e) => {
+                set(
+                  { time: e.target.value || null },
+                  { label: 'Edited the time', group: 'time' },
+                )
+              }}
+              {...undoable}
+              maxLength={50}
+              placeholder="Add a time"
+              aria-label="Time"
+              className={`${detailClass} field-sizing-content`}
+            />
+            <span className="text-muted-foreground/50" aria-hidden="true">
+              ·
+            </span>
+            <input
+              value={doc.location ?? ''}
+              onChange={(e) => {
+                set(
+                  { location: e.target.value || null },
+                  { label: 'Edited the location', group: 'location' },
+                )
+              }}
+              {...undoable}
+              maxLength={200}
+              placeholder="Add a location"
+              aria-label="Location"
+              className={`${detailClass} field-sizing-content`}
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <EventLinks
+              values={doc}
+              onChange={(patch, label) => set(patch, { label })}
+            />
+          </div>
+        </header>
+
+        <EventArtists
+          artistIds={doc.artistIds}
+          library={artistLibrary}
+          isLibraryEmpty={isArtistLibraryEmpty}
+          onAdd={({ artistId, name }) => {
             set(
-              { name: e.currentTarget.textContent ?? '' },
-              { label: 'Edited the name', group: 'name' },
+              { artistIds: [...doc.artistIds, artistId] },
+              { label: `Booked ${name}` },
             )
           }}
-          onKeyDown={(e) => {
-            // Single line: Enter is done.
-            if (e.key === 'Enter') {
-              e.preventDefault()
-              e.currentTarget.blur()
-            }
+          onRemove={({ artistId, name }) => {
+            set(
+              { artistIds: doc.artistIds.filter((id) => id !== artistId) },
+              { label: `Removed ${name}` },
+            )
           }}
-          className="text-3xl font-semibold tracking-tight text-foreground outline-none empty:before:text-muted-foreground empty:before:content-[attr(data-placeholder)]"
-        >
-          {initialName}
-        </h1>
-        <div className="-mx-1.5 flex flex-wrap items-center gap-x-1 text-sm">
-          <input
-            type="date"
-            value={doc.date ?? ''}
-            onChange={(e) => {
-              const date = e.target.value || null
-              set(
-                { date },
-                {
-                  label: date ? 'Changed the date' : 'Cleared the date',
-                  group: 'date',
-                },
-              )
-            }}
-            {...undoable}
-            aria-label="Date"
-            // Chrome's calendar icon sits at the end; move it to the start.
-            className={`${detailClass} [&::-webkit-calendar-picker-indicator]:order-first [&::-webkit-calendar-picker-indicator]:ml-0 [&::-webkit-calendar-picker-indicator]:mr-1.5`}
-          />
-          <span className="text-muted-foreground/50" aria-hidden="true">
-            ·
-          </span>
-          <input
-            value={doc.time ?? ''}
-            onChange={(e) => {
-              set(
-                { time: e.target.value || null },
-                { label: 'Edited the time', group: 'time' },
-              )
-            }}
-            {...undoable}
-            maxLength={50}
-            placeholder="Add a time"
-            aria-label="Time"
-            className={`${detailClass} field-sizing-content`}
-          />
-          <span className="text-muted-foreground/50" aria-hidden="true">
-            ·
-          </span>
-          <input
-            value={doc.location ?? ''}
-            onChange={(e) => {
-              set(
-                { location: e.target.value || null },
-                { label: 'Edited the location', group: 'location' },
-              )
-            }}
-            {...undoable}
-            maxLength={200}
-            placeholder="Add a location"
-            aria-label="Location"
-            className={`${detailClass} field-sizing-content`}
-          />
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <EventLinks
-            values={doc}
-            onChange={(patch, label) => set(patch, { label })}
-          />
-        </div>
-      </header>
+        />
 
-      <EventArtists
-        artistIds={doc.artistIds}
-        library={artistLibrary}
-        isLibraryEmpty={isArtistLibraryEmpty}
-        onAdd={({ artistId, name }) => {
-          set(
-            { artistIds: [...doc.artistIds, artistId] },
-            { label: `Booked ${name}` },
-          )
-        }}
-        onRemove={({ artistId, name }) => {
-          set(
-            { artistIds: doc.artistIds.filter((id) => id !== artistId) },
-            { label: `Removed ${name}` },
-          )
-        }}
-      />
-
-      <EventDescription
-        value={doc.description}
-        onChange={({ value }) => {
-          set(
-            { description: value },
-            { label: 'Edited the description', group: 'description' },
-          )
-        }}
-      />
-
-      {isLibraryEmpty ? (
-        <p className="text-center text-sm text-muted-foreground">
-          Your songbook is empty —{' '}
-          <Link href="/songs" className="text-primary hover:underline">
-            add a song
-          </Link>{' '}
-          first.
-        </p>
-      ) : (
-        <ItemPicker
-          items={available.map((song) => ({
-            id: song.id,
-            title: song.title,
-            subtitle: song.artist,
-          }))}
-          noun={{ one: 'song', many: 'songs' }}
-          onPick={({ id: songId }) => {
-            setSongs((songs) => [...songs, { songId, note: '' }], {
-              label: `Added ${titleOf(songId)}`,
-            })
+        <EventDescription
+          value={doc.description}
+          onChange={({ value }) => {
+            set(
+              { description: value },
+              { label: 'Edited the description', group: 'description' },
+            )
           }}
-          className="w-full self-center sm:w-80"
         />
-      )}
 
-      {doc.songs.length === 0 ? (
-        <EmptyState
-          icon={Music}
-          title="No songs chosen yet"
-          description="Pick songs above in the order you'll sing them."
+        <EventTabs
+          eventId={eventId}
+          songCount={doc.songs.length}
+          value={tab}
+          onChange={setTab}
         />
-      ) : (
-        <ol className="divide-y divide-border rounded-lg border border-border">
-          {doc.songs.map(({ songId, note }, index) => {
-            const song = songsById.get(songId)
-            const title = titleOf(songId)
-            return (
-              <li key={songId} className="flex items-start gap-3 px-4 py-2.5">
-                <span className="w-5 pt-0.5 text-sm text-muted-foreground tabular-nums">
-                  {index + 1}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <Link
-                    href={`/songs/${songId}`}
-                    className="font-medium text-foreground hover:underline"
+
+        {tab === 'attendees' ? <EventRsvps eventId={eventId} /> : null}
+
+        {tab !== 'songs' ? null : isLibraryEmpty ? (
+          <p className="text-center text-sm text-muted-foreground">
+            Your songbook is empty —{' '}
+            <Link href="/songs" className="text-primary hover:underline">
+              add a song
+            </Link>{' '}
+            first.
+          </p>
+        ) : (
+          <ItemPicker
+            items={available.map((song) => ({
+              id: song.id,
+              title: song.title,
+              subtitle: song.artist,
+            }))}
+            noun={{ one: 'song', many: 'songs' }}
+            onPick={({ id: songId }) => {
+              setSongs((songs) => [...songs, { songId, note: '' }], {
+                label: `Added ${titleOf(songId)}`,
+              })
+            }}
+            className="w-full self-center sm:w-80"
+          />
+        )}
+
+        {tab !== 'songs' ? null : doc.songs.length === 0 ? (
+          <EmptyState
+            icon={Music}
+            title="No songs chosen yet"
+            description="Pick songs above in the order you'll sing them."
+          />
+        ) : (
+          <ol className="divide-y divide-border rounded-lg border border-border">
+            {doc.songs.map(({ songId, note }, index) => {
+              const song = songsById.get(songId)
+              const title = titleOf(songId)
+              return (
+                <li key={songId} className="flex items-start gap-3 px-4 py-2.5">
+                  <span className="w-5 pt-0.5 text-sm text-muted-foreground tabular-nums">
+                    {index + 1}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <Link
+                      href={`/songs/${songId}`}
+                      className="font-medium text-foreground hover:underline"
+                    >
+                      {title}
+                    </Link>
+                    {song?.artist ? (
+                      <span className="ml-2 text-sm text-muted-foreground">
+                        {song.artist}
+                      </span>
+                    ) : null}
+                    <EventSongNote
+                      songTitle={title}
+                      note={note}
+                      onChange={(next) => {
+                        setSongs(
+                          (songs) => {
+                            return songs.map((s) => {
+                              return s.songId === songId
+                                ? { ...s, note: next }
+                                : s
+                            })
+                          },
+                          {
+                            label: `Edited the note on ${title}`,
+                            group: `note:${songId}`,
+                          },
+                        )
+                      }}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    disabled={index === 0}
+                    onClick={() => move(index, -1)}
+                    aria-label={`Move ${title} up`}
+                    className={iconButtonClass}
                   >
-                    {title}
-                  </Link>
-                  {song?.artist ? (
-                    <span className="ml-2 text-sm text-muted-foreground">
-                      {song.artist}
-                    </span>
-                  ) : null}
-                  <EventSongNote
-                    songTitle={title}
-                    note={note}
-                    onChange={(next) => {
+                    <ArrowUp className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={index === doc.songs.length - 1}
+                    onClick={() => move(index, 1)}
+                    aria-label={`Move ${title} down`}
+                    className={iconButtonClass}
+                  >
+                    <ArrowDown className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
                       setSongs(
-                        (songs) => {
-                          return songs.map((s) => {
-                            return s.songId === songId
-                              ? { ...s, note: next }
-                              : s
-                          })
-                        },
-                        {
-                          label: `Edited the note on ${title}`,
-                          group: `note:${songId}`,
-                        },
+                        (songs) => songs.filter((s) => s.songId !== songId),
+                        { label: `Removed ${title}` },
                       )
                     }}
-                  />
-                </div>
-                <button
-                  type="button"
-                  disabled={index === 0}
-                  onClick={() => move(index, -1)}
-                  aria-label={`Move ${title} up`}
-                  className={iconButtonClass}
-                >
-                  <ArrowUp className="h-4 w-4" aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  disabled={index === doc.songs.length - 1}
-                  onClick={() => move(index, 1)}
-                  aria-label={`Move ${title} down`}
-                  className={iconButtonClass}
-                >
-                  <ArrowDown className="h-4 w-4" aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSongs(
-                      (songs) => songs.filter((s) => s.songId !== songId),
-                      { label: `Removed ${title}` },
-                    )
-                  }}
-                  aria-label={`Remove ${title}`}
-                  className={iconButtonClass}
-                >
-                  <X className="h-4 w-4" aria-hidden="true" />
-                </button>
-              </li>
-            )
-          })}
-        </ol>
-      )}
-    </form>
+                    aria-label={`Remove ${title}`}
+                    className={iconButtonClass}
+                  >
+                    <X className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </li>
+              )
+            })}
+          </ol>
+        )}
+      </form>
+    </div>
   )
 }

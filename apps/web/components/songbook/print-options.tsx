@@ -35,6 +35,7 @@ export function PrintOptions<Part extends string>({
               label={labelFor?.(part.id) ?? part.label}
               isOn={isOn(part.id)}
               isDisabled={!isAvailable(part.id)}
+              isNested={part.isNested}
               onChange={(isOn) => onChange({ part: part.id, isOn })}
             />
           ))}

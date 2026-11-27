@@ -104,16 +104,14 @@ describe('runRows', () => {
         }),
       ),
     ).toEqual(['G', 'Ram'])
-    expect(
-      text(
-        runRows({
-          run: [unit([line({ text: 'A' }), line({ text: 'B' })], 2)],
-          shown: SHOWN,
-          join: false,
-          widthCh: 80,
-        }),
-      ),
-    ).toEqual(['│ A', '│ B'])
+    const block = runRows({
+      run: [unit([line({ text: 'A' }), line({ text: 'B' })], 2)],
+      shown: SHOWN,
+      join: false,
+      widthCh: 80,
+    })
+    expect(text(block)).toEqual(['A', 'B'])
+    expect(block.map((row) => row.isRepeat)).toEqual([true, true])
   })
 
   test('joins lines side by side up to the width', () => {

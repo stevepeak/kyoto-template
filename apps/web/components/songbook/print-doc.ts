@@ -15,17 +15,19 @@ import {
   type SegStyle,
 } from '@/lib/songbook/print-text'
 
+import type { PrintRole } from './print-nodes'
 import {
   type PrintableSong,
   type PrintPart,
   type PrintParts,
   songPrintInfo,
 } from './print-song'
+import type { PrintedArtist } from './printed-artists'
 
 /** Turns a song's Markdown (its "about") into the editor's blocks. */
 export type ParseMarkdown = (markdown: string) => JSONContent[]
 
-// The paper's colours, as in `PrintedSong`.
+// The paper's colours.
 const MUTED = '#555'
 const FAINT = '#666'
 
@@ -47,22 +49,31 @@ function text(args: { text: string; style?: SegStyle | null }): JSONContent {
   }
 }
 
-/** A paragraph; `mono` ones keep their spacing so chords line up. */
+/** A paragraph, styled by its `role`. */
 function paragraph(args: {
   content: JSONContent[]
-  mono?: boolean
-  wide?: boolean
+  role?: PrintRole | null
+  repeat?: boolean
 }): JSONContent {
   return {
     type: 'paragraph',
-    attrs: { mono: args.mono ?? false, wide: args.wide ?? false },
+    attrs: { role: args.role ?? null, repeat: args.repeat ?? false },
     // Text nodes can't be empty.
     content: args.content.filter((node) => node.text !== ''),
   }
 }
 
-function monoRow(segs: Seg[]): JSONContent {
-  return paragraph({ mono: true, content: segs.map((seg) => text(seg)) })
+/** A monospace row that keeps its spaces, so chords line up. */
+function monoRow(args: {
+  segs: Seg[]
+  role: PrintRole
+  repeat?: boolean
+}): JSONContent {
+  return paragraph({
+    role: args.role,
+    repeat: args.repeat,
+    content: args.segs.map((seg) => text(seg)),
+  })
 }
 
 function colored(args: { text: string; color: string }): JSONContent {
@@ -87,15 +98,18 @@ function chordListRows(args: {
     return Math.max(name.length, capo > 0 ? shapes[i].length : 0) + 2
   })
   const row = (label: string, names: string[]): JSONContent => {
-    return monoRow([
-      { text: label.padEnd(labelWidth), style: 'muted' },
-      ...(args.showChords
-        ? names.map((name, i) => ({
-            text: name.padEnd(widths[i]),
-            style: 'chord' as const,
-          }))
-        : []),
-    ])
+    return monoRow({
+      role: 'chordList',
+      segs: [
+        { text: label.padEnd(labelWidth), style: 'muted' },
+        ...(args.showChords
+          ? names.map((name, i) => ({
+              text: name.padEnd(widths[i]),
+              style: 'chord' as const,
+            }))
+          : []),
+      ],
+    })
   }
   return [
     ...(args.showChords ? [row('Chords', chords)] : []),
@@ -130,13 +144,19 @@ function lyricBlocks(args: {
       section && args.showSections
         ? [
             paragraph({
-              content: [text({ text: section.toUpperCase(), style: 'muted' })],
+              role: 'section',
+              content: [colored({ text: section, color: FAINT })],
             }),
           ]
         : []
     if (isBlank(first)) {
       // A blank line keeps verses apart, but only when it has no words.
-      return [...label, ...(firstText.trim() ? [] : [monoRow([])])]
+      return [
+        ...label,
+        ...(firstText.trim()
+          ? []
+          : [paragraph({ role: 'blank', content: [] })]),
+      ]
     }
     const rows = runRows({
       run,
@@ -144,20 +164,36 @@ function lyricBlocks(args: {
       join: args.joinLines,
       widthCh: args.widthCh,
     })
-    return [...label, ...rows.map((row) => monoRow(row.segs))]
+    return [
+      ...label,
+      ...rows.map((row) => {
+        // Rows of joined lines stay monospace so they line up.
+        const isAside =
+          !args.joinLines &&
+          (row.kind === 'pronunciation' || row.kind === 'alt')
+        return monoRow({
+          segs: row.segs,
+          role: isAside ? 'aside' : 'lyric',
+          repeat: row.isRepeat,
+        })
+      }),
+    ]
   })
 }
 
 /**
- * A song as an editable document: what `PrintedSong` prints with the same
- * parts, as headings and paragraphs. Lyrics are monospace text with chords
- * spaced over their syllables, joined lines packed to `widthCh` characters.
- * The QR code isn't part of it; the page places that.
+ * A song as a document, laid out as it prints: its heading (with the QR code
+ * beside it), chord list, "about" and lyrics. Lyrics are monospace text with
+ * chords spaced over their syllables, joined lines packed to `widthCh`
+ * characters.
  */
 export function songDoc(args: {
   song: PrintableSong
   capo: number | null
   shown: PrintParts
+  /** Where the QR code points. */
+  songUrl: string
+  /** `1` when the song is the whole page, `2` when it's one of a set. */
   level: 1 | 2
   widthCh: number
   parseMarkdown: ParseMarkdown
@@ -172,12 +208,11 @@ export function songDoc(args: {
   const signature = [
     song.key ? `Key ${song.key}` : null,
     song.bpm ? `${song.bpm} bpm` : null,
-    '4/4',
+    `${song.beatsPerBar}/4`,
   ]
     .filter(Boolean)
     .join(' · ')
-
-  return [
+  const heading: JSONContent[] = [
     ...(isOn('title')
       ? [
           {
@@ -190,6 +225,7 @@ export function songDoc(args: {
     ...(isOn('artist') && song.artist
       ? [
           paragraph({
+            role: 'muted',
             content: [colored({ text: song.artist, color: MUTED })],
           }),
         ]
@@ -197,8 +233,26 @@ export function songDoc(args: {
     ...(isOn('signature')
       ? [
           paragraph({
-            mono: true,
+            role: 'signature',
             content: [colored({ text: signature, color: MUTED })],
+          }),
+        ]
+      : []),
+  ]
+
+  return [
+    ...(heading.length > 0 || isOn('qr')
+      ? [
+          header({
+            content: heading,
+            isRuled: args.level === 1,
+            qr: isOn('qr')
+              ? {
+                  url: args.songUrl,
+                  size: args.level === 1 ? 80 : 56,
+                  title: `Open ${song.title.trim() || 'this song'}`,
+                }
+              : null,
           }),
         ]
       : []),
@@ -231,17 +285,48 @@ export function songDoc(args: {
   ]
 }
 
-/** An event's heading, spanning every column. */
-export function eventHeadingDoc(args: {
+/** A heading block, with a QR code beside it when there's one. */
+function header(args: {
+  content: JSONContent[]
+  isRuled: boolean
+  qr: { url: string; size: number; title: string } | null
+}): JSONContent {
+  return {
+    type: 'printHeader',
+    attrs: {
+      isRuled: args.isRuled,
+      qrUrl: args.qr?.url ?? null,
+      qrSize: args.qr?.size ?? 80,
+      qrTitle: args.qr?.title ?? null,
+    },
+    content: args.content,
+  }
+}
+
+/** An event's lyric sheet: its cover and heading, then every song in
+ * `columns` columns. `null` leaves a part out. */
+export function eventDoc(args: {
+  coverUrl: string | null
   name: string | null
   details: string | null
+  description: string | null
+  artists: {
+    artists: PrintedArtist[]
+    isPhotoShown: boolean
+    isLinkShown: boolean
+  } | null
+  /** Where the QR code points. */
+  qrUrl: string | null
+  columns: number
+  songs: JSONContent[][]
+  parseMarkdown: ParseMarkdown
 }): JSONContent[] {
-  return [
+  const heading: JSONContent[] = [
     ...(args.name
       ? [
           {
             type: 'heading',
-            attrs: { level: 1, wide: true },
+            attrs: { level: 1 },
             content: [text({ text: args.name })],
           },
         ]
@@ -249,10 +334,46 @@ export function eventHeadingDoc(args: {
     ...(args.details
       ? [
           paragraph({
-            wide: true,
+            role: 'muted',
             content: [colored({ text: args.details, color: MUTED })],
           }),
         ]
       : []),
+    ...(args.description ? args.parseMarkdown(args.description) : []),
+    ...(args.artists ? [{ type: 'printArtists', attrs: args.artists }] : []),
   ]
+  const blocks: JSONContent[] = [
+    ...(args.coverUrl
+      ? [{ type: 'printCover', attrs: { src: args.coverUrl } }]
+      : []),
+    ...(heading.length > 0 || args.qrUrl
+      ? [
+          header({
+            content: heading,
+            isRuled: true,
+            qr: args.qrUrl
+              ? {
+                  url: args.qrUrl,
+                  size: 80,
+                  title: `Open ${args.name ?? 'the event'}`,
+                }
+              : null,
+          }),
+        ]
+      : []),
+    ...(args.songs.length > 0
+      ? [
+          {
+            type: 'printColumns',
+            attrs: { count: args.columns },
+            content: args.songs.map((content) => ({
+              type: 'printSong',
+              content,
+            })),
+          },
+        ]
+      : []),
+  ]
+  // A document needs a block to put the cursor in.
+  return blocks.length > 0 ? blocks : [paragraph({ content: [] })]
 }
