@@ -7,6 +7,7 @@ import type { LyricSheet } from '@/lib/songbook/lyrics'
 import { countAt, stepsPerBar } from '@/lib/songbook/rhythm'
 import { beatRows, type Timeline } from '@/lib/songbook/timeline'
 
+import { RhythmGuide } from './rhythm-guide'
 import {
   PLAY_LINE_ATTR,
   RhythmLine,
@@ -75,7 +76,10 @@ export function RhythmEditor({
 }: RhythmEditorProps) {
   const { beatsPerBar } = timeline
   const [selected, setSelected] = useState<RhythmTarget | null>(null)
-  const [isShowingStrums, setIsShowingStrums] = useState(true)
+  // Off until the song has strums or the switch is flipped.
+  const [strumsChoice, setStrumsChoice] = useState<boolean | null>(null)
+  const isShowingStrums =
+    strumsChoice ?? sheet.lines.some((l) => l.strokes.length > 0)
   const [splitting, setSplitting] = useState<{
     lineId: string
     start: number
@@ -112,7 +116,7 @@ export function RhythmEditor({
   const rowSteps = barsPerRow * stepsPerBar(beatsPerBar)
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-4 self-start text-sm text-muted-foreground">
+      <div className="flex flex-wrap items-center gap-4 text-sm text-muted-foreground">
         <label className="flex items-center gap-2">
           Time
           <select
@@ -148,8 +152,11 @@ export function RhythmEditor({
           <ToggleSwitch
             label="Strums"
             isOn={isShowingStrums}
-            onChange={setIsShowingStrums}
+            onChange={setStrumsChoice}
           />
+        </div>
+        <div className="ml-auto">
+          <RhythmGuide />
         </div>
       </div>
       {rows.length === 0 ? (
@@ -208,23 +215,11 @@ export function RhythmEditor({
           )
         })}
       </div>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-        <span>Drag to move · Shift moves the rest of the line</span>
-        <span>Add or remove bars at the end of each line; drag into them</span>
-        <span>
-          Drag a line's first word back into the line before for a pickup
-        </span>
-        <span>Click under a chord to strum ↓ then ↑</span>
-        <span>Double-click or Enter to split a word</span>
-        <span>Backspace joins it back</span>
-        <span>⌘Z undo · ⇧⌘Z redo</span>
-        <span>Double-click the count to play from there · drag it to loop</span>
-        {readout && (
-          <span className="ml-auto font-medium text-blue-700 dark:text-blue-400">
-            {readout}
-          </span>
-        )}
-      </div>
+      {readout ? (
+        <p className="text-xs font-medium text-blue-700 dark:text-blue-400">
+          {readout}
+        </p>
+      ) : null}
     </div>
   )
 }
