@@ -82,10 +82,6 @@ export function KaraokeView({ timeline, capo }: KaraokeViewProps) {
           </div>
         ))}
       </div>
-      <p className="text-xs text-muted-foreground">
-        Double-click a word to sing from there · double-click and drag to loop a
-        stretch
-      </p>
     </div>
   )
 }

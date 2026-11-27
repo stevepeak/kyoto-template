@@ -157,11 +157,7 @@ export function MetronomeBar() {
               <X className="h-3 w-3" aria-hidden="true" />
             </button>
           </span>
-        ) : (
-          <span className="hidden text-xs text-muted-foreground xl:inline">
-            Space plays · double-click to play from there · drag to loop
-          </span>
-        )}
+        ) : null}
       </div>
     </div>
   )
