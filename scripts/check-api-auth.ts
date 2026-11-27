@@ -58,58 +58,61 @@ const UNWRAPPED_API_ROUTES: {
   {
     route: '/api/instruments/[id]',
     methods: ['DELETE'],
-    reason: 'checks readSessionUser inline; 404s unless the caller owns it',
+    reason:
+      "reads the caller's band (readRequestBand); 404s unless the instrument is the band's",
   },
   {
     route: '/api/samples',
     methods: ['POST'],
-    reason: 'checks readSessionUser inline and 401s without one',
+    reason: "reads the caller's band (readRequestBand) and 401s without one",
   },
   {
-    route: '/api/samples/[userId]/[id]',
+    route: '/api/samples/[ownerId]/[id]',
     methods: ['GET', 'DELETE'],
-    reason: 'checks readSessionUser inline; 404s unless the caller owns it',
+    reason:
+      "looks up the sample's band; 404s unless the caller is a member (requestIsBandMember)",
   },
   {
     route: '/api/sample-uploads/[token]',
     methods: ['PUT'],
     reason:
-      'the path is a short-lived HMAC-signed token naming the user, instrument and one sample id; 403s without a valid one',
+      'the path is a short-lived HMAC-signed token naming the band, instrument and one sample id; 403s without a valid one',
   },
   {
     route: '/api/songs/[songId]/media',
     methods: ['POST'],
     reason:
-      'checks readSessionUser inline; 404s unless the caller owns the song',
+      "reads the caller's band (readRequestBand); 404s unless the song is the band's",
   },
   {
-    route: '/api/media/[userId]/[id]',
+    route: '/api/media/[ownerId]/[id]',
     methods: ['GET', 'DELETE'],
-    reason: 'checks readSessionUser inline; 404s unless the caller owns it',
+    reason:
+      "looks up the file's band; 404s unless the caller is a member (requestIsBandMember)",
   },
   {
     route: '/api/events/[eventId]/cover',
     methods: ['POST', 'DELETE'],
     reason:
-      'checks readSessionUser inline; 404s unless the caller owns the event',
+      "reads the caller's band (readRequestBand); 404s unless the event is the band's",
   },
   {
-    route: '/api/event-covers/[userId]/[id]',
+    route: '/api/event-covers/[ownerId]/[id]',
     methods: ['GET'],
     reason:
-      'public while its event is live (the public page); otherwise checks readSessionUser inline and 404s unless the caller owns it',
+      "public while its event is live (the public page); otherwise 404s unless the caller is a member of the event's band",
   },
   {
     route: '/api/artists/[artistId]/photo',
     methods: ['POST', 'DELETE'],
     reason:
-      'checks readSessionUser inline; 404s unless the caller owns the artist',
+      "reads the caller's band (readRequestBand); 404s unless the artist is the band's",
   },
   {
-    route: '/api/artist-photos/[userId]/[id]',
+    route: '/api/artist-photos/[ownerId]/[id]',
     methods: ['GET'],
     reason:
-      'public while the artist is billed on a live event; otherwise checks readSessionUser inline and 404s unless the caller owns it',
+      "public while the artist is billed on a live event; otherwise 404s unless the caller is a member of the artist's band",
   },
   {
     route: '/api/health',

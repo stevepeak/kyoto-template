@@ -1,5 +1,5 @@
 import { schema } from '@app/db'
-import { freshDb } from '@app/db/testing'
+import { addBand, freshDb } from '@app/db/testing'
 import type { WorkflowsRpc } from '@app/workflows-client'
 import { describe, expect, test } from 'bun:test'
 
@@ -19,6 +19,16 @@ async function setup() {
       updatedAt: new Date(),
     })
   }
+  await addBand(db, {
+    id: 'b-1',
+    slug: 'ada-band',
+    members: [{ userId: ada.id }],
+  })
+  await addBand(db, {
+    id: 'b-2',
+    slug: 'bob-band',
+    members: [{ userId: bob.id }],
+  })
   return {
     db,
     asAda: createCaller({ db, user: ada, workflows }),
@@ -355,21 +365,23 @@ describe('events', () => {
 })
 
 describe('site', () => {
-  test('home shows only public songs and upcoming events', async () => {
+  test('home shows only public songs and live upcoming events', async () => {
     const { db, asAda } = await setup()
     const anon = createCaller({ db, user: null, workflows })
     await asAda.songs.create(songInput('Private'))
     await asAda.songs.create({ ...songInput('Shared'), isPublic: true })
     await asAda.events.create({ name: 'Past', date: '2000-01-01' })
     await asAda.events.create({ name: 'Undated', date: null })
-    await asAda.events.create({ name: 'Next', date: '2999-01-01' })
+    const next = await asAda.events.create({ name: 'Next', date: '2999-01-01' })
+    await asAda.events.create({ name: 'Draft', date: '2999-01-02' })
+    await asAda.events.update({ id: next.id, isLive: true })
     await asAda.site.createRegularEvent({
       name: 'Open Jam',
       schedule: 'Wed 7pm',
       location: null,
     })
 
-    const home = await anon.site.home()
+    const home = await anon.site.home({ handle: 'ada-band' })
     expect(home.songs.map((song) => song.title)).toEqual(['Shared'])
     expect(home.upcomingEvents.map((event) => event.name)).toEqual(['Next'])
     expect(home.regularEvents.map((event) => event.name)).toEqual(['Open Jam'])
@@ -378,12 +390,30 @@ describe('site', () => {
   test('visitors can suggest a song and join the list once', async () => {
     const { db, asAda } = await setup()
     const anon = createCaller({ db, user: null, workflows })
-    await anon.site.suggestSong({ name: 'Govinda', link: '', notes: null })
+    await anon.site.suggestSong({
+      handle: 'ada-band',
+      name: 'Govinda',
+      link: '',
+      notes: null,
+    })
     await expect(
-      anon.site.suggestSong({ name: 'x', link: 'javascript:1', notes: null }),
+      anon.site.suggestSong({
+        handle: 'ada-band',
+        name: 'x',
+        link: 'javascript:1',
+        notes: null,
+      }),
     ).rejects.toThrow()
-    await anon.site.subscribe({ name: null, email: 'Fan@Test.com' })
-    await anon.site.subscribe({ name: 'Fan', email: 'fan@test.com' })
+    await anon.site.subscribe({
+      handle: 'ada-band',
+      name: null,
+      email: 'Fan@Test.com',
+    })
+    await anon.site.subscribe({
+      handle: 'ada-band',
+      name: 'Fan',
+      email: 'fan@test.com',
+    })
 
     expect((await asAda.site.suggestions()).map((s) => s.name)).toEqual([
       'Govinda',
@@ -401,7 +431,7 @@ describe('songMedia', () => {
     const { id: songId } = await asAda.songs.create(songInput('Jaya Ma'))
     await db.insert(schema.songMedia).values({
       id: 'm1',
-      userId: ada.id,
+      bandId: 'b-1',
       songId,
       kind: 'audio',
       name: 'Take 1.m4a',

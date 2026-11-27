@@ -4,7 +4,7 @@ import { z } from 'zod'
 
 import { optionalText, optionalUrl, patchShape } from './fields'
 import { lyricSheetSchema } from './songs'
-import { protectedProcedure, router } from './trpc'
+import { bandProcedure, router } from './trpc'
 
 /**
  * Songs per event. Keeps `setSongs` inside D1's 100 bound parameters per
@@ -20,7 +20,7 @@ export const MAX_EVENT_ARTISTS = 30
 const SHARE_TITLE_MAX = 100
 const SHARE_DESCRIPTION_MAX = 300
 
-const eventFields = z.object({
+export const eventFields = z.object({
   name: z.string().trim().min(1).max(200),
   /** One emoji; a flag or family sequence runs to a couple dozen units. */
   icon: optionalText(32).default(null),
@@ -56,7 +56,7 @@ const eventIdInput = z.object({ id: z.string() })
 
 async function assertOwnsEvent(
   db: DB,
-  args: { eventId: string; userId: string },
+  args: { eventId: string; bandId: string },
 ): Promise<void> {
   const [row] = await db
     .select({ id: schema.event.id })
@@ -64,7 +64,7 @@ async function assertOwnsEvent(
     .where(
       and(
         eq(schema.event.id, args.eventId),
-        eq(schema.event.userId, args.userId),
+        eq(schema.event.bandId, args.bandId),
       ),
     )
     .limit(1)
@@ -73,7 +73,7 @@ async function assertOwnsEvent(
 
 export const eventsRouter = router({
   /** The signed-in user's events, newest date first (undated ones last). */
-  list: protectedProcedure.query(async ({ ctx }) => {
+  list: bandProcedure.query(async ({ ctx }) => {
     return await ctx.db
       .select({
         id: schema.event.id,
@@ -85,12 +85,12 @@ export const eventsRouter = router({
         songCount: sql<number>`(select count(*) from event_song es where es.event_id = event.id)`,
       })
       .from(schema.event)
-      .where(eq(schema.event.userId, ctx.user.id))
+      .where(eq(schema.event.bandId, ctx.band.id))
       .orderBy(desc(schema.event.date), desc(schema.event.createdAt))
   }),
 
   /** An event with its songs in playing order — also what the sheet prints. */
-  get: protectedProcedure.input(eventIdInput).query(async ({ ctx, input }) => {
+  get: bandProcedure.input(eventIdInput).query(async ({ ctx, input }) => {
     const [event] = await ctx.db
       .select({
         id: schema.event.id,
@@ -121,7 +121,7 @@ export const eventsRouter = router({
       .where(
         and(
           eq(schema.event.id, input.id),
-          eq(schema.event.userId, ctx.user.id),
+          eq(schema.event.bandId, ctx.band.id),
         ),
       )
       .limit(1)
@@ -186,40 +186,36 @@ export const eventsRouter = router({
     }
   }),
 
-  create: protectedProcedure
-    .input(eventFields)
-    .mutation(async ({ ctx, input }) => {
-      const id = crypto.randomUUID()
-      await ctx.db.insert(schema.event).values({
-        ...input,
-        id,
-        userId: ctx.user.id,
-        createdAt: new Date(),
-      })
-      return { id }
-    }),
+  create: bandProcedure.input(eventFields).mutation(async ({ ctx, input }) => {
+    const id = crypto.randomUUID()
+    await ctx.db.insert(schema.event).values({
+      ...input,
+      id,
+      bandId: ctx.band.id,
+      createdAt: new Date(),
+    })
+    return { id }
+  }),
 
   // TODO: delete the event's cover image from R2 too (`apps/web` owns the
   // bucket; `DELETE /api/events/<id>/cover` does it for a single cover).
-  delete: protectedProcedure
-    .input(eventIdInput)
-    .mutation(async ({ ctx, input }) => {
-      await ctx.db
-        .delete(schema.event)
-        .where(
-          and(
-            eq(schema.event.id, input.id),
-            eq(schema.event.userId, ctx.user.id),
-          ),
-        )
-      return { ok: true }
-    }),
+  delete: bandProcedure.input(eventIdInput).mutation(async ({ ctx, input }) => {
+    await ctx.db
+      .delete(schema.event)
+      .where(
+        and(
+          eq(schema.event.id, input.id),
+          eq(schema.event.bandId, ctx.band.id),
+        ),
+      )
+    return { ok: true }
+  }),
 
   /**
    * Appends songs to the end of the event's list; songs already on it stay
    * where they are.
    */
-  addSongs: protectedProcedure
+  addSongs: bandProcedure
     .input(
       z.object({
         id: z.string(),
@@ -227,7 +223,7 @@ export const eventsRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      await assertOwnsEvent(ctx.db, { eventId: input.id, userId: ctx.user.id })
+      await assertOwnsEvent(ctx.db, { eventId: input.id, bandId: ctx.band.id })
       const current = await ctx.db
         .select({
           songId: schema.eventSong.songId,
@@ -248,7 +244,7 @@ export const eventsRouter = router({
       }
       await setSongs(ctx.db, {
         eventId: input.id,
-        userId: ctx.user.id,
+        bandId: ctx.band.id,
         songs: [...current, ...added.map((songId) => ({ songId, note: null }))],
       })
       return { added: added.length }
@@ -259,7 +255,7 @@ export const eventsRouter = router({
    * song list, in playing order, with each song's note, and the whole list
    * of artists playing, in billing order.
    */
-  update: protectedProcedure
+  update: bandProcedure
     .input(
       z.object({
         id: z.string(),
@@ -273,7 +269,7 @@ export const eventsRouter = router({
     )
     .mutation(async ({ ctx, input }) => {
       const { id, songs, artistIds, ...fields } = input
-      await assertOwnsEvent(ctx.db, { eventId: id, userId: ctx.user.id })
+      await assertOwnsEvent(ctx.db, { eventId: id, bandId: ctx.band.id })
       if (Object.keys(fields).length > 0) {
         await ctx.db
           .update(schema.event)
@@ -281,11 +277,11 @@ export const eventsRouter = router({
           .where(eq(schema.event.id, id))
       }
       if (songs)
-        await setSongs(ctx.db, { eventId: id, userId: ctx.user.id, songs })
+        await setSongs(ctx.db, { eventId: id, bandId: ctx.band.id, songs })
       if (artistIds) {
         await setArtists(ctx.db, {
           eventId: id,
-          userId: ctx.user.id,
+          bandId: ctx.band.id,
           artistIds,
         })
       }
@@ -298,7 +294,7 @@ async function setSongs(
   db: DB,
   args: {
     eventId: string
-    userId: string
+    bandId: string
     songs: { songId: string; note: string | null }[]
   },
 ): Promise<void> {
@@ -316,7 +312,7 @@ async function setSongs(
       .from(schema.song)
       .where(
         and(
-          eq(schema.song.userId, args.userId),
+          eq(schema.song.bandId, args.bandId),
           inArray(schema.song.id, songIds),
         ),
       )
@@ -348,7 +344,7 @@ async function setSongs(
 /** Replaces the event's artists; the array order is the billing order. */
 async function setArtists(
   db: DB,
-  args: { eventId: string; userId: string; artistIds: string[] },
+  args: { eventId: string; bandId: string; artistIds: string[] },
 ): Promise<void> {
   // An artist listed twice keeps their first place.
   const artistIds = [...new Set(args.artistIds)]
@@ -358,7 +354,7 @@ async function setArtists(
       .from(schema.artist)
       .where(
         and(
-          eq(schema.artist.userId, args.userId),
+          eq(schema.artist.bandId, args.bandId),
           inArray(schema.artist.id, artistIds),
         ),
       )

@@ -19,7 +19,7 @@ export type NavItem = { href: string; label: string; icon: LucideIcon }
 
 // TODO: the app's primary navigation.
 export const NAV_ITEMS: NavItem[] = [
-  { href: '/', label: 'Home', icon: House },
+  { href: '/home', label: 'Home', icon: House },
   { href: '/songs', label: 'Songs', icon: Music },
   { href: '/instruments', label: 'Instruments', icon: Piano },
   { href: '/events', label: 'Events', icon: CalendarDays },

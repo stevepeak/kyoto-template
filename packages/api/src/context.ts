@@ -6,6 +6,9 @@ export interface SessionUser {
   id: string
   email: string
   name: string | null
+  /** The session's active band (`session.activeOrganizationId`). Absent for
+   * API keys and MCP tokens, which work in the user's first band. */
+  activeBandId?: string | null
 }
 
 /**

@@ -1,5 +1,7 @@
+import { bandHandleSchema, resolveBand } from '@app/api'
 import { and, type DB, eq, isNull, ne, or, schema } from '@app/db'
 import {
+  renderBandInviteEmail,
   renderPasskeyAddedEmail,
   renderPasswordResetEmail,
   renderVerifyEmail,
@@ -15,7 +17,13 @@ import {
   createAuthMiddleware,
   getSessionFromCtx,
 } from 'better-auth/api'
-import { admin, captcha, jwt, lastLoginMethod } from 'better-auth/plugins'
+import {
+  admin,
+  captcha,
+  jwt,
+  lastLoginMethod,
+  organization,
+} from 'better-auth/plugins'
 
 import { recordAuditEvent, requestOrigin } from './audit'
 import { PLANS } from './billing/plans'
@@ -38,6 +46,20 @@ import { canUseWorkflows } from './wf-access'
  * the email, so the number a reader is told is the number the server enforces.
  */
 const RESET_PASSWORD_EXPIRES_IN_SECONDS = 60 * 60
+
+/** How long a band invite stays open — passed to Better Auth and the email. */
+const BAND_INVITE_EXPIRES_IN_SECONDS = 2 * 24 * 60 * 60
+
+/** Refuses a band handle (`slug`) that isn't a valid, unreserved subdomain. */
+function assertBandHandle(slug: string | undefined): void {
+  if (slug === undefined) return
+  const parsed = bandHandleSchema.safeParse(slug)
+  if (!parsed.success || parsed.data !== slug) {
+    throw new APIError('BAD_REQUEST', {
+      message: parsed.error?.issues[0]?.message ?? 'Use a lowercase handle',
+    })
+  }
+}
 
 /** Lifetime of an email-verification link — same deal as the reset link. */
 const VERIFY_EMAIL_EXPIRES_IN_SECONDS = 60 * 60
@@ -321,6 +343,15 @@ export function getAuth(db: DB = getDb()) {
     databaseHooks: {
       session: {
         create: {
+          // A new session starts in the user's first band (Better Auth leaves
+          // `activeOrganizationId` empty). `bandProcedure` falls back the
+          // same way; this keeps the session honest for the client.
+          before: async (session) => {
+            const band = await resolveBand({ db, userId: session.userId })
+            return {
+              data: { ...session, activeOrganizationId: band?.id ?? null },
+            }
+          },
           // Every new session is a sign-in, whatever the method — except the
           // replacement `/change-password` mints, already logged as such.
           after: async (session, ctx) => {
@@ -351,6 +382,36 @@ export function getAuth(db: DB = getDb()) {
     },
     plugins: [
       passkey(),
+      // Bands: Better Auth's organizations, renamed. A band's `slug` is its
+      // handle and public subdomain; members share its songbook.
+      organization({
+        schema: { organization: { modelName: 'band' } },
+        // TODO: who may start a band, and how many — `allowUserToCreateOrganization`,
+        // `organizationLimit` (a billing decision).
+        invitationExpiresIn: BAND_INVITE_EXPIRES_IN_SECONDS,
+        cancelPendingInvitationsOnReInvite: true,
+        // Only the invited address can accept, so it has to be proven.
+        requireEmailVerificationOnInvitation: true,
+        sendInvitationEmail: async (data) => {
+          const mail = await renderBandInviteEmail({
+            inviterName: data.inviter.user.name || data.inviter.user.email,
+            bandName: data.organization.name,
+            inviteUrl: resourceUrl(`/invite/${data.id}`),
+            expiresInDays: BAND_INVITE_EXPIRES_IN_SECONDS / 86_400,
+          })
+          await sendEmail({ to: data.email, ...mail })
+        },
+        organizationHooks: {
+          beforeCreateOrganization: ({ organization: band }) => {
+            assertBandHandle(band.slug)
+            return Promise.resolve()
+          },
+          beforeUpdateOrganization: ({ organization: band }) => {
+            assertBandHandle(band.slug)
+            return Promise.resolve()
+          },
+        },
+      }),
       // Ban and impersonate, for allowlisted admins only — see
       // `requireAllowlistedAdmin`. Banning revokes the user's sessions and
       // blocks new sign-ins.

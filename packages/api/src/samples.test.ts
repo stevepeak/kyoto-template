@@ -1,5 +1,5 @@
 import { schema } from '@app/db'
-import { freshDb } from '@app/db/testing'
+import { addBand, freshDb } from '@app/db/testing'
 import type { WorkflowsRpc } from '@app/workflows-client'
 import { describe, expect, test } from 'bun:test'
 
@@ -19,6 +19,16 @@ async function setup() {
       updatedAt: new Date(),
     })
   }
+  await addBand(db, {
+    id: 'b-1',
+    slug: 'ada-band',
+    members: [{ userId: ada.id }],
+  })
+  await addBand(db, {
+    id: 'b-2',
+    slug: 'bob-band',
+    members: [{ userId: bob.id }],
+  })
   const asAda = createCaller({ db, user: ada, workflows })
   const { id: instrumentId } = await asAda.instruments.create({
     name: 'Guitar',
@@ -26,7 +36,7 @@ async function setup() {
   // Samples are created by `POST /api/samples`, which writes the row itself.
   await db.insert(schema.sample).values({
     id: 's-1',
-    userId: ada.id,
+    bandId: 'b-1',
     instrumentId,
     kind: 'riff',
     name: 'Intro',

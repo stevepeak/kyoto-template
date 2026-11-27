@@ -47,6 +47,8 @@ const optionClass =
 
 type PublicSongPageProps = {
   readonly song: PublicSong
+  /** What the band site's links start with (see `bandSiteBase`). */
+  readonly basePath: string
 }
 
 /**
@@ -55,7 +57,10 @@ type PublicSongPageProps = {
  * time with the metronome; the capo and voicings can be tried out (not
  * saved); the recording plays in place.
  */
-export function PublicSongPage({ song }: PublicSongPageProps): ReactElement {
+export function PublicSongPage({
+  song,
+  basePath,
+}: PublicSongPageProps): ReactElement {
   const sheet = useMemo(() => song.lyrics ?? emptySheet(), [song.lyrics])
   const [view, setView] = useState<ChartView>('chords')
   const [capo, setCapo] = useState(song.capo)
@@ -83,7 +88,7 @@ export function PublicSongPage({ song }: PublicSongPageProps): ReactElement {
     playback.setLength(timeline.length)
   }, [playback, timeline.length])
 
-  const eventHref = `/e/${song.event.id}`
+  const eventHref = `${basePath}/e/${song.event.id}`
   const songHref = (songId: string) => `${eventHref}/songs/${songId}`
 
   return (

@@ -1,9 +1,12 @@
 import { cookies, headers } from 'next/headers'
+import { redirect } from 'next/navigation'
 import type { ReactNode } from 'react'
 
 import { AppShell } from '@/components/app-shell/app-shell'
 import { SIDEBAR_COLLAPSED_COOKIE } from '@/components/app-shell/nav'
 import { getAuth } from '@/lib/auth'
+import { userHasBand } from '@/lib/band-access'
+import { getDb } from '@/lib/db'
 import { getSetupChecklist } from '@/lib/setup-checklist'
 import { canUseWorkflows } from '@/lib/wf-access'
 
@@ -15,7 +18,12 @@ export const dynamic = 'force-dynamic'
  * so it doesn't flash in; the client session takes over after hydration.
  */
 export default async function AppLayout({ children }: { children: ReactNode }) {
-  const session = await getAuth().api.getSession({ headers: await headers() })
+  const db = getDb()
+  const session = await getAuth(db).api.getSession({ headers: await headers() })
+  // Everything in the app belongs to a band: make or join one first.
+  if (session && !(await userHasBand({ db, userId: session.user.id }))) {
+    redirect('/onboarding')
+  }
   const user = session?.user
     ? {
         name: session.user.name ?? null,

@@ -2,7 +2,7 @@ import { and, desc, eq, schema } from '@app/db'
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
-import { protectedProcedure, router } from './trpc'
+import { bandProcedure, router } from './trpc'
 
 /**
  * Files attached to songs. Uploading is `POST /api/songs/<songId>/media` and
@@ -10,7 +10,7 @@ import { protectedProcedure, router } from './trpc'
  */
 export const songMediaRouter = router({
   /** A song's files, newest first. Each is served at `/api/media/<r2Key>`. */
-  list: protectedProcedure
+  list: bandProcedure
     .input(z.object({ songId: z.string() }))
     .query(async ({ ctx, input }) => {
       return await ctx.db
@@ -27,13 +27,13 @@ export const songMediaRouter = router({
         .where(
           and(
             eq(schema.songMedia.songId, input.songId),
-            eq(schema.songMedia.userId, ctx.user.id),
+            eq(schema.songMedia.bandId, ctx.band.id),
           ),
         )
         .orderBy(desc(schema.songMedia.createdAt))
     }),
 
-  rename: protectedProcedure
+  rename: bandProcedure
     .input(
       z.object({ id: z.string(), name: z.string().trim().min(1).max(200) }),
     )
@@ -44,7 +44,7 @@ export const songMediaRouter = router({
         .where(
           and(
             eq(schema.songMedia.id, input.id),
-            eq(schema.songMedia.userId, ctx.user.id),
+            eq(schema.songMedia.bandId, ctx.band.id),
           ),
         )
         .returning({ id: schema.songMedia.id })

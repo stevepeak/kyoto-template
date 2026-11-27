@@ -2,9 +2,9 @@ import { sampleLabelColumns, sampleLabelSchema } from '@app/api'
 import { and, eq, schema } from '@app/db'
 import { z } from 'zod'
 
+import { readRequestBand } from '@/lib/band-access'
 import { getDb } from '@/lib/db'
 import { samples } from '@/lib/samples'
-import { readSessionUser } from '@/lib/session'
 
 const fieldsSchema = z.object({
   instrumentId: z.string().min(1),
@@ -24,14 +24,14 @@ const fieldsSchema = z.object({
 })
 
 /**
- * Saves a recorded sample onto one of the user's instruments: the WAV in
+ * Saves a recorded sample onto one of the band's instruments: the WAV in
  * `file` goes to R2, and a `sample` row records what it is. Relabelling it
  * later goes through tRPC (`samples.update`).
  */
 export async function POST(req: Request) {
   const db = getDb()
-  const user = await readSessionUser(req, db)
-  if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 })
+  const band = await readRequestBand({ req, db })
+  if (!band) return Response.json({ error: 'Unauthorized' }, { status: 401 })
 
   // `readFile` consumes the body, so read the other fields off a clone.
   const form = await req
@@ -53,7 +53,7 @@ export async function POST(req: Request) {
     .where(
       and(
         eq(schema.instrument.id, instrumentId),
-        eq(schema.instrument.userId, user.id),
+        eq(schema.instrument.bandId, band.id),
       ),
     )
     .limit(1)
@@ -62,12 +62,12 @@ export async function POST(req: Request) {
   const upload = await samples.readFile(req)
   if ('error' in upload) return upload.error
 
-  const { key } = await samples.put(user.id, upload.file)
+  const { key } = await samples.put(band.id, upload.file)
   const id = crypto.randomUUID()
   await db.insert(schema.sample).values({
     ...sampleLabelColumns(label),
     id,
-    userId: user.id,
+    bandId: band.id,
     instrumentId,
     r2Key: key,
     durationMs,

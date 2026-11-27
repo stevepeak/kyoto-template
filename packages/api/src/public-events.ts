@@ -2,6 +2,7 @@ import { and, asc, type DB, eq, schema, sql } from '@app/db'
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
+import { isBandMember } from './band'
 import { fanFields } from './fans'
 import { lyricSheetSchema, pianoVoicingsSchema } from './songs'
 import { publicProcedure, router } from './trpc'
@@ -10,17 +11,23 @@ import { publicProcedure, router } from './trpc'
  * mirrors it. */
 const MAX_RSVP_GUESTS = 20
 
-const eventIdInput = z.object({ id: z.string() })
+/** Every public event read names the band whose site it's on. */
+const eventIdInput = z.object({ id: z.string(), handle: z.string() })
 
-/** A live event, or any event of the signed-in owner (their preview). */
+/**
+ * A live event on `handle`'s site, or any of that band's events for one of
+ * its members (their preview). `isMember` says which.
+ */
 async function readVisibleEvent(
   db: DB,
-  args: { eventId: string; userId: string | null },
+  args: { eventId: string; handle: string; viewerId: string | null },
 ) {
-  const [event] = await db
+  const [row] = await db
     .select({
       id: schema.event.id,
-      userId: schema.event.userId,
+      bandId: schema.event.bandId,
+      bandSlug: schema.band.slug,
+      bandName: schema.band.name,
       name: schema.event.name,
       icon: schema.event.icon,
       coverUrl: schema.event.coverUrl,
@@ -45,28 +52,41 @@ async function readVisibleEvent(
       shareImage: schema.event.shareImage,
     })
     .from(schema.event)
-    .where(eq(schema.event.id, args.eventId))
+    .innerJoin(schema.band, eq(schema.band.id, schema.event.bandId))
+    .where(
+      and(
+        eq(schema.event.id, args.eventId),
+        eq(schema.band.slug, args.handle.toLowerCase()),
+      ),
+    )
     .limit(1)
+  if (!row) throw new TRPCError({ code: 'NOT_FOUND' })
+  const { bandSlug, bandName, ...event } = row
+  const isMember = args.viewerId
+    ? await isBandMember({ db, userId: args.viewerId, bandId: event.bandId })
+    : false
   // Not live reads as missing, so a draft's link gives nothing away.
-  if (!event || (!event.isLive && event.userId !== args.userId)) {
-    throw new TRPCError({ code: 'NOT_FOUND' })
-  }
-  return event
+  if (!event.isLive && !isMember) throw new TRPCError({ code: 'NOT_FOUND' })
+  return { ...event, band: { slug: bandSlug, name: bandName }, isMember }
 }
 
 /**
- * An event's public page (`/e/<id>`): what anyone with the link sees once
+ * An event's public page (`<handle>.<ROOT_DOMAIN>/e/<id>`): what anyone with the link sees once
  * the event is live. Never returns contact details — no artist email or
  * phone, no song notes, no who's coming.
  */
 export const publicEventsRouter = router({
   /** The page's contents; the owner can read it before it's live. */
   get: publicProcedure.input(eventIdInput).query(async ({ ctx, input }) => {
-    const { userId, ...event } = await readVisibleEvent(ctx.db, {
+    const {
+      bandId: _bandId,
+      isMember: isOwner,
+      ...event
+    } = await readVisibleEvent(ctx.db, {
       eventId: input.id,
-      userId: ctx.user?.id ?? null,
+      handle: input.handle,
+      viewerId: ctx.user?.id ?? null,
     })
-    const isOwner = userId === ctx.user?.id
 
     const [songs, artists, [rsvps]] = await Promise.all([
       event.showSongs
@@ -124,13 +144,16 @@ export const publicEventsRouter = router({
    * (the owner can always look); never the owner's note on it.
    */
   song: publicProcedure
-    .input(z.object({ eventId: z.string(), songId: z.string() }))
+    .input(
+      z.object({ eventId: z.string(), handle: z.string(), songId: z.string() }),
+    )
     .query(async ({ ctx, input }) => {
       const event = await readVisibleEvent(ctx.db, {
         eventId: input.eventId,
-        userId: ctx.user?.id ?? null,
+        handle: input.handle,
+        viewerId: ctx.user?.id ?? null,
       })
-      if (!event.showSongs && event.userId !== ctx.user?.id) {
+      if (!event.showSongs && !event.isMember) {
         throw new TRPCError({ code: 'NOT_FOUND' })
       }
       const order = await ctx.db
@@ -170,6 +193,7 @@ export const publicEventsRouter = router({
         lyrics: lyricSheetSchema.nullable().parse(song.lyrics),
         pianoVoicings: pianoVoicingsSchema.parse(song.pianoVoicings),
         event: { id: event.id, name: event.name, icon: event.icon },
+        band: event.band,
         position: index + 1,
         songCount: order.length,
         previous: order[index - 1] ?? null,
@@ -178,7 +202,7 @@ export const publicEventsRouter = router({
     }),
 
   /**
-   * Says "I'm coming": adds the visitor to the owner's fans — or finds them
+   * Says "I'm coming": adds the visitor to the band's fans — or finds them
    * there by email, else phone — and marks them attending. RSVPing again
    * updates the guest count.
    * TODO: Turnstile + rate limit, as on the site's other public forms.
@@ -188,6 +212,7 @@ export const publicEventsRouter = router({
       z
         .object({
           eventId: z.string(),
+          handle: z.string(),
           name: z.string().trim().min(1).max(200),
           email: fanFields.shape.email,
           phone: fanFields.shape.phone,
@@ -200,7 +225,8 @@ export const publicEventsRouter = router({
     .mutation(async ({ ctx, input }) => {
       const event = await readVisibleEvent(ctx.db, {
         eventId: input.eventId,
-        userId: null,
+        handle: input.handle,
+        viewerId: null,
       })
       if (!event.isRsvpOpen) {
         throw new TRPCError({
@@ -210,7 +236,7 @@ export const publicEventsRouter = router({
       }
 
       const fanId = await findOrAddFan(ctx.db, {
-        userId: event.userId,
+        bandId: event.bandId,
         name: input.name,
         email: input.email,
         phone: input.phone,
@@ -232,13 +258,13 @@ export const publicEventsRouter = router({
 })
 
 /**
- * The owner's fan with this email (else phone), filling in what they didn't
- * have yet — never overwriting what the owner wrote. Adds one if none match.
+ * The band's fan with this email (else phone), filling in what they didn't
+ * have yet — never overwriting what the band wrote. Adds one if none match.
  */
 async function findOrAddFan(
   db: DB,
   args: {
-    userId: string
+    bandId: string
     name: string
     email: string | null
     phone: string | null
@@ -255,7 +281,7 @@ async function findOrAddFan(
       phone: schema.fan.phone,
     })
     .from(schema.fan)
-    .where(and(eq(schema.fan.userId, args.userId), match))
+    .where(and(eq(schema.fan.bandId, args.bandId), match))
     .orderBy(asc(schema.fan.createdAt))
     .limit(1)
 
@@ -263,7 +289,7 @@ async function findOrAddFan(
     const id = crypto.randomUUID()
     await db.insert(schema.fan).values({
       id,
-      userId: args.userId,
+      bandId: args.bandId,
       name: args.name,
       email: args.email,
       phone: args.phone,

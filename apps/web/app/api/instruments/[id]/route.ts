@@ -1,8 +1,8 @@
 import { and, eq, schema } from '@app/db'
 
+import { readRequestBand } from '@/lib/band-access'
 import { getDb } from '@/lib/db'
 import { samples } from '@/lib/samples'
-import { readSessionUser } from '@/lib/session'
 
 /** Deletes an instrument with its samples — their rows and their audio. */
 export async function DELETE(
@@ -11,12 +11,12 @@ export async function DELETE(
 ) {
   const { id } = await params
   const db = getDb()
-  const user = await readSessionUser(req, db)
-  if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 })
+  const band = await readRequestBand({ req, db })
+  if (!band) return Response.json({ error: 'Unauthorized' }, { status: 401 })
 
   const owned = and(
     eq(schema.instrument.id, id),
-    eq(schema.instrument.userId, user.id),
+    eq(schema.instrument.bandId, band.id),
   )
   const [instrument] = await db
     .select({ id: schema.instrument.id })

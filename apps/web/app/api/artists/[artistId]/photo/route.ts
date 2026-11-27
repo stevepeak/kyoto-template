@@ -1,26 +1,26 @@
 import { and, type DB, eq, schema } from '@app/db'
 
 import { artistPhotos } from '@/lib/artist-photos'
+import { readRequestBand } from '@/lib/band-access'
 import { getDb } from '@/lib/db'
-import { readSessionUser } from '@/lib/session'
 
 type Params = { params: Promise<{ artistId: string }> }
 
-/** The caller's artist and their current photo, or null when not theirs. */
+/** The caller's band's artist and their current photo, or null when not theirs. */
 async function ownArtist(args: { req: Request; db: DB; artistId: string }) {
-  const user = await readSessionUser(args.req, args.db)
-  if (!user) return null
+  const band = await readRequestBand(args)
+  if (!band) return null
   const [artist] = await args.db
     .select({ photoUrl: schema.artist.photoUrl })
     .from(schema.artist)
     .where(
       and(
         eq(schema.artist.id, args.artistId),
-        eq(schema.artist.userId, user.id),
+        eq(schema.artist.bandId, band.id),
       ),
     )
     .limit(1)
-  return artist ? { userId: user.id, photoUrl: artist.photoUrl } : null
+  return artist ? { bandId: band.id, photoUrl: artist.photoUrl } : null
 }
 
 /** Replaces the artist's photo: deletes the old image once the row is updated. */
@@ -47,7 +47,7 @@ export async function POST(req: Request, { params }: Params) {
 
   const upload = await artistPhotos.readFile(req)
   if ('error' in upload) return upload.error
-  const { url } = await artistPhotos.put(artist.userId, upload.file)
+  const { url } = await artistPhotos.put(artist.bandId, upload.file)
   await setPhoto({ db, artistId, photoUrl: url, previous: artist.photoUrl })
   return Response.json({ url })
 }

@@ -1,26 +1,36 @@
 import { and, eq, schema } from '@app/db'
 
+import { requestIsBandMember } from '@/lib/band-access'
 import { getDb } from '@/lib/db'
-import { readSessionUser } from '@/lib/session'
 import { songMedia } from '@/lib/song-media'
 
-type Params = { params: Promise<{ userId: string; id: string }> }
+/** `ownerId` is only the key's prefix (a band id; a user id on older files). */
+type Params = { params: Promise<{ ownerId: string; id: string }> }
 
-/** The signed-in user's key for this URL, or null when it isn't theirs. */
-async function ownKey(req: Request, { params }: Params) {
-  const { userId, id } = await params
-  const user = await readSessionUser(req, getDb())
-  if (!user || user.id !== userId) return null
-  return `${userId}/${id}`
+/** The file's key and band, when the caller is a member of that band. */
+async function memberKey(req: Request, { params }: Params) {
+  const { ownerId, id } = await params
+  const key = `${ownerId}/${id}`
+  const db = getDb()
+  const [row] = await db
+    .select({ bandId: schema.songMedia.bandId })
+    .from(schema.songMedia)
+    .where(eq(schema.songMedia.r2Key, key))
+    .limit(1)
+  if (!row || !(await requestIsBandMember({ req, db, bandId: row.bandId }))) {
+    return null
+  }
+  return { key, bandId: row.bandId }
 }
 
 /**
- * Streams a song's file back to its owner. Honours `Range`, so audio and
+ * Streams a song's file back to its band's members. Honours `Range`, so audio and
  * video can seek without downloading the whole file.
  */
 export async function GET(req: Request, ctx: Params) {
-  const key = await ownKey(req, ctx)
-  if (!key) return new Response('Not found', { status: 404 })
+  const found = await memberKey(req, ctx)
+  if (!found) return new Response('Not found', { status: 404 })
+  const { key } = found
   const bucket = songMedia.bucket()
   const hasRange = req.headers.has('range')
   const object = await bucket.get(
@@ -32,7 +42,7 @@ export async function GET(req: Request, ctx: Params) {
   const headers = new Headers({
     'Content-Type':
       object.httpMetadata?.contentType ?? 'application/octet-stream',
-    // Private: files are only for their owner, so no shared caches.
+    // Private: files are only for the band's members, so no shared caches.
     'Cache-Control': 'private, max-age=31536000, immutable',
     'X-Content-Type-Options': 'nosniff',
     'Accept-Ranges': 'bytes',
@@ -55,13 +65,13 @@ export async function GET(req: Request, ctx: Params) {
 
 /** Deletes a song's file: its row, then the object. */
 export async function DELETE(req: Request, ctx: Params) {
-  const key = await ownKey(req, ctx)
-  if (!key) return new Response('Not found', { status: 404 })
-  const { userId } = await ctx.params
+  const found = await memberKey(req, ctx)
+  if (!found) return new Response('Not found', { status: 404 })
+  const { key, bandId } = found
   await getDb()
     .delete(schema.songMedia)
     .where(
-      and(eq(schema.songMedia.r2Key, key), eq(schema.songMedia.userId, userId)),
+      and(eq(schema.songMedia.r2Key, key), eq(schema.songMedia.bandId, bandId)),
     )
   await songMedia.bucket().delete(key)
   return new Response(null, { status: 204 })

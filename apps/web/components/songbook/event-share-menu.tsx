@@ -3,8 +3,10 @@
 import { ExternalLink, Globe } from 'lucide-react'
 import { type ReactElement, useEffect, useRef, useState } from 'react'
 
+import { useBand } from '@/components/band/use-band'
 import { shareText } from '@/components/public-event/public-event-page'
 import { CopyLinkButton } from '@/components/share/copy-link-button'
+import { bandOrigin } from '@/lib/band-host'
 import { ShareLinks } from '@/components/share/share-links'
 
 import { ToggleSwitch } from './toggle-switch'
@@ -129,9 +131,14 @@ function ShareMenuPanel({
     label: string,
   ) => (isOn: boolean) => void
 }): ReactElement {
+  const band = useBand()
   // Only rendered after a click, so `window` is there.
-  const path = `/e/${eventId}`
-  const url = `${window.location.origin}${path}`
+  const site = band
+    ? bandOrigin({ handle: band.slug, appUrl: window.location.origin })
+    : window.location.origin
+  const url = `${site}/e/${eventId}`
+  // A draft opens on the app's host, where the session lets members see it.
+  const path = band ? `/b/${band.slug}/e/${eventId}` : url
   const title = values.shareTitle ?? values.name
   const autoDescription = shareText(values)
   const description = values.shareDescription ?? autoDescription
@@ -162,7 +169,7 @@ function ShareMenuPanel({
           className="rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
         />
         <a
-          href={path}
+          href={values.isLive ? url : path}
           target="_blank"
           rel="noopener noreferrer"
           aria-label="Open the public page"

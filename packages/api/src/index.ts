@@ -2,6 +2,7 @@ import { workflowInputs } from '@app/workflows-client'
 import { z } from 'zod'
 
 import { artistsRouter } from './artists'
+import { listBands, pickBand } from './band'
 import { chatRouter } from './chat'
 import { chordsRouter } from './chords'
 import { eventsRouter } from './events'
@@ -22,13 +23,27 @@ import {
 
 export type { Context, SessionUser } from './context'
 export {
+  type Band,
+  BAND_ROLES,
+  type BandRole,
+  findBandByHandle,
+  isBandMember,
+  resolveBand,
+} from './band'
+export { bandHandleSchema, RESERVED_HANDLES } from './band-handle'
+export {
   type SampleLabel,
   sampleLabelColumns,
   sampleLabelSchema,
 } from './samples'
 export { artistFields, artistPatchFields } from './artists'
 export { fanFields, fanPatchFields } from './fans'
-export { eventPatchFields, MAX_EVENT_ARTISTS, MAX_EVENT_SONGS } from './events'
+export {
+  eventFields,
+  eventPatchFields,
+  MAX_EVENT_ARTISTS,
+  MAX_EVENT_SONGS,
+} from './events'
 export { songFields, songPatchFields } from './songs'
 export {
   isNotificationEnabled,
@@ -39,9 +54,12 @@ export {
 } from './notifications'
 
 const meRouter = router({
-  /** The signed-in user. Also backs the MCP `whoami` tool. */
-  whoami: protectedProcedure.query(({ ctx }) => {
-    return { user: ctx.user }
+  /** The signed-in user, the band they work in (`null` before onboarding)
+   * and every band they belong to. Also backs the MCP `whoami` tool. */
+  whoami: protectedProcedure.query(async ({ ctx }) => {
+    const bands = await listBands({ db: ctx.db, userId: ctx.user.id })
+    const band = pickBand({ bands, preferredBandId: ctx.user.activeBandId })
+    return { user: ctx.user, band, bands }
   }),
 })
 

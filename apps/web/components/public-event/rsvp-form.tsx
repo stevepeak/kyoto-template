@@ -15,6 +15,8 @@ const inputClass =
 
 type RsvpFormProps = {
   readonly eventId: string
+  /** The band whose site the form is on. */
+  readonly handle: string
   /** Only a live event takes RSVPs; the owner's preview shows the form off. */
   readonly isLive: boolean
 }
@@ -39,7 +41,11 @@ function subscribeNever(): () => void {
 }
 
 /** "I'm coming": name, email or phone, and how many. */
-export function RsvpForm({ eventId, isLive }: RsvpFormProps): ReactElement {
+export function RsvpForm({
+  eventId,
+  handle,
+  isLive,
+}: RsvpFormProps): ReactElement {
   const router = useRouter()
   const utils = trpc.useUtils()
   const [name, setName] = useState('')
@@ -65,7 +71,7 @@ export function RsvpForm({ eventId, isLive }: RsvpFormProps): ReactElement {
       setIsDoneHere(true)
       // The count, on the server-rendered page and in the owner's preview.
       router.refresh()
-      await utils.publicEvents.get.invalidate({ id: eventId })
+      await utils.publicEvents.get.invalidate({ id: eventId, handle })
     },
     onError: (error) => toast.error(error.message),
   })
@@ -91,7 +97,7 @@ export function RsvpForm({ eventId, isLive }: RsvpFormProps): ReactElement {
     <form
       onSubmit={(e) => {
         e.preventDefault()
-        rsvp.mutate({ eventId, name, email, phone, guests })
+        rsvp.mutate({ eventId, handle, name, email, phone, guests })
       }}
       className="flex flex-col gap-3 rounded-xl border border-border bg-card p-5"
     >

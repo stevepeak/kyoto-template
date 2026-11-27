@@ -3,7 +3,7 @@ import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
 import { optionalText, optionalUrl, patchShape } from './fields'
-import { protectedProcedure, router } from './trpc'
+import { bandProcedure, router } from './trpc'
 
 // TODO: an unsubscribe/opt-out flag once messages actually go out.
 export const fanFields = z.object({
@@ -42,41 +42,39 @@ const fanColumns = {
 /** The signed-in user's fans — who to contact when there's a new event. */
 export const fansRouter = router({
   /** In the order they were added. */
-  list: protectedProcedure.query(async ({ ctx }) => {
+  list: bandProcedure.query(async ({ ctx }) => {
     return await ctx.db
       .select(fanColumns)
       .from(schema.fan)
-      .where(eq(schema.fan.userId, ctx.user.id))
+      .where(eq(schema.fan.bandId, ctx.band.id))
       .orderBy(asc(schema.fan.createdAt))
   }),
 
-  create: protectedProcedure
-    .input(fanFields)
-    .mutation(async ({ ctx, input }) => {
-      if (!input.name && !input.email && !input.phone) {
-        throw new TRPCError({
-          code: 'BAD_REQUEST',
-          message: 'Add a name, an email or a phone number',
-        })
-      }
-      const id = crypto.randomUUID()
-      await ctx.db.insert(schema.fan).values({
-        ...input,
-        id,
-        userId: ctx.user.id,
-        createdAt: new Date(),
+  create: bandProcedure.input(fanFields).mutation(async ({ ctx, input }) => {
+    if (!input.name && !input.email && !input.phone) {
+      throw new TRPCError({
+        code: 'BAD_REQUEST',
+        message: 'Add a name, an email or a phone number',
       })
-      return { id }
-    }),
+    }
+    const id = crypto.randomUUID()
+    await ctx.db.insert(schema.fan).values({
+      ...input,
+      id,
+      bandId: ctx.band.id,
+      createdAt: new Date(),
+    })
+    return { id }
+  }),
 
   /** Saves any of the fan's fields. */
-  update: protectedProcedure
+  update: bandProcedure
     .input(fanPatchFields.extend({ id: z.string() }))
     .mutation(async ({ ctx, input }) => {
       const { id, ...fields } = input
       const owned = and(
         eq(schema.fan.id, id),
-        eq(schema.fan.userId, ctx.user.id),
+        eq(schema.fan.bandId, ctx.band.id),
       )
       const [row] = await ctx.db
         .select({ id: schema.fan.id })
@@ -90,14 +88,12 @@ export const fansRouter = router({
       return { ok: true }
     }),
 
-  delete: protectedProcedure
-    .input(fanIdInput)
-    .mutation(async ({ ctx, input }) => {
-      await ctx.db
-        .delete(schema.fan)
-        .where(
-          and(eq(schema.fan.id, input.id), eq(schema.fan.userId, ctx.user.id)),
-        )
-      return { ok: true }
-    }),
+  delete: bandProcedure.input(fanIdInput).mutation(async ({ ctx, input }) => {
+    await ctx.db
+      .delete(schema.fan)
+      .where(
+        and(eq(schema.fan.id, input.id), eq(schema.fan.bandId, ctx.band.id)),
+      )
+    return { ok: true }
+  }),
 })

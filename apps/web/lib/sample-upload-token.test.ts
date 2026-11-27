@@ -8,7 +8,7 @@ import {
 
 const secret = 'test-secret'
 const upload: SampleUpload = {
-  userId: 'u-1',
+  bandId: 'b-1',
   instrumentId: 'i-1',
   sampleId: 's-1',
   label: { kind: 'chord', chord: 'Am' },
@@ -30,7 +30,7 @@ describe('sample upload token', () => {
     const token = await signSampleUploadToken({ upload, secret })
     const [, sig] = token.split('.')
     const forged = await signSampleUploadToken({
-      upload: { ...upload, userId: 'u-2' },
+      upload: { ...upload, bandId: 'b-2' },
       secret,
     })
     const [forgedBody] = forged.split('.')

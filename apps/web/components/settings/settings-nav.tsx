@@ -8,6 +8,7 @@ import {
   Plug,
   Shield,
   UserCircle,
+  Users,
 } from 'lucide-react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
@@ -18,8 +19,6 @@ type SettingsTab = { href: string; label: string; icon: LucideIcon }
 
 type SettingsGroup = { label: string; tabs: SettingsTab[] }
 
-// Add a group (e.g. "Organization") when the app grows things that belong to
-// something other than the signed-in person.
 export const SETTINGS_GROUPS: SettingsGroup[] = [
   {
     label: 'Account',
@@ -31,6 +30,10 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       { href: '/settings/api-keys', label: 'API keys', icon: KeySquare },
       { href: '/settings/mcp', label: 'MCP', icon: Plug },
     ],
+  },
+  {
+    label: 'Band',
+    tabs: [{ href: '/settings/band', label: 'Band & members', icon: Users }],
   },
 ]
 

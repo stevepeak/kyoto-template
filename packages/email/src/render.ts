@@ -1,6 +1,10 @@
 import { plainTextSelectors, render, toPlainText } from '@react-email/render'
 import { createElement } from 'react'
 
+import BandInviteEmail, {
+  type BandInviteEmailProps,
+  bandInviteSubject,
+} from './templates/band-invite'
 import PasskeyAddedEmail, {
   type PasskeyAddedEmailProps,
   passkeyAddedSubject,
@@ -74,4 +78,11 @@ export async function renderVerifyEmail(
 ): Promise<RenderedEmail> {
   const html = await render(createElement(VerifyEmail, props))
   return { subject: verifyEmailSubject(), html, text: asPlainText(html) }
+}
+
+export async function renderBandInviteEmail(
+  props: BandInviteEmailProps,
+): Promise<RenderedEmail> {
+  const html = await render(createElement(BandInviteEmail, props))
+  return { subject: bandInviteSubject(props), html, text: asPlainText(html) }
 }

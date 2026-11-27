@@ -2,7 +2,6 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   // OpenNext's handler (.open-next/worker.js) wrapped with Sentry — see worker.ts.
   "main": "worker.ts",
-  // TODO: choose the Worker name (and keep apps/workflows' service binding in sync).
   "name": "shrutibook-web",
   "compatibility_date": "2025-08-16",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
@@ -15,7 +14,13 @@
   },
   // The deployed version's id — Sentry tags events with it as the release.
   "version_metadata": { "binding": "CF_VERSION_METADATA" },
-  // TODO: custom domain — `"routes": [{ "pattern": "app.example.com", "custom_domain": true }]`.
+  // The app lives on the apex; each band's public site on `<handle>.shrutibook.com`
+  // (see README → Band subdomains). The wildcard route needs a proxied `*` DNS
+  // record in the zone; the custom domain makes its own.
+  "routes": [
+    { "pattern": "shrutibook.com", "custom_domain": true },
+    { "pattern": "*.shrutibook.com/*", "zone_name": "shrutibook.com" },
+  ],
 
   // Service binding to the workflows worker. Wrangler routes RPC calls
   // between the two workers in `wrangler dev`; in prod, both workers must
@@ -24,7 +29,6 @@
 
   // D1 — no `migrations_dir` here; this Worker never migrates. App migrations
   // run from packages/db, 007's from apps/workflows.
-  // TODO: create both databases (`bunx wrangler d1 create <name>`) and paste the ids.
   "d1_databases": [
     {
       "binding": "DB",
@@ -64,25 +68,24 @@
     },
   ],
 
-  // Cloudflare Email Sending. No local simulator: in dev, sends are logged.
-  // TODO: onboard the sending domain and set the allowed sender(s).
+  // Cloudflare Email Sending (mail.shrutibook.com is onboarded). No local
+  // simulator: in dev, sends are logged.
   "send_email": [
     {
       "name": "EMAIL",
-      "allowed_sender_addresses": ["noreply@example.com"],
+      "allowed_sender_addresses": ["noreply@mail.shrutibook.com"],
     },
   ],
 
   // Vars (non-secret). Secrets: `wrangler secret put BETTER_AUTH_SECRET`,
   // `GOOGLE_CLIENT_SECRET`, `TURNSTILE_SECRET_KEY`, `OPENROUTER_API_KEY`,
   // `WF_CONNECTOR_KEY`, `POSTHOG_API_KEY`, `SENTRY_DSN`.
-  // TODO: fill in production values.
   "vars": {
-    "APP_URL": "https://shrutibook-web.template-78f.workers.dev",
+    "APP_URL": "https://shrutibook.com",
     "GOOGLE_CLIENT_ID": "",
-    "TURNSTILE_SITE_KEY": "",
-    "EMAIL_FROM": "",
-    "EMAIL_FROM_NAME": "",
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAGWDz73pQqVGGb44",
+    "EMAIL_FROM": "noreply@mail.shrutibook.com",
+    "EMAIL_FROM_NAME": "ShrutiBook",
     "POSTHOG_HOST": "https://us.i.posthog.com",
     "WF_ADMIN_EMAILS": "steve@stevepeak.net",
   },
@@ -97,6 +100,9 @@
     "staging": {
       "name": "shrutibook-web-staging",
       "workers_dev": true,
+      // `routes` is inherited from the top level — previews must never claim
+      // the production domain.
+      "routes": [],
       "preview_urls": true,
       "version_metadata": { "binding": "CF_VERSION_METADATA" },
       "services": [

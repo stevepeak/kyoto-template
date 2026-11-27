@@ -204,6 +204,20 @@
       "when": 1795797060403,
       "tag": "0028_rapid_snowbird",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "6",
+      "when": 1795801000333,
+      "tag": "0029_little_loki",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "6",
+      "when": 1795801081588,
+      "tag": "0030_flowery_masque",
+      "breakpoints": true
     }
   ]
 }

@@ -6,21 +6,22 @@ import {
   PublicEventPage,
   shareText,
 } from '@/components/public-event/public-event-page'
-import { PRODUCT_NAME } from '@/lib/brand'
 import {
+  bandSiteBase,
+  bandSiteUrl,
   loadPublicEvent,
   publicEventPath,
   publicEventUrl,
 } from '@/lib/public-event'
 
-type PageProps = { params: Promise<{ eventId: string }> }
+type PageProps = { params: Promise<{ handle: string; eventId: string }> }
 
-/** Link previews: the share title, description and image the owner chose. */
+/** Link previews: the share title, description and image the band chose. */
 export async function generateMetadata({
   params,
 }: PageProps): Promise<Metadata> {
-  const { eventId } = await params
-  const event = await loadPublicEvent(eventId)
+  const { handle, eventId } = await params
+  const event = await loadPublicEvent(handle, eventId)
   if (!event) return { title: 'Event not found', robots: { index: false } }
 
   const title = event.shareTitle ?? event.name
@@ -28,19 +29,20 @@ export async function generateMetadata({
   const image =
     event.shareImage === 'cover' && event.coverUrl
       ? event.coverUrl
-      : `${publicEventPath(eventId)}/card`
+      : bandSiteUrl({ handle, path: `${publicEventPath(eventId)}/card` })
+  const url = publicEventUrl({ handle, eventId })
   const images = [{ url: image, alt: title }]
   return {
     title,
     description,
-    alternates: { canonical: publicEventPath(eventId) },
-    // A draft is only ever the owner's preview.
+    alternates: { canonical: url },
+    // A draft is only ever a member's preview.
     robots: event.isLive ? undefined : { index: false },
     openGraph: {
       title,
       description,
-      url: publicEventPath(eventId),
-      siteName: PRODUCT_NAME,
+      url,
+      siteName: event.band.name,
       type: 'website',
       images,
     },
@@ -50,8 +52,8 @@ export async function generateMetadata({
 
 /** An event's public page — anyone with the link, once it's live. */
 export default async function Page({ params }: PageProps) {
-  const { eventId } = await params
-  const event = await loadPublicEvent(eventId)
+  const { handle, eventId } = await params
+  const event = await loadPublicEvent(handle, eventId)
   if (!event) notFound()
 
   return (
@@ -60,8 +62,8 @@ export default async function Page({ params }: PageProps) {
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted px-4 py-2 text-sm">
           <span className="text-muted-foreground">
             {event.isLive
-              ? 'This is your event’s public page.'
-              : 'Not live yet — only you can see this page.'}
+              ? 'This is your band’s public page for this event.'
+              : 'Not live yet — only your band can see this page.'}
           </span>
           <Link
             href={`/events/${eventId}`}
@@ -71,7 +73,11 @@ export default async function Page({ params }: PageProps) {
           </Link>
         </div>
       ) : null}
-      <PublicEventPage event={event} url={publicEventUrl(eventId)} />
+      <PublicEventPage
+        event={event}
+        url={publicEventUrl({ handle, eventId })}
+        basePath={await bandSiteBase(handle)}
+      />
     </main>
   )
 }

@@ -11,7 +11,7 @@ describe('me.whoami', () => {
   test('returns the signed-in user', async () => {
     const user = { id: 'u-1', email: 'u-1@test', name: 'Ada' }
     const caller = createCaller({ db: freshDb(), user, workflows })
-    expect(await caller.me.whoami()).toEqual({ user })
+    expect(await caller.me.whoami()).toEqual({ user, band: null, bands: [] })
   })
 
   test('rejects anonymous callers', async () => {

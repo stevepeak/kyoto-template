@@ -3,7 +3,7 @@ import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
 import { optionalText, optionalUrl, patchShape } from './fields'
-import { protectedProcedure, router } from './trpc'
+import { bandProcedure, router } from './trpc'
 
 export const artistFields = z.object({
   name: z.string().trim().min(1).max(200),
@@ -29,7 +29,7 @@ const artistIdInput = z.object({ id: z.string() })
 
 export const artistsRouter = router({
   /** The signed-in user's artists, by name. */
-  list: protectedProcedure.query(async ({ ctx }) => {
+  list: bandProcedure.query(async ({ ctx }) => {
     return await ctx.db
       .select({
         id: schema.artist.id,
@@ -40,12 +40,12 @@ export const artistsRouter = router({
         eventCount: sql<number>`(select count(*) from event_artist ea where ea.artist_id = artist.id)`,
       })
       .from(schema.artist)
-      .where(eq(schema.artist.userId, ctx.user.id))
+      .where(eq(schema.artist.bandId, ctx.band.id))
       .orderBy(asc(schema.artist.name))
   }),
 
   /** An artist with the events they've played, newest first. */
-  get: protectedProcedure.input(artistIdInput).query(async ({ ctx, input }) => {
+  get: bandProcedure.input(artistIdInput).query(async ({ ctx, input }) => {
     const [artist] = await ctx.db
       .select({
         id: schema.artist.id,
@@ -64,7 +64,7 @@ export const artistsRouter = router({
       .where(
         and(
           eq(schema.artist.id, input.id),
-          eq(schema.artist.userId, ctx.user.id),
+          eq(schema.artist.bandId, ctx.band.id),
         ),
       )
       .limit(1)
@@ -85,22 +85,20 @@ export const artistsRouter = router({
     return { ...artist, events }
   }),
 
-  create: protectedProcedure
-    .input(artistFields)
-    .mutation(async ({ ctx, input }) => {
-      const id = crypto.randomUUID()
-      await ctx.db.insert(schema.artist).values({
-        ...input,
-        id,
-        userId: ctx.user.id,
-        createdAt: new Date(),
-      })
-      return { id }
-    }),
+  create: bandProcedure.input(artistFields).mutation(async ({ ctx, input }) => {
+    const id = crypto.randomUUID()
+    await ctx.db.insert(schema.artist).values({
+      ...input,
+      id,
+      bandId: ctx.band.id,
+      createdAt: new Date(),
+    })
+    return { id }
+  }),
 
   // TODO: delete the artist's photo from R2 too (`apps/web` owns the bucket;
   // `DELETE /api/artists/<id>/photo` does it for a single photo).
-  delete: protectedProcedure
+  delete: bandProcedure
     .input(artistIdInput)
     .mutation(async ({ ctx, input }) => {
       await ctx.db
@@ -108,14 +106,14 @@ export const artistsRouter = router({
         .where(
           and(
             eq(schema.artist.id, input.id),
-            eq(schema.artist.userId, ctx.user.id),
+            eq(schema.artist.bandId, ctx.band.id),
           ),
         )
       return { ok: true }
     }),
 
   /** Saves any of the artist's fields. */
-  update: protectedProcedure
+  update: bandProcedure
     .input(artistPatchFields.extend({ id: z.string() }))
     .mutation(async ({ ctx, input }) => {
       const { id, ...fields } = input
@@ -123,7 +121,7 @@ export const artistsRouter = router({
         .select({ id: schema.artist.id })
         .from(schema.artist)
         .where(
-          and(eq(schema.artist.id, id), eq(schema.artist.userId, ctx.user.id)),
+          and(eq(schema.artist.id, id), eq(schema.artist.bandId, ctx.band.id)),
         )
         .limit(1)
       if (!row) throw new TRPCError({ code: 'NOT_FOUND' })

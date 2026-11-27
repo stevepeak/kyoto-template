@@ -11,6 +11,8 @@ import { ShareDialog } from '@/components/share/share-dialog'
 import { authClient } from '@/lib/auth-client'
 import { PRIVACY_HREF, TERMS_HREF } from '@/lib/legal/links'
 
+import { ADMIN_NAV_ITEMS } from './nav'
+import { ProgressCircle, type SetupProgress } from './progress-circle'
 import { RailTooltip } from './rail-tooltip'
 
 export type AccountUser = {
@@ -98,10 +100,22 @@ interface AccountMenuProps {
   user: AccountUser
   /** Avatar only, for the collapsed sidebar rail. */
   collapsed: boolean
+  /** Show the admin links (emails, 007 console, setup). */
+  isAdmin: boolean
+  /** Setup checklist progress, shown on the Setup link (admins only). */
+  setupProgress: SetupProgress | null
+  /** Called when a link is followed (closes the mobile drawer). */
+  onNavigate: () => void
 }
 
 /** The account button pinned to the bottom of the sidebar, and its popover. */
-export function AccountMenu({ user, collapsed }: AccountMenuProps) {
+export function AccountMenu({
+  user,
+  collapsed,
+  isAdmin,
+  setupProgress,
+  onNavigate,
+}: AccountMenuProps) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [isSharing, setIsSharing] = useState(false)
@@ -167,6 +181,33 @@ export function AccountMenu({ user, collapsed }: AccountMenuProps) {
             Share
           </button>
           <ThemeSwitcher />
+
+          {isAdmin && (
+            <>
+              <div className="my-1 h-px bg-gray-200" />
+              <span className="block px-2 py-1 text-xs font-medium text-gray-400">
+                Admin
+              </span>
+              {ADMIN_NAV_ITEMS.map(({ href, label, icon: Icon }) => (
+                <Link
+                  key={href}
+                  href={href}
+                  role="menuitem"
+                  onClick={() => {
+                    setOpen(false)
+                    onNavigate()
+                  }}
+                  className={itemClass}
+                >
+                  <Icon className="h-4 w-4" aria-hidden="true" />
+                  {label}
+                  {href === '/setup' && setupProgress ? (
+                    <ProgressCircle {...setupProgress} />
+                  ) : null}
+                </Link>
+              ))}
+            </>
+          )}
 
           <div className="my-1 h-px bg-gray-200" />
           <Link

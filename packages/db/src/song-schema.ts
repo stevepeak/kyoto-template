@@ -9,7 +9,7 @@ import {
 
 import { sql } from 'drizzle-orm'
 
-import { user } from './auth-schema'
+import { band } from './auth-schema'
 
 export const SONG_TYPES = ['kirtan', 'song', 'native', 'mantra'] as const
 export type SongType = (typeof SONG_TYPES)[number]
@@ -75,14 +75,14 @@ export type LyricSheet = { lines: LyricLine[] }
  */
 export type PianoVoicings = Record<string, number[]>
 
-/** A song in a user's songbook; private unless `isPublic`. */
+/** A song in a band's songbook; private unless `isPublic`. */
 export const song = sqliteTable(
   'song',
   {
     id: text('id').primaryKey(),
-    userId: text('user_id')
+    bandId: text('band_id')
       .notNull()
-      .references(() => user.id, { onDelete: 'cascade' }),
+      .references(() => band.id, { onDelete: 'cascade' }),
     title: text('title').notNull(),
     artist: text('artist'),
     /** The key the song is played in, e.g. `G` or `Am`. */
@@ -121,7 +121,7 @@ export const song = sqliteTable(
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
     updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
   },
-  (t) => [index('song_user_title_idx').on(t.userId, t.title)],
+  (t) => [index('song_band_title_idx').on(t.bandId, t.title)],
 )
 
 export const SHARE_IMAGES = ['cover', 'card'] as const
@@ -132,9 +132,9 @@ export const event = sqliteTable(
   'event',
   {
     id: text('id').primaryKey(),
-    userId: text('user_id')
+    bandId: text('band_id')
       .notNull()
-      .references(() => user.id, { onDelete: 'cascade' }),
+      .references(() => band.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
     /** An emoji shown before the name, as on a Notion page. */
     icon: text('icon'),
@@ -166,7 +166,7 @@ export const event = sqliteTable(
     showSongs: integer('show_songs', { mode: 'boolean' })
       .notNull()
       .default(false),
-    /** Visitors can RSVP from the public page, joining the user's fans. */
+    /** Visitors can RSVP from the public page, joining the band's fans. */
     isRsvpOpen: integer('is_rsvp_open', { mode: 'boolean' })
       .notNull()
       .default(true),
@@ -184,7 +184,7 @@ export const event = sqliteTable(
       .default('cover'),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
   },
-  (t) => [index('event_user_idx').on(t.userId)],
+  (t) => [index('event_band_idx').on(t.bandId)],
 )
 
 /** A fan who said they're coming to an event, from its public page. */
@@ -229,21 +229,24 @@ export const regularEvent = sqliteTable(
   'regular_event',
   {
     id: text('id').primaryKey(),
-    userId: text('user_id')
+    bandId: text('band_id')
       .notNull()
-      .references(() => user.id, { onDelete: 'cascade' }),
+      .references(() => band.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
     /** Free text, e.g. `Wed 7pm`. */
     schedule: text('schedule').notNull(),
     location: text('location'),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
   },
-  (t) => [index('regular_event_user_idx').on(t.userId)],
+  (t) => [index('regular_event_band_idx').on(t.bandId)],
 )
 
-/** A visitor's song idea, sent from the public home page. */
+/** A visitor's song idea, sent from a band's public home page. */
 export const songSuggestion = sqliteTable('song_suggestion', {
   id: text('id').primaryKey(),
+  bandId: text('band_id')
+    .notNull()
+    .references(() => band.id, { onDelete: 'cascade' }),
   name: text('name').notNull(),
   /** YouTube or Spotify. */
   link: text('link'),
@@ -251,29 +254,36 @@ export const songSuggestion = sqliteTable('song_suggestion', {
   createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
 })
 
-/** Someone who joined the mailing list from the public home page. */
-export const subscriber = sqliteTable('subscriber', {
-  id: text('id').primaryKey(),
-  name: text('name'),
-  email: text('email').notNull().unique(),
-  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
-})
+/** Someone who joined a band's mailing list from its public home page. */
+export const subscriber = sqliteTable(
+  'subscriber',
+  {
+    id: text('id').primaryKey(),
+    bandId: text('band_id')
+      .notNull()
+      .references(() => band.id, { onDelete: 'cascade' }),
+    name: text('name'),
+    email: text('email').notNull(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (t) => [uniqueIndex('subscriber_band_email_uniq').on(t.bandId, t.email)],
+)
 
 /** A sound source samples are grouped under, e.g. "Harmonium" or "Guitar". */
 export const instrument = sqliteTable(
   'instrument',
   {
     id: text('id').primaryKey(),
-    userId: text('user_id')
+    bandId: text('band_id')
       .notNull()
-      .references(() => user.id, { onDelete: 'cascade' }),
+      .references(() => band.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
     /** The key it's tuned to, for fixed-pitch instruments like a flute or
      * hang drum, e.g. `D minor`; `null` when it plays in any key. */
     key: text('key'),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
   },
-  (t) => [index('instrument_user_idx').on(t.userId)],
+  (t) => [index('instrument_band_idx').on(t.bandId)],
 )
 
 export const SAMPLE_KINDS = ['note', 'chord', 'riff'] as const
@@ -281,7 +291,7 @@ export type SampleKind = (typeof SAMPLE_KINDS)[number]
 
 /**
  * A recorded sound on an instrument, stored as WAV in the SAMPLES R2 bucket
- * under `<userId>/<uuid>` (`r2Key`). Its `kind` says what it is:
+ * under `<bandId>/<uuid>` (`r2Key`; older rows: `<userId>/…`). Its `kind` says what it is:
  * - `note`: one pitch (`note`, e.g. `C4`), repitched across the keyboard by
  *   `Tone.Sampler`; `name` is the pitch.
  * - `chord`: one chord (`chord`, e.g. `Am`); `name` is the chord.
@@ -291,9 +301,9 @@ export const sample = sqliteTable(
   'sample',
   {
     id: text('id').primaryKey(),
-    userId: text('user_id')
+    bandId: text('band_id')
       .notNull()
-      .references(() => user.id, { onDelete: 'cascade' }),
+      .references(() => band.id, { onDelete: 'cascade' }),
     instrumentId: text('instrument_id')
       .notNull()
       .references(() => instrument.id, { onDelete: 'cascade' }),
@@ -308,13 +318,13 @@ export const sample = sqliteTable(
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
   },
   (t) => [
-    index('sample_user_idx').on(t.userId),
+    index('sample_band_idx').on(t.bandId),
     index('sample_instrument_idx').on(t.instrumentId),
   ],
 )
 
 /**
- * A chord a user added beyond the standard catalog
+ * A chord a band added beyond the standard catalog
  * (`apps/web/lib/songbook/chord-catalog.ts`), e.g. `D/F#` or `Gsus2/B`.
  * Names are stored as `normalizeChord` spells them, so lookups match.
  */
@@ -322,13 +332,13 @@ export const customChord = sqliteTable(
   'custom_chord',
   {
     id: text('id').primaryKey(),
-    userId: text('user_id')
+    bandId: text('band_id')
       .notNull()
-      .references(() => user.id, { onDelete: 'cascade' }),
+      .references(() => band.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
   },
-  (t) => [uniqueIndex('custom_chord_user_name_idx').on(t.userId, t.name)],
+  (t) => [uniqueIndex('custom_chord_band_name_idx').on(t.bandId, t.name)],
 )
 
 export const TAG_COLORS = [
@@ -374,22 +384,22 @@ export const TAG_ICONS = [
 export type TagIcon = (typeof TAG_ICONS)[number]
 
 /**
- * A tag a user has saved, applied to songs by name (`song.tags`). Songs
+ * A tag a band has saved, applied to songs by name (`song.tags`). Songs
  * saved with a new tag add it here; renaming or deleting one updates songs.
  */
 export const songTag = sqliteTable(
   'song_tag',
   {
     id: text('id').primaryKey(),
-    userId: text('user_id')
+    bandId: text('band_id')
       .notNull()
-      .references(() => user.id, { onDelete: 'cascade' }),
+      .references(() => band.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
     color: text('color', { enum: TAG_COLORS }).notNull().default('gray'),
     icon: text('icon', { enum: TAG_ICONS }).notNull().default('tag'),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
   },
-  (t) => [uniqueIndex('song_tag_user_name_idx').on(t.userId, t.name)],
+  (t) => [uniqueIndex('song_tag_band_name_idx').on(t.bandId, t.name)],
 )
 
 export const SONG_MEDIA_KINDS = ['audio', 'video', 'image'] as const
@@ -397,7 +407,7 @@ export type SongMediaKind = (typeof SONG_MEDIA_KINDS)[number]
 
 /**
  * A file attached to a song — a recording, a video, a photo of a chord
- * sheet. Stored in the MEDIA R2 bucket under `<userId>/<uuid>` (`r2Key`) and
+ * sheet. Stored in the MEDIA R2 bucket under `<bandId>/<uuid>` (`r2Key`; older rows `<userId>/…`) and
  * served to its owner by `/api/media/<r2Key>`. `name` starts as the uploaded
  * file's name and can be renamed.
  */
@@ -405,9 +415,9 @@ export const songMedia = sqliteTable(
   'song_media',
   {
     id: text('id').primaryKey(),
-    userId: text('user_id')
+    bandId: text('band_id')
       .notNull()
-      .references(() => user.id, { onDelete: 'cascade' }),
+      .references(() => band.id, { onDelete: 'cascade' }),
     songId: text('song_id')
       .notNull()
       .references(() => song.id, { onDelete: 'cascade' }),
@@ -421,14 +431,14 @@ export const songMedia = sqliteTable(
   (t) => [index('song_media_song_idx').on(t.songId, t.createdAt)],
 )
 
-/** A musician in the user's contacts, who can be booked for events. */
+/** A musician in the band's contacts, who can be booked for events. */
 export const artist = sqliteTable(
   'artist',
   {
     id: text('id').primaryKey(),
-    userId: text('user_id')
+    bandId: text('band_id')
       .notNull()
-      .references(() => user.id, { onDelete: 'cascade' }),
+      .references(() => band.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
     /** The avatar's URL (`/api/artist-photos/…`), set by its upload route. */
     photoUrl: text('photo_url'),
@@ -443,7 +453,7 @@ export const artist = sqliteTable(
     websiteUrl: text('website_url'),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
   },
-  (t) => [index('artist_user_name_idx').on(t.userId, t.name)],
+  (t) => [index('artist_band_name_idx').on(t.bandId, t.name)],
 )
 
 /** The artists playing an event, in billing order; also their past events. */
@@ -464,14 +474,14 @@ export const eventArtist = sqliteTable(
   ],
 )
 
-/** Someone to tell about new events — the user's distribution list. */
+/** Someone to tell about new events — the band's distribution list. */
 export const fan = sqliteTable(
   'fan',
   {
     id: text('id').primaryKey(),
-    userId: text('user_id')
+    bandId: text('band_id')
       .notNull()
-      .references(() => user.id, { onDelete: 'cascade' }),
+      .references(() => band.id, { onDelete: 'cascade' }),
     name: text('name'),
     email: text('email'),
     phone: text('phone'),
@@ -484,5 +494,5 @@ export const fan = sqliteTable(
     linkTitle: text('link_title'),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
   },
-  (t) => [index('fan_user_created_idx').on(t.userId, t.createdAt)],
+  (t) => [index('fan_band_created_idx').on(t.bandId, t.createdAt)],
 )

@@ -13,10 +13,10 @@ const SIZE = { width: 1200, height: 630 }
  */
 export async function GET(
   _req: Request,
-  { params }: { params: Promise<{ eventId: string }> },
+  { params }: { params: Promise<{ handle: string; eventId: string }> },
 ) {
-  const { eventId } = await params
-  const event = await loadPublicEvent(eventId)
+  const { handle, eventId } = await params
+  const event = await loadPublicEvent(handle, eventId)
   if (!event) return new Response('Not found', { status: 404 })
 
   const details = shareText(event)

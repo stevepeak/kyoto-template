@@ -2,7 +2,7 @@ import { and, asc, type DB, eq, schema } from '@app/db'
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
-import { protectedProcedure, router } from './trpc'
+import { bandProcedure, router } from './trpc'
 
 export const tagName = z.string().trim().min(1).max(40)
 
@@ -10,7 +10,7 @@ export const tagName = z.string().trim().min(1).max(40)
  * left alone. */
 export async function saveTags(args: {
   db: DB
-  userId: string
+  bandId: string
   names: string[]
 }) {
   if (args.names.length === 0) return
@@ -20,27 +20,27 @@ export async function saveTags(args: {
     .values(
       args.names.map((name) => ({
         id: crypto.randomUUID(),
-        userId: args.userId,
+        bandId: args.bandId,
         name,
         createdAt: now,
       })),
     )
     .onConflictDoNothing({
-      target: [schema.songTag.userId, schema.songTag.name],
+      target: [schema.songTag.bandId, schema.songTag.name],
     })
 }
 
 /** Rewrites `from` on every song of the user: to `to`, or away when `null`. */
 async function retagSongs(args: {
   db: DB
-  userId: string
+  bandId: string
   from: string
   to: string | null
 }) {
   const songs = await args.db
     .select({ id: schema.song.id, tags: schema.song.tags })
     .from(schema.song)
-    .where(eq(schema.song.userId, args.userId))
+    .where(eq(schema.song.bandId, args.bandId))
   const updates = songs
     .filter((song) => song.tags.includes(args.from))
     .map((song) => {
@@ -59,7 +59,7 @@ async function retagSongs(args: {
 /** The user's saved song tags. */
 export const tagsRouter = router({
   /** A–Z, with how many songs carry each. */
-  list: protectedProcedure.query(async ({ ctx }) => {
+  list: bandProcedure.query(async ({ ctx }) => {
     const [tags, songs] = await Promise.all([
       ctx.db
         .select({
@@ -69,12 +69,12 @@ export const tagsRouter = router({
           icon: schema.songTag.icon,
         })
         .from(schema.songTag)
-        .where(eq(schema.songTag.userId, ctx.user.id))
+        .where(eq(schema.songTag.bandId, ctx.band.id))
         .orderBy(asc(schema.songTag.name)),
       ctx.db
         .select({ tags: schema.song.tags })
         .from(schema.song)
-        .where(eq(schema.song.userId, ctx.user.id)),
+        .where(eq(schema.song.bandId, ctx.band.id)),
     ])
     const counts = new Map<string, number>()
     for (const song of songs) {
@@ -83,16 +83,16 @@ export const tagsRouter = router({
     return tags.map((tag) => ({ ...tag, songCount: counts.get(tag.name) ?? 0 }))
   }),
 
-  create: protectedProcedure
+  create: bandProcedure
     .input(z.object({ name: tagName }))
     .mutation(async ({ ctx, input }) => {
-      await saveTags({ db: ctx.db, userId: ctx.user.id, names: [input.name] })
+      await saveTags({ db: ctx.db, bandId: ctx.band.id, names: [input.name] })
       return { name: input.name }
     }),
 
   /** Changes a tag's name, colour or icon. A new name is applied to every
    * song too; renaming onto an existing tag merges into that one. */
-  update: protectedProcedure
+  update: bandProcedure
     .input(
       z.object({
         id: z.string(),
@@ -104,7 +104,7 @@ export const tagsRouter = router({
     .mutation(async ({ ctx, input }) => {
       const where = and(
         eq(schema.songTag.id, input.id),
-        eq(schema.songTag.userId, ctx.user.id),
+        eq(schema.songTag.bandId, ctx.band.id),
       )
       const [tag] = await ctx.db
         .select({ name: schema.songTag.name })
@@ -123,7 +123,7 @@ export const tagsRouter = router({
               .from(schema.songTag)
               .where(
                 and(
-                  eq(schema.songTag.userId, ctx.user.id),
+                  eq(schema.songTag.bandId, ctx.band.id),
                   eq(schema.songTag.name, rename),
                 ),
               )
@@ -143,7 +143,7 @@ export const tagsRouter = router({
       if (rename !== null) {
         await retagSongs({
           db: ctx.db,
-          userId: ctx.user.id,
+          bandId: ctx.band.id,
           from: tag.name,
           to: rename,
         })
@@ -152,7 +152,7 @@ export const tagsRouter = router({
     }),
 
   /** Deletes the tag and takes it off every song. */
-  delete: protectedProcedure
+  delete: bandProcedure
     .input(z.object({ id: z.string() }))
     .mutation(async ({ ctx, input }) => {
       const [tag] = await ctx.db
@@ -160,14 +160,14 @@ export const tagsRouter = router({
         .where(
           and(
             eq(schema.songTag.id, input.id),
-            eq(schema.songTag.userId, ctx.user.id),
+            eq(schema.songTag.bandId, ctx.band.id),
           ),
         )
         .returning({ name: schema.songTag.name })
       if (tag) {
         await retagSongs({
           db: ctx.db,
-          userId: ctx.user.id,
+          bandId: ctx.band.id,
           from: tag.name,
           to: null,
         })

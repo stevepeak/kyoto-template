@@ -3,7 +3,7 @@ import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
 import { optionalText } from './fields'
-import { protectedProcedure, router } from './trpc'
+import { bandProcedure, router } from './trpc'
 
 /** A scientific pitch name `Tone.Sampler` understands, e.g. `C4` or `F#3`. */
 const noteSchema = z
@@ -55,7 +55,7 @@ const instrumentFields = z.object({
 
 export const samplesRouter = router({
   /** The signed-in user's samples, A–Z. Audio is at `/api/samples/<r2Key>`. */
-  list: protectedProcedure.query(async ({ ctx }) => {
+  list: bandProcedure.query(async ({ ctx }) => {
     return await ctx.db
       .select({
         id: schema.sample.id,
@@ -69,13 +69,13 @@ export const samplesRouter = router({
         createdAt: schema.sample.createdAt,
       })
       .from(schema.sample)
-      .where(eq(schema.sample.userId, ctx.user.id))
+      .where(eq(schema.sample.bandId, ctx.band.id))
       .orderBy(asc(schema.sample.kind), asc(schema.sample.name))
   }),
 
   /** Changes what a sample is — its pitch, chord or riff name. Its audio and
    * instrument are fixed by `POST /api/samples`. */
-  update: protectedProcedure
+  update: bandProcedure
     .input(z.object({ id: z.string(), label: sampleLabelSchema }))
     .mutation(async ({ ctx, input }) => {
       const updated = await ctx.db
@@ -84,7 +84,7 @@ export const samplesRouter = router({
         .where(
           and(
             eq(schema.sample.id, input.id),
-            eq(schema.sample.userId, ctx.user.id),
+            eq(schema.sample.bandId, ctx.band.id),
           ),
         )
         .returning({ id: schema.sample.id })
@@ -97,7 +97,7 @@ export const samplesRouter = router({
    * audio (this package has no R2). Rows first, so a row never points at
    * deleted audio. The web app deletes by `DELETE /api/samples/<r2Key>`.
    */
-  delete: protectedProcedure
+  delete: bandProcedure
     .input(z.object({ id: z.string() }))
     .mutation(async ({ ctx, input }) => {
       const [deleted] = await ctx.db
@@ -105,7 +105,7 @@ export const samplesRouter = router({
         .where(
           and(
             eq(schema.sample.id, input.id),
-            eq(schema.sample.userId, ctx.user.id),
+            eq(schema.sample.bandId, ctx.band.id),
           ),
         )
         .returning({ r2Key: schema.sample.r2Key })
@@ -115,7 +115,7 @@ export const samplesRouter = router({
 })
 
 export const instrumentsRouter = router({
-  list: protectedProcedure.query(async ({ ctx }) => {
+  list: bandProcedure.query(async ({ ctx }) => {
     return await ctx.db
       .select({
         id: schema.instrument.id,
@@ -123,24 +123,24 @@ export const instrumentsRouter = router({
         key: schema.instrument.key,
       })
       .from(schema.instrument)
-      .where(eq(schema.instrument.userId, ctx.user.id))
+      .where(eq(schema.instrument.bandId, ctx.band.id))
       .orderBy(asc(schema.instrument.name))
   }),
 
-  create: protectedProcedure
+  create: bandProcedure
     .input(instrumentFields)
     .mutation(async ({ ctx, input }) => {
       const id = crypto.randomUUID()
       await ctx.db.insert(schema.instrument).values({
         ...input,
         id,
-        userId: ctx.user.id,
+        bandId: ctx.band.id,
         createdAt: new Date(),
       })
       return { id }
     }),
 
-  update: protectedProcedure
+  update: bandProcedure
     .input(instrumentFields.extend({ id: z.string() }))
     .mutation(async ({ ctx, input }) => {
       const { id, ...fields } = input
@@ -150,7 +150,7 @@ export const instrumentsRouter = router({
         .where(
           and(
             eq(schema.instrument.id, id),
-            eq(schema.instrument.userId, ctx.user.id),
+            eq(schema.instrument.bandId, ctx.band.id),
           ),
         )
         .returning({ id: schema.instrument.id })

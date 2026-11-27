@@ -1,5 +1,5 @@
 import { schema } from '@app/db'
-import { freshDb } from '@app/db/testing'
+import { addBand, freshDb } from '@app/db/testing'
 import type { WorkflowsRpc } from '@app/workflows-client'
 import { describe, expect, test } from 'bun:test'
 
@@ -15,6 +15,11 @@ async function setup() {
     emailVerified: true,
     createdAt: new Date(),
     updatedAt: new Date(),
+  })
+  await addBand(db, {
+    id: 'b-1',
+    slug: 'ada-band',
+    members: [{ userId: ada.id }],
   })
   const asAda = createCaller({ db, user: ada, workflows })
   const asVisitor = createCaller({ db, user: null, workflows })
@@ -46,8 +51,12 @@ async function setup() {
 describe('publicEvents', () => {
   test('a draft is hidden from visitors but previewable by its owner', async () => {
     const { asAda, asVisitor, eventId } = await setup()
-    await expect(asVisitor.publicEvents.get({ id: eventId })).rejects.toThrow()
-    expect(await asAda.publicEvents.get({ id: eventId })).toMatchObject({
+    await expect(
+      asVisitor.publicEvents.get({ id: eventId, handle: 'ada-band' }),
+    ).rejects.toThrow()
+    expect(
+      await asAda.publicEvents.get({ id: eventId, handle: 'ada-band' }),
+    ).toMatchObject({
       isOwner: true,
       isLive: false,
     })
@@ -56,7 +65,10 @@ describe('publicEvents', () => {
   test('a live page hides contact details, and songs unless shown', async () => {
     const { asAda, asVisitor, eventId } = await setup()
     await asAda.events.update({ id: eventId, isLive: true })
-    const page = await asVisitor.publicEvents.get({ id: eventId })
+    const page = await asVisitor.publicEvents.get({
+      id: eventId,
+      handle: 'ada-band',
+    })
     expect(page.isOwner).toBe(false)
     expect(page.songs).toEqual([])
     expect(page.rsvpCount).toBeNull()
@@ -68,7 +80,10 @@ describe('publicEvents', () => {
     expect(JSON.stringify(page)).not.toContain('555-0100')
 
     await asAda.events.update({ id: eventId, showSongs: true })
-    const shown = await asVisitor.publicEvents.get({ id: eventId })
+    const shown = await asVisitor.publicEvents.get({
+      id: eventId,
+      handle: 'ada-band',
+    })
     expect(shown.songs.map((song) => song.title)).toEqual(['Om Namah Shivaya'])
     expect(JSON.stringify(shown)).not.toContain('Ravi leads')
   })
@@ -78,6 +93,7 @@ describe('publicEvents', () => {
     await expect(
       asVisitor.publicEvents.rsvp({
         eventId,
+        handle: 'ada-band',
         name: 'Sam',
         email: 'sam@test.com',
       }),
@@ -91,18 +107,21 @@ describe('publicEvents', () => {
     await asAda.fans.create({ name: null, email: 'sam@test.com' })
     await asVisitor.publicEvents.rsvp({
       eventId,
+      handle: 'ada-band',
       name: 'Sam',
       email: 'SAM@test.com',
       guests: 2,
     })
     await asVisitor.publicEvents.rsvp({
       eventId,
+      handle: 'ada-band',
       name: 'Sam again',
       email: 'sam@test.com',
       guests: 3,
     })
     await asVisitor.publicEvents.rsvp({
       eventId,
+      handle: 'ada-band',
       name: 'Kim',
       email: '',
       phone: '555-0199',
@@ -110,9 +129,10 @@ describe('publicEvents', () => {
 
     const fans = await asAda.fans.list()
     expect(fans.map((fan) => fan.name)).toEqual(['Sam', 'Kim'])
-    expect((await asVisitor.publicEvents.get({ id: eventId })).rsvpCount).toBe(
-      4,
-    )
+    expect(
+      (await asVisitor.publicEvents.get({ id: eventId, handle: 'ada-band' }))
+        .rsvpCount,
+    ).toBe(4)
     const rsvps = (await asAda.events.get({ id: eventId })).rsvps
     // Made in the same millisecond, so in no set order.
     expect(
@@ -126,7 +146,12 @@ describe('publicEvents', () => {
 
     await asAda.events.update({ id: eventId, isRsvpOpen: false })
     await expect(
-      asVisitor.publicEvents.rsvp({ eventId, name: 'Lee', phone: '1' }),
+      asVisitor.publicEvents.rsvp({
+        eventId,
+        handle: 'ada-band',
+        name: 'Lee',
+        phone: '1',
+      }),
     ).rejects.toThrow('closed')
   })
 
@@ -134,7 +159,7 @@ describe('publicEvents', () => {
     const { asAda, asVisitor, eventId } = await setup()
     await asAda.events.update({ id: eventId, isLive: true })
     await expect(
-      asVisitor.publicEvents.rsvp({ eventId, name: 'Sam' }),
+      asVisitor.publicEvents.rsvp({ eventId, handle: 'ada-band', name: 'Sam' }),
     ).rejects.toThrow()
   })
 
@@ -144,11 +169,15 @@ describe('publicEvents', () => {
     const songId = song?.id ?? ''
     await asAda.events.update({ id: eventId, isLive: true })
     await expect(
-      asVisitor.publicEvents.song({ eventId, songId }),
+      asVisitor.publicEvents.song({ eventId, handle: 'ada-band', songId }),
     ).rejects.toThrow()
 
     await asAda.events.update({ id: eventId, showSongs: true })
-    const page = await asVisitor.publicEvents.song({ eventId, songId })
+    const page = await asVisitor.publicEvents.song({
+      eventId,
+      handle: 'ada-band',
+      songId,
+    })
     expect(page).toMatchObject({
       title: 'Om Namah Shivaya',
       position: 1,
@@ -166,7 +195,11 @@ describe('publicEvents', () => {
       meaning: null,
     })
     await expect(
-      asVisitor.publicEvents.song({ eventId, songId: otherId }),
+      asVisitor.publicEvents.song({
+        eventId,
+        handle: 'ada-band',
+        songId: otherId,
+      }),
     ).rejects.toThrow()
   })
 })

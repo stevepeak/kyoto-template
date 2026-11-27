@@ -24,6 +24,7 @@ export async function readSessionUser(
     id: session.user.id,
     email: session.user.email,
     name: session.user.name ?? null,
+    activeBandId: session.session.activeOrganizationId ?? null,
   }
 }
 

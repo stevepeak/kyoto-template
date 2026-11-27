@@ -122,6 +122,19 @@ Worker secrets (`wrangler secret put …` in each app):
 `SENTRY_DSN` (both Workers), `STRIPE_SECRET_KEY` + `STRIPE_WEBHOOK_SECRET` (web,
 optional — billing is off without them).
 
+**Band subdomains.** Every account belongs to a band; a band's handle is its
+public site, `<handle>.<APP_URL host>` (e.g. `jai-achala.shrutibook.com`; in dev
+`http://demo.localhost:3000`). `apps/web/proxy.ts` rewrites a subdomain's `/`
+and `/e/…` to `/b/<handle>/…` and sends everything else to the apex, the only
+host with the session cookie. To serve them:
+
+1. Put the zone (`shrutibook.com`) on the Cloudflare account.
+2. Uncomment `routes` in `apps/web/wrangler.jsonc`: the apex as a custom domain
+   plus a `*.shrutibook.com/*` route.
+3. Add a proxied wildcard DNS record: `*` → `AAAA 100::`. Universal SSL covers
+   `*.shrutibook.com` (one level — which is why handles can't contain dots).
+4. Set `APP_URL` (wrangler `vars` and the CI secret) to `https://shrutibook.com`.
+
 The web Worker's entry is `apps/web/worker.ts` — OpenNext's generated handler
 wrapped with Sentry — so `wrangler` needs a `build:cloudflare` first.
 

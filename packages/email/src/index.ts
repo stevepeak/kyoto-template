@@ -13,12 +13,14 @@ export {
   findEmailPreviewVariant,
 } from './previews'
 export {
+  renderBandInviteEmail,
   type RenderedEmail,
   renderPasskeyAddedEmail,
   renderPasswordResetEmail,
   renderVerifyEmail,
   renderWelcomeEmail,
 } from './render'
+export { type BandInviteEmailProps } from './templates/band-invite'
 export { type PasskeyAddedEmailProps } from './templates/passkey-added'
 export { type PasswordResetEmailProps } from './templates/password-reset'
 export { type VerifyEmailProps } from './templates/verify-email'

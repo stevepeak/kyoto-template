@@ -4,7 +4,7 @@ import { z } from 'zod'
 
 import { optionalText, optionalUrl, patchShape } from './fields'
 import { saveTags, tagName } from './tags'
-import { protectedProcedure, router } from './trpc'
+import { bandProcedure, router } from './trpc'
 
 // Chords and syllables may sit before their line starts, as a pickup.
 const timedStep = z.number().int().min(-100).max(1_000)
@@ -96,7 +96,7 @@ const songIdInput = z.object({ id: z.string() })
 
 export const songsRouter = router({
   /** The signed-in user's songs, A–Z. */
-  list: protectedProcedure.query(async ({ ctx }) => {
+  list: bandProcedure.query(async ({ ctx }) => {
     return await ctx.db
       .select({
         id: schema.song.id,
@@ -111,16 +111,16 @@ export const songsRouter = router({
         ),
       })
       .from(schema.song)
-      .where(eq(schema.song.userId, ctx.user.id))
+      .where(eq(schema.song.bandId, ctx.band.id))
       .orderBy(asc(schema.song.title))
   }),
 
-  get: protectedProcedure.input(songIdInput).query(async ({ ctx, input }) => {
+  get: bandProcedure.input(songIdInput).query(async ({ ctx, input }) => {
     const [song] = await ctx.db
       .select()
       .from(schema.song)
       .where(
-        and(eq(schema.song.id, input.id), eq(schema.song.userId, ctx.user.id)),
+        and(eq(schema.song.id, input.id), eq(schema.song.bandId, ctx.band.id)),
       )
       .limit(1)
     if (!song) throw new TRPCError({ code: 'NOT_FOUND' })
@@ -133,55 +133,53 @@ export const songsRouter = router({
     }
   }),
 
-  create: protectedProcedure
-    .input(songFields)
-    .mutation(async ({ ctx, input }) => {
-      const id = crypto.randomUUID()
-      const now = new Date()
-      await ctx.db.insert(schema.song).values({
-        ...input,
-        id,
-        userId: ctx.user.id,
-        createdAt: now,
-        updatedAt: now,
-      })
-      await saveTags({ db: ctx.db, userId: ctx.user.id, names: input.tags })
-      return { id }
-    }),
+  create: bandProcedure.input(songFields).mutation(async ({ ctx, input }) => {
+    const id = crypto.randomUUID()
+    const now = new Date()
+    await ctx.db.insert(schema.song).values({
+      ...input,
+      id,
+      bandId: ctx.band.id,
+      createdAt: now,
+      updatedAt: now,
+    })
+    await saveTags({ db: ctx.db, bandId: ctx.band.id, names: input.tags })
+    return { id }
+  }),
 
-  update: protectedProcedure
+  update: bandProcedure
     .input(songFields.extend({ id: z.string() }))
     .mutation(async ({ ctx, input }) => {
       const { id, ...fields } = input
       const updated = await ctx.db
         .update(schema.song)
         .set({ ...fields, updatedAt: new Date() })
-        .where(and(eq(schema.song.id, id), eq(schema.song.userId, ctx.user.id)))
+        .where(and(eq(schema.song.id, id), eq(schema.song.bandId, ctx.band.id)))
         .returning({ id: schema.song.id })
       if (updated.length === 0) throw new TRPCError({ code: 'NOT_FOUND' })
-      await saveTags({ db: ctx.db, userId: ctx.user.id, names: fields.tags })
+      await saveTags({ db: ctx.db, bandId: ctx.band.id, names: fields.tags })
       return { id }
     }),
 
   /** Changes only the fields passed (the MCP's `update_song`). */
-  patch: protectedProcedure
+  patch: bandProcedure
     .input(songPatchFields.extend({ id: z.string() }))
     .mutation(async ({ ctx, input }) => {
       const { id, ...fields } = input
       const updated = await ctx.db
         .update(schema.song)
         .set({ ...fields, updatedAt: new Date() })
-        .where(and(eq(schema.song.id, id), eq(schema.song.userId, ctx.user.id)))
+        .where(and(eq(schema.song.id, id), eq(schema.song.bandId, ctx.band.id)))
         .returning({ id: schema.song.id })
       if (updated.length === 0) throw new TRPCError({ code: 'NOT_FOUND' })
       if (fields.tags) {
-        await saveTags({ db: ctx.db, userId: ctx.user.id, names: fields.tags })
+        await saveTags({ db: ctx.db, bandId: ctx.band.id, names: fields.tags })
       }
       return { id }
     }),
 
   /** Adds and removes tags on many songs at once; other tags are kept. */
-  retag: protectedProcedure
+  retag: bandProcedure
     .input(
       z.object({
         ids: z.array(z.string()).min(1).max(500),
@@ -196,7 +194,7 @@ export const songsRouter = router({
         await ctx.db
           .select({ id: schema.song.id, tags: schema.song.tags })
           .from(schema.song)
-          .where(eq(schema.song.userId, ctx.user.id))
+          .where(eq(schema.song.bandId, ctx.band.id))
       ).filter((song) => ids.has(song.id))
       const now = new Date()
       const updates = songs.flatMap((song) => {
@@ -220,24 +218,19 @@ export const songsRouter = router({
       })
       const [first, ...rest] = updates
       if (first !== undefined) await ctx.db.batch([first, ...rest])
-      await saveTags({ db: ctx.db, userId: ctx.user.id, names: input.add })
+      await saveTags({ db: ctx.db, bandId: ctx.band.id, names: input.add })
       return { updated: updates.length }
     }),
 
   /** Also removes the song from every event it was chosen for. */
-  delete: protectedProcedure
-    .input(songIdInput)
-    .mutation(async ({ ctx, input }) => {
-      // TODO: `song_media` rows cascade, but their R2 objects are left behind;
-      // move this to a `DELETE /api/songs/<id>` route that clears MEDIA too.
-      await ctx.db
-        .delete(schema.song)
-        .where(
-          and(
-            eq(schema.song.id, input.id),
-            eq(schema.song.userId, ctx.user.id),
-          ),
-        )
-      return { ok: true }
-    }),
+  delete: bandProcedure.input(songIdInput).mutation(async ({ ctx, input }) => {
+    // TODO: `song_media` rows cascade, but their R2 objects are left behind;
+    // move this to a `DELETE /api/songs/<id>` route that clears MEDIA too.
+    await ctx.db
+      .delete(schema.song)
+      .where(
+        and(eq(schema.song.id, input.id), eq(schema.song.bandId, ctx.band.id)),
+      )
+    return { ok: true }
+  }),
 })

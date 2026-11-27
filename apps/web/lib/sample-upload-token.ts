@@ -13,7 +13,8 @@ import { cfVar } from './cf-env'
 // id it creates: a second upload with it finds that id taken.
 
 export type SampleUpload = {
-  userId: string
+  /** The band whose instrument gets the sample. */
+  bandId: string
   instrumentId: string
   /** The id the new `sample` row gets. */
   sampleId: string
@@ -26,7 +27,7 @@ export type SampleUpload = {
 export const SAMPLE_UPLOAD_TTL_MS = 10 * 60 * 1000
 
 const payloadSchema = z.object({
-  u: z.string(),
+  b: z.string(),
   i: z.string(),
   s: z.string(),
   l: sampleLabelSchema,
@@ -62,7 +63,7 @@ export async function signSampleUploadToken(args: {
   const body = toBase64Url(
     encoder.encode(
       JSON.stringify({
-        u: upload.userId,
+        b: upload.bandId,
         i: upload.instrumentId,
         s: upload.sampleId,
         l: upload.label,
@@ -100,7 +101,7 @@ export async function verifySampleUploadToken(args: {
     if (!payload.success) return null
     if (payload.data.e <= (args.now ?? Date.now())) return null
     return {
-      userId: payload.data.u,
+      bandId: payload.data.b,
       instrumentId: payload.data.i,
       sampleId: payload.data.s,
       label: payload.data.l,

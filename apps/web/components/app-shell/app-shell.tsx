@@ -13,74 +13,25 @@ import { PRODUCT_NAME } from '@/lib/brand'
 
 import { AccountMenu, type AccountUser } from './account-menu'
 import { AppLogo } from './app-logo'
+import { BandSwitcher } from './band-switcher'
 import { ImpersonationBanner } from './impersonation-banner'
-import {
-  ADMIN_NAV_ITEMS,
-  NAV_ITEMS,
-  type NavItem,
-  SIDEBAR_COLLAPSED_COOKIE,
-} from './nav'
+import { NAV_ITEMS, type NavItem, SIDEBAR_COLLAPSED_COOKIE } from './nav'
+import type { SetupProgress } from './progress-circle'
 import { RailTooltip } from './rail-tooltip'
 
 function isActive(pathname: string, href: string): boolean {
   return href === '/' ? pathname === '/' : pathname.startsWith(href)
 }
 
-type SetupProgress = { done: number; total: number }
-
-/** A small ring that fills as setup items get done. */
-function ProgressCircle({ done, total }: SetupProgress) {
-  const radius = 6
-  const circumference = 2 * Math.PI * radius
-  const fraction = total === 0 ? 1 : done / total
-  return (
-    <span
-      className="ml-auto flex items-center gap-1 text-xs text-gray-400"
-      title={`${done} of ${total} done`}
-    >
-      <svg
-        viewBox="0 0 16 16"
-        className="h-4 w-4 -rotate-90"
-        aria-hidden="true"
-      >
-        <circle
-          cx="8"
-          cy="8"
-          r={radius}
-          fill="none"
-          strokeWidth="2"
-          className="stroke-gray-200"
-        />
-        <circle
-          cx="8"
-          cy="8"
-          r={radius}
-          fill="none"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeDasharray={circumference}
-          strokeDashoffset={circumference * (1 - fraction)}
-          className={fraction === 1 ? 'stroke-green-500' : 'stroke-gray-900'}
-        />
-      </svg>
-      <span className="sr-only">
-        {done} of {total} done
-      </span>
-    </span>
-  )
-}
-
 function NavLink({
   item: { href, label, icon: Icon },
   active,
   onNavigate,
-  trailing,
   collapsed,
 }: {
   item: NavItem
   active: boolean
   onNavigate: () => void
-  trailing?: ReactNode
   /** Icon-only, with the label as a tooltip. */
   collapsed: boolean
 }) {
@@ -100,7 +51,6 @@ function NavLink({
       >
         <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
         <span className={collapsed ? 'sr-only' : undefined}>{label}</span>
-        {!collapsed && trailing}
       </Link>
     </RailTooltip>
   )
@@ -110,7 +60,7 @@ interface AppShellProps {
   children: ReactNode
   /** The server-read session user, used until the client session resolves. */
   initialUser: AccountUser | null
-  /** Show the admin section (emails, 007 console, setup) in the sidebar nav. */
+  /** Show the admin links (emails, 007 console, setup) in the account menu. */
   isAdmin: boolean
   /** Setup checklist progress, shown on the Setup nav item (admins only). */
   setupProgress: SetupProgress | null
@@ -182,7 +132,7 @@ export function AppShell({
       >
         <RailTooltip label={PRODUCT_NAME} enabled={isCollapsed}>
           <Link
-            href="/"
+            href="/home"
             className="flex items-center gap-2 text-sm font-semibold text-gray-900"
             aria-label={isCollapsed ? PRODUCT_NAME : undefined}
           >
@@ -204,7 +154,8 @@ export function AppShell({
         </button>
       </div>
 
-      <div className="px-2">
+      <div className="flex flex-col gap-2 px-2">
+        <BandSwitcher collapsed={isCollapsed} />
         <RailTooltip label="Search" enabled={isCollapsed}>
           <button
             type="button"
@@ -238,33 +189,16 @@ export function AppShell({
             collapsed={isCollapsed}
           />
         ))}
-        {isAdmin && (
-          <div className="mt-3 flex flex-col gap-0.5 rounded-md border border-dotted border-gray-300 p-1">
-            {!isCollapsed && (
-              <span className="px-2 py-1 text-xs font-medium text-gray-400">
-                Admin
-              </span>
-            )}
-            {ADMIN_NAV_ITEMS.map((item) => (
-              <NavLink
-                key={item.href}
-                item={item}
-                active={isActive(pathname, item.href)}
-                onNavigate={() => setMobileOpen(false)}
-                collapsed={isCollapsed}
-                trailing={
-                  item.href === '/setup' && setupProgress ? (
-                    <ProgressCircle {...setupProgress} />
-                  ) : undefined
-                }
-              />
-            ))}
-          </div>
-        )}
       </nav>
 
       <div className="border-t border-gray-200 p-2">
-        <AccountMenu user={user} collapsed={isCollapsed} />
+        <AccountMenu
+          user={user}
+          collapsed={isCollapsed}
+          isAdmin={isAdmin}
+          setupProgress={setupProgress}
+          onNavigate={() => setMobileOpen(false)}
+        />
       </div>
     </div>
   )

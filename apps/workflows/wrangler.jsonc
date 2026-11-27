@@ -70,8 +70,7 @@
 
   // D1. `migrations_dir` on WF_DB points into the 007 submodule, so
   // `bun run db:migrate:wf[:local]` from this package applies 007's schema.
-  // TODO: create both databases (`bunx wrangler d1 create <name>`), paste the
-  // ids, and keep them in sync with apps/web and packages/db.
+  // Keep the ids in sync with apps/web and packages/db.
   "d1_databases": [
     {
       "binding": "DB",
@@ -88,8 +87,6 @@
 
   // Workers AI + Vectorize — the 007 document tools (packages/wf-host/src/tools/documents.ts).
   // Vectorize has no local simulator, so `wrangler dev` uses the real index.
-  // TODO: create the index once —
-  //   bunx wrangler vectorize create shrutibook-documents --dimensions=1024 --metric=cosine
   "ai": { "binding": "AI" },
   "vectorize": [
     {
@@ -106,11 +103,11 @@
   // Browser Rendering — rasterizes scanned PDFs for `extract_text`'s OCR.
   "browser": { "binding": "BROWSER", "remote": true },
 
-  // Cloudflare Email Sending. TODO: allowed sender(s) — keep in sync with apps/web.
+  // Cloudflare Email Sending — keep the allowed sender in sync with apps/web.
   "send_email": [
     {
       "name": "EMAIL",
-      "allowed_sender_addresses": ["noreply@example.com"],
+      "allowed_sender_addresses": ["noreply@mail.shrutibook.com"],
     },
   ],
 

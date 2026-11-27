@@ -41,6 +41,8 @@ export function AuthCard({
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [name, setName] = useState('')
+  // Someone accepting an invite joins that band instead of starting one.
+  const startsBand = !callbackURL.startsWith('/invite/')
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
@@ -61,7 +63,11 @@ export function AuthCard({
         email,
         password,
         name,
-        callbackURL: verifyEmailCallback(callbackURL),
+        // Their band ("{Name}'s band") is made after the email is confirmed
+        // (there's no session before then), in onboarding.
+        callbackURL: verifyEmailCallback(
+          startsBand ? '/onboarding' : callbackURL,
+        ),
         ...captchaFetchOptions(captchaToken),
       })
       if (error) {

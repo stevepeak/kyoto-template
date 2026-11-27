@@ -39,6 +39,8 @@ export const session = sqliteTable(
       .references(() => user.id),
     // Admin plugin: the admin's user id when this session is an impersonation.
     impersonatedBy: text('impersonated_by'),
+    // Organization plugin: the band this session is working in.
+    activeOrganizationId: text('active_organization_id'),
   },
   (t) => [index('session_user_id_idx').on(t.userId)],
 )
@@ -170,5 +172,62 @@ export const apikey = sqliteTable(
     index('apikey_key_idx').on(t.key),
     index('apikey_reference_id_idx').on(t.referenceId),
     index('apikey_config_id_idx').on(t.configId),
+  ],
+)
+
+/**
+ * A band — Better Auth's organization plugin, renamed (`modelName: 'band'`).
+ * `slug` is the band's handle and public subdomain: `<slug>.<ROOT_DOMAIN>`.
+ * Songbook rows (songs, events, fans, …) belong to a band, not a user.
+ */
+export const band = sqliteTable('band', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  slug: text('slug').notNull().unique(),
+  logo: text('logo'),
+  metadata: text('metadata'),
+  createdAt: integer('created_at', { mode: 'timestamp' }).notNull(),
+})
+
+/** A user's place in a band. `role`: 'owner' | 'admin' | 'member'. */
+export const member = sqliteTable(
+  'member',
+  {
+    id: text('id').primaryKey(),
+    organizationId: text('organization_id')
+      .notNull()
+      .references(() => band.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    role: text('role').notNull(),
+    createdAt: integer('created_at', { mode: 'timestamp' }).notNull(),
+  },
+  (t) => [
+    uniqueIndex('member_band_user_uniq').on(t.organizationId, t.userId),
+    index('member_user_idx').on(t.userId),
+  ],
+)
+
+/** An emailed invitation to join a band. `status`: pending | accepted | rejected | canceled. */
+export const invitation = sqliteTable(
+  'invitation',
+  {
+    id: text('id').primaryKey(),
+    organizationId: text('organization_id')
+      .notNull()
+      .references(() => band.id, { onDelete: 'cascade' }),
+    email: text('email').notNull(),
+    role: text('role'),
+    status: text('status').notNull().default('pending'),
+    expiresAt: integer('expires_at', { mode: 'timestamp' }).notNull(),
+    createdAt: integer('created_at', { mode: 'timestamp' }).notNull(),
+    inviterId: text('inviter_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+  },
+  (t) => [
+    index('invitation_band_idx').on(t.organizationId),
+    index('invitation_email_idx').on(t.email),
   ],
 )

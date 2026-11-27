@@ -1,10 +1,12 @@
 import {
+  renderBandInviteEmail,
   renderPasskeyAddedEmail,
   type RenderedEmail,
   renderPasswordResetEmail,
   renderVerifyEmail,
   renderWelcomeEmail,
 } from './render'
+import BandInviteEmail from './templates/band-invite'
 import PasskeyAddedEmail from './templates/passkey-added'
 import PasswordResetEmail from './templates/password-reset'
 import VerifyEmail from './templates/verify-email'
@@ -54,6 +56,7 @@ const welcome = WelcomeEmail.PreviewProps
 const reset = PasswordResetEmail.PreviewProps
 const passkey = PasskeyAddedEmail.PreviewProps
 const verify = VerifyEmail.PreviewProps
+const invite = BandInviteEmail.PreviewProps
 
 export const EMAIL_PREVIEWS: EmailPreview[] = [
   {
@@ -159,6 +162,25 @@ export const EMAIL_PREVIEWS: EmailPreview[] = [
             ...passkey,
             passkeyName: null,
             settingsUrl: `${appUrl}/settings/security`,
+          })
+        },
+      },
+    ],
+  },
+  {
+    id: 'band-invite',
+    name: 'Band invite',
+    description: 'Invites someone to join a band, linking to the invite page.',
+    sentWhen: 'A band owner or admin invites an email from Settings → Band.',
+    variants: [
+      {
+        id: 'default',
+        label: 'Invite',
+        description: 'A sample invite id.',
+        render: (appUrl) => {
+          return renderBandInviteEmail({
+            ...invite,
+            inviteUrl: `${appUrl}/invite/sample-invite`,
           })
         },
       },

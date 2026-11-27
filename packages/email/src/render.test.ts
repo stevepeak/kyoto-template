@@ -4,9 +4,11 @@ import { EMAIL_PREVIEWS } from './previews'
 import {
   renderPasskeyAddedEmail,
   renderPasswordResetEmail,
+  renderBandInviteEmail,
   renderVerifyEmail,
   renderWelcomeEmail,
 } from './render'
+import BandInviteEmail from './templates/band-invite'
 import PasskeyAddedEmail from './templates/passkey-added'
 import PasswordResetEmail from './templates/password-reset'
 import VerifyEmail from './templates/verify-email'
@@ -128,5 +130,19 @@ describe('the preheader', () => {
       expect(mail.html).not.toContain(String.fromCodePoint(codePoint))
     }
     expect(mail.text).not.toContain(preview)
+  })
+})
+
+describe('renderBandInviteEmail', () => {
+  test('names the inviter and band, and carries the link', async () => {
+    const mail = await renderBandInviteEmail(BandInviteEmail.PreviewProps)
+    const { inviteUrl } = BandInviteEmail.PreviewProps
+
+    expect(mail.subject).toBe(
+      'Ada invited you to The Morning Circle on ShrutiBook',
+    )
+    expect(mail.html).toContain(inviteUrl)
+    expect(mail.text).toContain(inviteUrl)
+    expect(mail.text).toContain('2 days')
   })
 })

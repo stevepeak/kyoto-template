@@ -181,3 +181,30 @@ export async function addUser(
     updatedAt: new Date(),
   })
 }
+
+/** A band (`slug` is its handle) with these members — the first is its owner by default. */
+export async function addBand(
+  db: DB,
+  args: {
+    id: string
+    slug: string
+    name?: string
+    members: { userId: string; role?: 'owner' | 'admin' | 'member' }[]
+  },
+) {
+  await db.insert(schema.band).values({
+    id: args.id,
+    slug: args.slug,
+    name: args.name ?? args.slug,
+    createdAt: new Date(),
+  })
+  for (const [i, m] of args.members.entries()) {
+    await db.insert(schema.member).values({
+      id: `${args.id}-${m.userId}`,
+      organizationId: args.id,
+      userId: m.userId,
+      role: m.role ?? (i === 0 ? 'owner' : 'member'),
+      createdAt: new Date(),
+    })
+  }
+}

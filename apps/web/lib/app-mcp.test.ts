@@ -1,6 +1,6 @@
 import { createCaller } from '@app/api'
 import { schema } from '@app/db'
-import { freshDb } from '@app/db/testing'
+import { addBand, freshDb } from '@app/db/testing'
 import type { WorkflowsRpc } from '@app/workflows-client'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
@@ -29,6 +29,11 @@ async function connect(calls: AppToolCall[] = []) {
     emailVerified: true,
     createdAt: new Date(),
     updatedAt: new Date(),
+  })
+  await addBand(db, {
+    id: 'b-1',
+    slug: 'ada-band',
+    members: [{ userId: user.id }],
   })
   const caller = createCaller({ db, user, workflows: {} as WorkflowsRpc })
   const deletedAudio: string[] = []
@@ -82,7 +87,11 @@ describe('app MCP', () => {
       arguments: { intent: 'Check which account is connected.' },
     })
     const [content] = result.content as { type: string; text: string }[]
-    expect(JSON.parse(content.text)).toEqual({ user })
+    expect(JSON.parse(content.text)).toEqual({
+      user,
+      band: { id: 'b-1', slug: 'ada-band', name: 'ada-band', role: 'owner' },
+      bands: [{ id: 'b-1', slug: 'ada-band', name: 'ada-band', role: 'owner' }],
+    })
   })
 
   test('every tool requires an intent, listed first', async () => {
@@ -126,6 +135,7 @@ describe('app MCP', () => {
       .filter((t) => t.annotations?.destructiveHint)
       .map((t) => t.name)
     expect(destructive.sort()).toEqual([
+      'delete_event',
       'delete_fan',
       'delete_sample',
       'delete_song',
@@ -216,6 +226,49 @@ describe('app MCP', () => {
     expect(await call('list_fans')).toEqual([])
   })
 
+  test('creates, edits and deletes an event with its songs and artists', async () => {
+    const { call } = await connect()
+    const song = (await call('create_song', { title: 'Sita Ram' })) as {
+      song: { id: string }
+    }
+    const artist = (await call('create_artist', { name: 'Flora' })) as {
+      id: string
+    }
+
+    // A bad id leaves no event behind.
+    await expect(
+      call('create_event', { name: 'Nope', artistIds: ['missing'] }),
+    ).rejects.toThrow()
+    expect(await call('list_events')).toEqual([])
+
+    const { id } = (await call('create_event', {
+      name: 'Mancos Kirtan',
+      date: '2026-12-13',
+      time: '5:30pm',
+      songs: [{ songId: song.song.id, note: 'Flora leads' }],
+      artistIds: [artist.id],
+    })) as { id: string }
+    expect(await call('get_event', { id })).toMatchObject({
+      name: 'Mancos Kirtan',
+      date: '2026-12-13',
+      time: '5:30pm',
+      isLive: false,
+      isRsvpOpen: true,
+      songs: [{ id: song.song.id, title: 'Sita Ram', note: 'Flora leads' }],
+      artists: [{ id: artist.id, name: 'Flora' }],
+    })
+
+    await call('update_event', { id, isLive: true })
+    expect(await call('get_event', { id })).toMatchObject({
+      isLive: true,
+      songs: [{ id: song.song.id }],
+    })
+
+    await call('delete_event', { id })
+    expect(await call('list_events')).toEqual([])
+    expect(await call('list_songs')).toHaveLength(1)
+  })
+
   test('reports respelled chords, chords it would not add and lyrics it could not read', async () => {
     const { call } = await connect()
     const created = await call('create_song', {
@@ -276,7 +329,7 @@ describe('app MCP', () => {
         req: new Request(created.uploadUrl, { method: 'PUT', body: wav }),
         token,
         db,
-        store: ({ userId }) => Promise.resolve(`${userId}/audio-1`),
+        store: ({ bandId }) => Promise.resolve(`${bandId}/audio-1`),
       })
     }
     expect((await upload()).status).toBe(201)
@@ -294,7 +347,7 @@ describe('app MCP', () => {
     ])
 
     await call('delete_sample', { id: created.sampleId })
-    expect(deletedAudio).toEqual(['u-1/audio-1'])
+    expect(deletedAudio).toEqual(['b-1/audio-1'])
     expect(await call('list_samples')).toEqual([])
   })
 

@@ -1,23 +1,23 @@
 import { and, type DB, eq, schema } from '@app/db'
 
+import { readRequestBand } from '@/lib/band-access'
 import { getDb } from '@/lib/db'
 import { eventCovers } from '@/lib/event-covers'
-import { readSessionUser } from '@/lib/session'
 
 type Params = { params: Promise<{ eventId: string }> }
 
-/** The caller's event and its current cover, or null when it isn't theirs. */
+/** The caller's band's event and its current cover, or null when it isn't theirs. */
 async function ownEvent(args: { req: Request; db: DB; eventId: string }) {
-  const user = await readSessionUser(args.req, args.db)
-  if (!user) return null
+  const band = await readRequestBand(args)
+  if (!band) return null
   const [event] = await args.db
     .select({ coverUrl: schema.event.coverUrl })
     .from(schema.event)
     .where(
-      and(eq(schema.event.id, args.eventId), eq(schema.event.userId, user.id)),
+      and(eq(schema.event.id, args.eventId), eq(schema.event.bandId, band.id)),
     )
     .limit(1)
-  return event ? { userId: user.id, coverUrl: event.coverUrl } : null
+  return event ? { bandId: band.id, coverUrl: event.coverUrl } : null
 }
 
 /** Replaces the event's cover: deletes the old image once the row is updated. */
@@ -44,7 +44,7 @@ export async function POST(req: Request, { params }: Params) {
 
   const upload = await eventCovers.readFile(req)
   if ('error' in upload) return upload.error
-  const { url } = await eventCovers.put(event.userId, upload.file)
+  const { url } = await eventCovers.put(event.bandId, upload.file)
   await setCover({ db, eventId, coverUrl: url, previous: event.coverUrl })
   return Response.json({ url })
 }

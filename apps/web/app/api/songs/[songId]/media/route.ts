@@ -1,11 +1,11 @@
 import { and, eq, schema } from '@app/db'
 
+import { readRequestBand } from '@/lib/band-access'
 import { getDb } from '@/lib/db'
-import { readSessionUser } from '@/lib/session'
 import { mediaKind, songMedia } from '@/lib/song-media'
 
 /**
- * Attaches an uploaded file (`file`) to one of the user's songs: the file
+ * Attaches an uploaded file (`file`) to one of the band's songs: the file
  * goes to R2, and a `song_media` row records it. Renaming goes through tRPC
  * (`songMedia.rename`); deleting is `DELETE /api/media/<r2Key>`.
  */
@@ -15,13 +15,13 @@ export async function POST(
 ) {
   const { songId } = await params
   const db = getDb()
-  const user = await readSessionUser(req, db)
-  if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 })
+  const band = await readRequestBand({ req, db })
+  if (!band) return Response.json({ error: 'Unauthorized' }, { status: 401 })
 
   const [owned] = await db
     .select({ id: schema.song.id })
     .from(schema.song)
-    .where(and(eq(schema.song.id, songId), eq(schema.song.userId, user.id)))
+    .where(and(eq(schema.song.id, songId), eq(schema.song.bandId, band.id)))
     .limit(1)
   if (!owned) return Response.json({ error: 'Not found' }, { status: 404 })
 
@@ -33,11 +33,11 @@ export async function POST(
   if (!kind)
     return Response.json({ error: 'Unsupported file' }, { status: 415 })
 
-  const { key } = await songMedia.put(user.id, file)
+  const { key } = await songMedia.put(band.id, file)
   const id = crypto.randomUUID()
   await db.insert(schema.songMedia).values({
     id,
-    userId: user.id,
+    bandId: band.id,
     songId,
     kind,
     name: file.name.slice(0, 200) || 'Untitled',

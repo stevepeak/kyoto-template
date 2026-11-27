@@ -5,7 +5,8 @@ import { Database } from 'bun:sqlite'
 import { DEMO_USER } from '../lib/demo-user'
 
 // Seeds a demo email/password account into the LOCAL shrutibook-db so a fresh dev
-// environment can sign in without going through sign-up.
+// environment can sign in without going through sign-up — and its band,
+// `demo` (public site: http://demo.localhost:3000).
 //
 // Writes the same rows Better Auth's sign-up would: a `user` plus a
 // `credential` account whose `account_id` is the user id, with the password
@@ -27,6 +28,8 @@ const file = findLocalD1({
   databaseName: 'shrutibook-db',
   hint: 'bun run db:migrate:local',
 })
+
+const DEMO_BAND = { name: 'Demo Band', slug: 'demo' }
 
 const db = new Database(file)
 const passwordHash = await hashPassword(DEMO_PASSWORD)
@@ -53,6 +56,28 @@ db.transaction(() => {
        set password = excluded.password, updated_at = excluded.updated_at`,
     [crypto.randomUUID(), userId, userId, passwordHash, now, now],
   )
+
+  const hasBand = db
+    .query<{ id: string }, [string]>(`select id from member where user_id = ?`)
+    .get(userId)
+  if (!hasBand) {
+    const bandId = crypto.randomUUID()
+    db.run(
+      `insert into band (id, name, slug, created_at) values (?, ?, ?, ?)
+       on conflict (slug) do nothing`,
+      [bandId, DEMO_BAND.name, DEMO_BAND.slug, now],
+    )
+    const band = db
+      .query<{ id: string }, [string]>(`select id from band where slug = ?`)
+      .get(DEMO_BAND.slug)
+    if (band) {
+      db.run(
+        `insert into member (id, organization_id, user_id, role, created_at)
+         values (?, ?, ?, 'owner', ?)`,
+        [crypto.randomUUID(), band.id, userId, now],
+      )
+    }
+  }
 })()
 
 db.close()

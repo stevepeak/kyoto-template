@@ -1,18 +1,20 @@
 import { and, eq, schema } from '@app/db'
 
 import { artistPhotos } from '@/lib/artist-photos'
+import { requestIsBandMember } from '@/lib/band-access'
 import { getDb } from '@/lib/db'
-import { readSessionUser } from '@/lib/session'
 
 /**
- * Serves an artist's avatar to its owner, and to anyone while the artist is
- * billed on a live event's public page.
+ * Serves an artist's avatar to their band's members, and to anyone while the
+ * artist is billed on a live event's public page. `ownerId` is only the key's
+ * prefix (a band id; a user id on older photos).
  */
 export async function GET(
   req: Request,
-  { params }: { params: Promise<{ userId: string; id: string }> },
+  { params }: { params: Promise<{ ownerId: string; id: string }> },
 ) {
-  const { userId, id } = await params
+  const { ownerId, id } = await params
+  const photoUrl = `/api/artist-photos/${ownerId}/${id}`
   const db = getDb()
   const [live] = await db
     .select({ id: schema.artist.id })
@@ -23,19 +25,23 @@ export async function GET(
     )
     .innerJoin(schema.event, eq(schema.event.id, schema.eventArtist.eventId))
     .where(
-      and(
-        eq(schema.artist.photoUrl, `/api/artist-photos/${userId}/${id}`),
-        eq(schema.event.isLive, true),
-      ),
+      and(eq(schema.artist.photoUrl, photoUrl), eq(schema.event.isLive, true)),
     )
     .limit(1)
   if (!live) {
-    const user = await readSessionUser(req, db)
-    if (!user || user.id !== userId) {
+    const [artist] = await db
+      .select({ bandId: schema.artist.bandId })
+      .from(schema.artist)
+      .where(eq(schema.artist.photoUrl, photoUrl))
+      .limit(1)
+    if (
+      !artist ||
+      !(await requestIsBandMember({ req, db, bandId: artist.bandId }))
+    ) {
       return new Response('Not found', { status: 404 })
     }
   }
-  const response = await artistPhotos.serve(`${userId}/${id}`)
+  const response = await artistPhotos.serve(`${ownerId}/${id}`)
   response.headers.set(
     'Cache-Control',
     live ? 'public, max-age=86400' : 'private, max-age=31536000, immutable',

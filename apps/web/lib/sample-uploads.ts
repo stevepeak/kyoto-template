@@ -14,14 +14,14 @@ function error(message: string, status: number): Response {
 
 /**
  * Takes the WAV for a sample promised by a signed upload link (see
- * `sample-upload-token.ts`): checks it, stores it under the user's prefix and
+ * `sample-upload-token.ts`): checks it, stores it under the band's prefix and
  * inserts the `sample` row. `store` is the R2 write, swapped out in tests.
  */
 export async function receiveSampleUpload(args: {
   req: Request
   token: string
   db: DB
-  store?: (args: { userId: string; bytes: ArrayBuffer }) => Promise<string>
+  store?: (args: { bandId: string; bytes: ArrayBuffer }) => Promise<string>
 }): Promise<Response> {
   const { db } = args
   const upload = await verifySampleUploadToken({ token: args.token })
@@ -33,7 +33,7 @@ export async function receiveSampleUpload(args: {
     .where(
       and(
         eq(schema.instrument.id, upload.instrumentId),
-        eq(schema.instrument.userId, upload.userId),
+        eq(schema.instrument.bandId, upload.bandId),
       ),
     )
     .limit(1)
@@ -59,11 +59,11 @@ export async function receiveSampleUpload(args: {
   }
 
   const store = args.store ?? storeInR2
-  const r2Key = await store({ userId: upload.userId, bytes })
+  const r2Key = await store({ bandId: upload.bandId, bytes })
   await db.insert(schema.sample).values({
     ...sampleLabelColumns(upload.label),
     id: upload.sampleId,
-    userId: upload.userId,
+    bandId: upload.bandId,
     instrumentId: upload.instrumentId,
     r2Key,
     durationMs,
@@ -73,10 +73,10 @@ export async function receiveSampleUpload(args: {
 }
 
 async function storeInR2(args: {
-  userId: string
+  bandId: string
   bytes: ArrayBuffer
 }): Promise<string> {
   const file = new File([args.bytes], 'sample.wav', { type: 'audio/wav' })
-  const { key } = await samples.put(args.userId, file)
+  const { key } = await samples.put(args.bandId, file)
   return key
 }

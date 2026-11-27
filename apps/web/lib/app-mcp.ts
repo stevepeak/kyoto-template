@@ -2,6 +2,7 @@ import {
   artistFields,
   artistPatchFields,
   createCaller,
+  eventFields,
   eventPatchFields,
   fanFields,
   fanPatchFields,
@@ -56,7 +57,7 @@ type AccessTokenClaims = {
   scp?: unknown
 }
 
-const INSTRUCTIONS = `Tools for ${PRODUCT_NAME}, a songbook for kirtan and song circles, acting as the signed-in user. Call whoami first to learn who that is. Every tool takes an "intent" argument: say in one sentence why you are calling it.
+const INSTRUCTIONS = `Tools for ${PRODUCT_NAME}, a songbook for kirtan and song circles, acting as the signed-in user in their band — songs, events, artists and fans belong to the band, shared by its members. Call whoami first to learn who and which band that is. Every tool takes an "intent" argument: say in one sentence why you are calling it.
 
 Songs: list_songs finds one, get_song reads it, update_song changes only the fields you pass. Lyrics are ChordPro-style text — "[G]Om namah [C]shivaya", "{section: Chorus}" on its own line before the line it starts, "{pron: ohm NAH-mah}" on its own line after the line it describes. "{alt: Hari om namah shivaya}" after a line is other words sung to it (e.g. the next verse's; Markdown), and "{comment: x2 w/ Em Am}" after a line is a performance direction for it — use these rather than writing alternate words or directions like "(x2)" or "hold / breath" as lyric lines. "[N.C.]" is "no chord". A chord is played when the letter after it is sung. A line of only chords places them by column, an 8th note each: "[D]   [G]" plays G two beats after D. Rewriting lyrics keeps the rhythm of lines whose words you didn't change, so change only the lines you mean to.
 
@@ -64,7 +65,7 @@ Chords and key are at concert pitch — what the song sounds like. capo is the f
 
 Samples are recorded sounds on an instrument: a note (e.g. C4), a chord (e.g. Am) or a named riff. To add one, call create_sample, then upload a WAV file to the URL it returns, e.g. curl --fail -T sample.wav '<uploadUrl>'.
 
-Artists are the musicians in your contacts: create_artist adds one with their bio and links. Events are gatherings with an ordered song list and the artists playing; update_event sets an event's details, its songs (with a note each, e.g. who leads) and its artists.
+Artists are the musicians in your contacts: create_artist adds one with their bio and links. Events are gatherings with an ordered song list and the artists playing; create_event adds one, update_event sets an event's details, its songs (with a note each, e.g. who leads) and its artists, and delete_event removes it.
 
 Fans are the people to tell about new events — your distribution list, each with an email and/or phone and optional links. list_fans reads it; create_fan, update_fan and delete_fan maintain it.`
 
@@ -89,7 +90,8 @@ const VOICINGS_HELP =
 export const APP_MCP_TOOLS = {
   whoami: {
     title: 'Who am I',
-    description: 'The account this MCP connection is acting as.',
+    description:
+      'The account this MCP connection is acting as, and the band it works in.',
     readOnly: true,
   },
   list_songs: {
@@ -210,11 +212,24 @@ export const APP_MCP_TOOLS = {
       "One event: its details, its songs in playing order with each one's note, and the artists playing in billing order.",
     readOnly: true,
   },
+  create_event: {
+    title: 'Create an event',
+    description:
+      'Adds an event. Only the name is required; date is YYYY-MM-DD; time is free text, e.g. "5–8pm"; description is Markdown. isLive puts its public page up (off by default), showSongs lists the songs there, isRsvpOpen takes RSVPs (on by default). songs and artistIds set the song list (playing order) and the artists playing (billing order). Returns its id.',
+    readOnly: false,
+  },
   update_event: {
     title: 'Edit an event',
     description:
       'Changes only the fields passed. songs and artistIds each REPLACE the whole list when given, in order (read get_event first to keep what is there). date is YYYY-MM-DD; time is free text, e.g. "5–8pm".',
     readOnly: false,
+  },
+  delete_event: {
+    title: 'Delete an event',
+    description:
+      'Deletes an event for good, with its song list, artists and RSVPs. The songs, artists and fans themselves stay.',
+    readOnly: false,
+    destructive: true,
   },
   list_fans: {
     title: 'List fans',
@@ -396,7 +411,7 @@ async function addCustomChords(args: {
 
 /** A song as the tools show it: lyrics as ChordPro, plus the chords used. */
 function songView(song: Awaited<ReturnType<Caller['songs']['get']>>) {
-  const { userId: _userId, ...rest } = song
+  const { bandId: _bandId, ...rest } = song
   return {
     ...rest,
     lyrics: sheetToChordPro({ sheet: song.lyrics }),
@@ -613,9 +628,10 @@ function registerTools(args: {
       if (!instruments.some((i) => i.id === instrumentId)) {
         throw new Error('No such instrument')
       }
-      const { user } = await caller.me.whoami()
+      const { band } = await caller.me.whoami()
+      if (!band) throw new Error('Create a band first')
       const upload: SampleUpload = {
-        userId: user.id,
+        bandId: band.id,
         instrumentId,
         sampleId: crypto.randomUUID(),
         label,
@@ -697,36 +713,63 @@ function registerTools(args: {
     }
   })
 
+  const eventLineupInput = {
+    songs: z
+      .array(
+        z.object({
+          songId: z.string().describe('The song id, from list_songs.'),
+          note: z
+            .string()
+            .max(4000)
+            .nullable()
+            .default(null)
+            .describe('A reminder for this song here, e.g. who leads.'),
+        }),
+      )
+      .max(MAX_EVENT_SONGS)
+      .optional()
+      .describe('The whole song list in playing order; replaces it.'),
+    artistIds: z
+      .array(z.string())
+      .max(MAX_EVENT_ARTISTS)
+      .optional()
+      .describe(
+        'The whole list of artists playing, ids from list_artists, in billing order; replaces it.',
+      ),
+  }
+
+  tool(
+    'create_event',
+    {
+      ...eventFields.shape,
+      date: eventFields.shape.date
+        .default(null)
+        .describe('YYYY-MM-DD; null when not scheduled yet.'),
+      ...eventLineupInput,
+    },
+    async ({ songs, artistIds, ...fields }) => {
+      const { id } = await caller.events.create(fields)
+      if (songs || artistIds) {
+        try {
+          await caller.events.update({ id, songs, artistIds })
+        } catch (error) {
+          // An unknown song or artist id: don't leave a half-made event.
+          await caller.events.delete({ id })
+          throw error
+        }
+      }
+      return { id }
+    },
+  )
+
   tool(
     'update_event',
-    {
-      ...eventIdInput,
-      ...eventPatchFields.shape,
-      songs: z
-        .array(
-          z.object({
-            songId: z.string().describe('The song id, from list_songs.'),
-            note: z
-              .string()
-              .max(4000)
-              .nullable()
-              .default(null)
-              .describe('A reminder for this song here, e.g. who leads.'),
-          }),
-        )
-        .max(MAX_EVENT_SONGS)
-        .optional()
-        .describe('The whole song list in playing order; replaces it.'),
-      artistIds: z
-        .array(z.string())
-        .max(MAX_EVENT_ARTISTS)
-        .optional()
-        .describe(
-          'The whole list of artists playing, ids from list_artists, in billing order; replaces it.',
-        ),
-    },
+    { ...eventIdInput, ...eventPatchFields.shape, ...eventLineupInput },
     (input) => caller.events.update(input),
   )
+
+  // TODO: delete the event's cover image from R2 too (see `events.delete`).
+  tool('delete_event', eventIdInput, ({ id }) => caller.events.delete({ id }))
 }
 
 /** Build the MCP server for one caller. Exported for tests. */

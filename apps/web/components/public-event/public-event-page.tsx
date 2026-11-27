@@ -16,6 +16,9 @@ type PublicEventPageProps = {
   readonly event: PublicEvent
   /** The page's absolute URL, to share. */
   readonly url: string
+  /** What the band site's links start with: `''` on its subdomain, else
+   * `/b/<handle>` (see `bandSiteBase`). */
+  readonly basePath: string
 }
 
 /** The text a share or link preview leads with. */
@@ -32,13 +35,14 @@ export function shareText(event: {
 }
 
 /**
- * An event as the public sees it (`/e/<id>`, and the owner's preview):
+ * An event as the public sees it (`<band site>/e/<id>`, and members' preview):
  * cover, when and where, who's playing, the description, optionally the
  * songs and the RSVP count, and the RSVP form.
  */
 export function PublicEventPage({
   event,
   url,
+  basePath,
 }: PublicEventPageProps): ReactElement {
   const title = event.shareTitle ?? event.name
   const text = event.shareDescription ?? shareText(event)
@@ -112,7 +116,11 @@ export function PublicEventPage({
       ) : null}
 
       {event.isRsvpOpen ? (
-        <RsvpForm eventId={event.id} isLive={event.isLive} />
+        <RsvpForm
+          eventId={event.id}
+          handle={event.band.slug}
+          isLive={event.isLive}
+        />
       ) : null}
 
       {event.songs.length > 0 ? (
@@ -127,7 +135,7 @@ export function PublicEventPage({
                   {index + 1}
                 </span>
                 <Link
-                  href={`/e/${event.id}/songs/${song.id}`}
+                  href={`${basePath}/e/${event.id}/songs/${song.id}`}
                   className="font-medium hover:underline"
                 >
                   {song.title}
