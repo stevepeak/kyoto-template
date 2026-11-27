@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 
-import { NewSongForm } from '@/components/songbook/new-song-form'
+import { NewSongButton } from '@/components/songbook/new-song-button'
 import { SongsTable } from '@/components/songbook/songs-table'
 import { TagManagerPopover } from '@/components/songbook/tag-manager-popover'
 
@@ -21,7 +21,7 @@ export default function SongsPage() {
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <TagManagerPopover />
-          <NewSongForm />
+          <NewSongButton />
         </div>
       </header>
       <SongsTable />

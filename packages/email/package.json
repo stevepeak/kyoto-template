@@ -24,11 +24,11 @@
   },
   "devDependencies": {
     "@app/eslint-config": "workspace:*",
-    "@react-email/ui": "6.11.13",
+    "@react-email/ui": "6.11.17",
     "@types/bun": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
-    "react-email": "6.11.13",
+    "react-email": "6.11.17",
     "tsconfig": "workspace:*",
     "typescript": "catalog:"
   }

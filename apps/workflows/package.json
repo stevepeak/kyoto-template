@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Cloudflare Workflows / Queues / Durable Objects worker \u2014 replaces Trigger.dev",
+  "description": "Cloudflare Workflows / Queues / Durable Objects worker — replaces Trigger.dev",
   "main": "src/index.ts",
   "exports": {
     ".": "./src/index.ts"
@@ -31,7 +31,7 @@
     "@app/wf-host": "workspace:*",
     "@app/workflows-client": "workspace:*",
     "@openrouter/ai-sdk-provider": "catalog:",
-    "@sentry/cloudflare": "^11.12.0",
+    "@sentry/cloudflare": "^11.19.0",
     "@stevepeak/007": "workspace:*",
     "ai": "catalog:",
     "zod": "catalog:"
@@ -43,6 +43,6 @@
     "@types/node": "catalog:",
     "tsconfig": "workspace:*",
     "typescript": "catalog:",
-    "wrangler": "^4.162.0"
+    "wrangler": "^4.169.0"
   }
 }
