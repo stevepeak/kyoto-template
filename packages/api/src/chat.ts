@@ -151,7 +151,13 @@ export const chatRouter = router({
 
   /** Store, fan out, and (maybe) ask the 007 assistant for a reply. */
   send: protectedProcedure
-    .input(roomInput.extend({ body: z.string().trim().min(1).max(4000) }))
+    .input(
+      roomInput.extend({
+        body: z.string().trim().min(1).max(4000),
+        /** The app path the author has open, for "edit this song". */
+        pagePath: z.string().max(500).optional(),
+      }),
+    )
     .mutation(async ({ ctx, input }): Promise<ChatMessage> => {
       await ensureRoom(ctx.db, input.roomId)
       const author = await chatUserFor(ctx.db, ctx.user)
@@ -194,6 +200,7 @@ export const chatRouter = router({
             authorName: author.name,
             text: input.body,
             transcript,
+            pagePath: input.pagePath ?? '',
           },
         })
       }

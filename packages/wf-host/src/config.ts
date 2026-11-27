@@ -1,5 +1,6 @@
 import { defineWfConfig } from '@stevepeak/007'
 
+import { resolveConnectionOwner } from './app-connector'
 import {
   getDecider,
   listDecisionModels,
@@ -41,6 +42,8 @@ export const wfConfig = defineWfConfig<HostDeps>({
   resolveConnectorSecret: ({ env }) => {
     return (env as HostEnv | undefined)?.WF_CONNECTOR_KEY
   },
+  // A chat run calls connectors (the app's own MCP included) as its author.
+  resolveConnectionOwner,
   // TODO: optional hooks — onRunComplete/onRunFailed (reflect outcomes onto
   // app rows), resolveTelemetry (Analytics Engine). `resolveBlobRef` defaults to
   // reading the UPLOADS bucket, where 007's `extract_text` spills.

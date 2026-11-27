@@ -1,6 +1,7 @@
 import { workflowInputs } from '@app/workflows-client'
 import { z } from 'zod'
 
+import { artistsRouter } from './artists'
 import { chatRouter } from './chat'
 import { chordsRouter } from './chords'
 import { eventsRouter } from './events'
@@ -23,6 +24,8 @@ export {
   sampleLabelColumns,
   sampleLabelSchema,
 } from './samples'
+export { artistFields, artistPatchFields } from './artists'
+export { eventPatchFields, MAX_EVENT_ARTISTS, MAX_EVENT_SONGS } from './events'
 export { songFields, songPatchFields } from './songs'
 export {
   isNotificationEnabled,
@@ -73,6 +76,7 @@ export const appRouter = router({
   songs: songsRouter,
   songMedia: songMediaRouter,
   events: eventsRouter,
+  artists: artistsRouter,
   samples: samplesRouter,
   instruments: instrumentsRouter,
   chords: chordsRouter,

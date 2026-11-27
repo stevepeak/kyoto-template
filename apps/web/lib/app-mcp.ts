@@ -1,5 +1,10 @@
 import {
+  artistFields,
+  artistPatchFields,
   createCaller,
+  eventPatchFields,
+  MAX_EVENT_ARTISTS,
+  MAX_EVENT_SONGS,
   sampleLabelSchema,
   type SessionUser,
   songFields,
@@ -47,7 +52,9 @@ const INSTRUCTIONS = `Tools for ${PRODUCT_NAME}, a songbook for kirtan and song 
 
 Songs: list_songs finds one, get_song reads it, update_song changes only the fields you pass. Lyrics are ChordPro-style text — "[G]Om namah [C]shivaya", "{section: Chorus}" on its own line before the line it starts, "{pron: ohm NAH-mah}" on its own line after the line it describes. Rewriting lyrics keeps the rhythm of lines whose words you didn't change, so change only the lines you mean to.
 
-Samples are recorded sounds on an instrument: a note (e.g. C4), a chord (e.g. Am) or a named riff. To add one, call create_sample, then upload a WAV file to the URL it returns, e.g. curl --fail -T sample.wav '<uploadUrl>'.`
+Samples are recorded sounds on an instrument: a note (e.g. C4), a chord (e.g. Am) or a named riff. To add one, call create_sample, then upload a WAV file to the URL it returns, e.g. curl --fail -T sample.wav '<uploadUrl>'.
+
+Artists are the musicians in your contacts: create_artist adds one with their bio and links. Events are gatherings with an ordered song list and the artists playing; update_event sets an event's details, its songs (with a note each, e.g. who leads) and its artists.`
 
 type ToolMeta = {
   title: string
@@ -154,6 +161,48 @@ export const APP_MCP_TOOLS = {
     description: 'Deletes a sample and its audio for good.',
     readOnly: false,
     destructive: true,
+  },
+  list_artists: {
+    title: 'List artists',
+    description:
+      'The musicians in your contacts, A–Z: id, name, email, phone and how many events each has played.',
+    readOnly: true,
+  },
+  get_artist: {
+    title: 'Read an artist',
+    description:
+      'One artist in full: bio, contact details, links and the events they have played.',
+    readOnly: true,
+  },
+  create_artist: {
+    title: 'Add an artist',
+    description:
+      'Adds a musician to your contacts. Only the name is required; bio is Markdown (what they play, how they like to work); links must be http(s).',
+    readOnly: false,
+  },
+  update_artist: {
+    title: 'Edit an artist',
+    description:
+      'Changes only the fields passed; the rest stay as they are. null clears a field.',
+    readOnly: false,
+  },
+  list_events: {
+    title: 'List events',
+    description:
+      'Your events, newest date first: id, name, date, time, location and how many songs each has.',
+    readOnly: true,
+  },
+  get_event: {
+    title: 'Read an event',
+    description:
+      "One event: its details, its songs in playing order with each one's note, and the artists playing in billing order.",
+    readOnly: true,
+  },
+  update_event: {
+    title: 'Edit an event',
+    description:
+      'Changes only the fields passed. songs and artistIds each REPLACE the whole list when given, in order (read get_event first to keep what is there). date is YYYY-MM-DD; time is free text, e.g. "5–8pm".',
+    readOnly: false,
   },
 } satisfies Record<string, ToolMeta>
 
@@ -496,6 +545,74 @@ function registerTools(args: {
     await sampleAudio.delete(r2Key)
     return { ok: true }
   })
+
+  // Artists
+
+  const artistIdInput = {
+    id: z.string().describe('The artist id, from list_artists.'),
+  }
+
+  tool('list_artists', {}, () => caller.artists.list())
+
+  tool('get_artist', artistIdInput, ({ id }) => caller.artists.get({ id }))
+
+  tool('create_artist', artistFields.shape, (input) => {
+    return caller.artists.create(input)
+  })
+
+  tool(
+    'update_artist',
+    { ...artistIdInput, ...artistPatchFields.shape },
+    (input) => caller.artists.update(input),
+  )
+
+  // Events
+
+  const eventIdInput = {
+    id: z.string().describe('The event id, from list_events.'),
+  }
+
+  tool('list_events', {}, () => caller.events.list())
+
+  tool('get_event', eventIdInput, async ({ id }) => {
+    const event = await caller.events.get({ id })
+    // Lyrics are get_song's job; keep the event readable.
+    return {
+      ...event,
+      songs: event.songs.map(({ lyrics: _lyrics, ...song }) => song),
+    }
+  })
+
+  tool(
+    'update_event',
+    {
+      ...eventIdInput,
+      ...eventPatchFields.shape,
+      songs: z
+        .array(
+          z.object({
+            songId: z.string().describe('The song id, from list_songs.'),
+            note: z
+              .string()
+              .max(4000)
+              .nullable()
+              .default(null)
+              .describe('A reminder for this song here, e.g. who leads.'),
+          }),
+        )
+        .max(MAX_EVENT_SONGS)
+        .optional()
+        .describe('The whole song list in playing order; replaces it.'),
+      artistIds: z
+        .array(z.string())
+        .max(MAX_EVENT_ARTISTS)
+        .optional()
+        .describe(
+          'The whole list of artists playing, ids from list_artists, in billing order; replaces it.',
+        ),
+    },
+    (input) => caller.events.update(input),
+  )
 }
 
 /** Build the MCP server for one caller. Exported for tests. */
@@ -645,6 +762,9 @@ export function appMcpResourceMetadata() {
     resource_name: PRODUCT_NAME,
     authorization_servers: [`${new URL(resource).origin}/api/auth`],
     bearer_methods_supported: ['header'],
-    scopes_supported: [APP_MCP_SCOPE],
+    // `offline_access` so a client that requests everything listed here (007's
+    // connectors do) gets a refresh token, and stays connected past the
+    // access token's expiry.
+    scopes_supported: [APP_MCP_SCOPE, 'offline_access'],
   }
 }

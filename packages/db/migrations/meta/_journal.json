@@ -162,6 +162,13 @@
       "when": 1795730131791,
       "tag": "0022_bumpy_gorgon",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "6",
+      "when": 1795739983365,
+      "tag": "0023_zippy_ulik",
+      "breakpoints": true
     }
   ]
 }

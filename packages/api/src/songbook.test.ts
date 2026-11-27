@@ -369,3 +369,74 @@ describe('songMedia', () => {
     ])
   })
 })
+
+describe('artists', () => {
+  test('books artists for events and lists their past events', async () => {
+    const { asAda } = await setup()
+    const ravi = await asAda.artists.create({
+      name: 'Ravi',
+      email: 'ravi@example.com',
+      instagramUrl: 'https://instagram.com/ravi',
+    })
+    const mira = await asAda.artists.create({ name: 'Mira' })
+    const older = await asAda.events.create({
+      name: 'Spring',
+      date: '2026-03-01',
+    })
+    const newer = await asAda.events.create({
+      name: 'Summer',
+      date: '2026-07-01',
+    })
+    await asAda.events.update({ id: older.id, artistIds: [ravi.id] })
+    await asAda.events.update({
+      id: newer.id,
+      artistIds: [mira.id, ravi.id, mira.id],
+    })
+
+    const event = await asAda.events.get({ id: newer.id })
+    expect(event.artists.map((a) => a.name)).toEqual(['Mira', 'Ravi'])
+
+    const loaded = await asAda.artists.get({ id: ravi.id })
+    expect(loaded.email).toBe('ravi@example.com')
+    expect(loaded.instagramUrl).toBe('https://instagram.com/ravi')
+    expect(loaded.events.map((e) => e.name)).toEqual(['Summer', 'Spring'])
+
+    const list = await asAda.artists.list()
+    expect(list.map((a) => [a.name, a.eventCount])).toEqual([
+      ['Mira', 1],
+      ['Ravi', 2],
+    ])
+
+    await asAda.artists.delete({ id: mira.id })
+    expect(
+      (await asAda.events.get({ id: newer.id })).artists.map((a) => a.name),
+    ).toEqual(['Ravi'])
+  })
+
+  test('rejects bad links and emails', async () => {
+    const { asAda } = await setup()
+    const artist = await asAda.artists.create({ name: 'Ravi' })
+    await expect(
+      asAda.artists.update({ id: artist.id, websiteUrl: 'javascript:1' }),
+    ).rejects.toThrow()
+    await expect(
+      asAda.artists.update({ id: artist.id, email: 'not an email' }),
+    ).rejects.toThrow()
+  })
+
+  test("rejects another user's artist", async () => {
+    const { asAda, asBob } = await setup()
+    const ravi = await asAda.artists.create({ name: 'Ravi' })
+    const bobEvent = await asBob.events.create({ name: 'Bob', date: null })
+
+    await expect(asBob.artists.get({ id: ravi.id })).rejects.toThrow(
+      'NOT_FOUND',
+    )
+    await expect(
+      asBob.artists.update({ id: ravi.id, name: 'Mine now' }),
+    ).rejects.toThrow('NOT_FOUND')
+    await expect(
+      asBob.events.update({ id: bobEvent.id, artistIds: [ravi.id] }),
+    ).rejects.toThrow('NOT_FOUND')
+  })
+})

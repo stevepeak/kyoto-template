@@ -364,3 +364,46 @@ export const songMedia = sqliteTable(
   },
   (t) => [index('song_media_song_idx').on(t.songId, t.createdAt)],
 )
+
+/** A musician in the user's contacts, who can be booked for events. */
+export const artist = sqliteTable(
+  'artist',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    /** The avatar's URL (`/api/artist-photos/…`), set by its upload route. */
+    photoUrl: text('photo_url'),
+    /** About them, as Markdown — what they play, how they like to work. */
+    bio: text('bio'),
+    email: text('email'),
+    phone: text('phone'),
+    instagramUrl: text('instagram_url'),
+    facebookUrl: text('facebook_url'),
+    youtubeUrl: text('youtube_url'),
+    spotifyUrl: text('spotify_url'),
+    websiteUrl: text('website_url'),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (t) => [index('artist_user_name_idx').on(t.userId, t.name)],
+)
+
+/** The artists playing an event, in billing order; also their past events. */
+export const eventArtist = sqliteTable(
+  'event_artist',
+  {
+    eventId: text('event_id')
+      .notNull()
+      .references(() => event.id, { onDelete: 'cascade' }),
+    artistId: text('artist_id')
+      .notNull()
+      .references(() => artist.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.eventId, t.artistId] }),
+    index('event_artist_artist_idx').on(t.artistId),
+  ],
+)

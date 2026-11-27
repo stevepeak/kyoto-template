@@ -10,7 +10,7 @@ export * from './notification-schema'
 export * from './billing-schema'
 // Live chat rooms + history (see apps/workflows ChatRoom DO)
 export * from './chat-schema'
-// Songbook: songs, events and set lists, plus the public site's regular
+// Songbook: songs, events, set lists and artists, plus the public site's regular
 // events, song suggestions and mailing list
 export * from './song-schema'
 

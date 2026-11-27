@@ -64,5 +64,10 @@ export const chatTriggerInputSchema = z.object({
   text: z.string(),
   /** Recent messages as `Name: text` lines, oldest first. */
   transcript: z.string(),
+  /**
+   * The app path the author had open when they sent it (e.g. `/songs/abc`),
+   * so the assistant can act on "this song". Empty when unknown.
+   */
+  pagePath: z.string().default(''),
 })
 export type ChatTriggerInput = z.infer<typeof chatTriggerInputSchema>

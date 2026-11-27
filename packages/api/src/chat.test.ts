@@ -35,7 +35,11 @@ async function setup() {
 describe('chat', () => {
   test('send stores, publishes, and asks 007 for a reply', async () => {
     const { caller, calls } = await setup()
-    const message = await caller.chat.send({ roomId: 'lobby', body: ' hi ' })
+    const message = await caller.chat.send({
+      roomId: 'lobby',
+      body: ' hi ',
+      pagePath: '/songs/s-1',
+    })
 
     expect(message).toMatchObject({
       role: 'user',
@@ -47,7 +51,11 @@ describe('chat', () => {
     expect(calls[1].input).toMatchObject({
       roomId: 'lobby',
       actorId: 'u-1',
-      trigger: { messageId: message.id, transcript: 'Ada: hi' },
+      trigger: {
+        messageId: message.id,
+        transcript: 'Ada: hi',
+        pagePath: '/songs/s-1',
+      },
     })
   })
 

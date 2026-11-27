@@ -10,7 +10,10 @@ import { protectedProcedure, router } from './trpc'
  * Songs per event. Keeps `setSongs` inside D1's 100 bound parameters per
  * statement (4 per inserted row) without chunking.
  */
-const MAX_EVENT_SONGS = 25
+export const MAX_EVENT_SONGS = 25
+
+/** Artists per event; 3 bound parameters per inserted row. */
+export const MAX_EVENT_ARTISTS = 30
 
 const eventFields = z.object({
   name: z.string().trim().min(1).max(200),
@@ -31,6 +34,9 @@ const eventFields = z.object({
   youtubeTitle: optionalText(80).default(null),
   venmoTitle: optionalText(80).default(null),
 })
+
+/** Every event field optional, for a patch. */
+export const eventPatchFields = z.object(patchShape(eventFields.shape))
 
 const eventIdInput = z.object({ id: z.string() })
 
@@ -116,9 +122,23 @@ export const eventsRouter = router({
       .innerJoin(schema.song, eq(schema.eventSong.songId, schema.song.id))
       .where(eq(schema.eventSong.eventId, event.id))
       .orderBy(asc(schema.eventSong.position))
+    const artists = await ctx.db
+      .select({
+        id: schema.artist.id,
+        name: schema.artist.name,
+        photoUrl: schema.artist.photoUrl,
+      })
+      .from(schema.eventArtist)
+      .innerJoin(
+        schema.artist,
+        eq(schema.eventArtist.artistId, schema.artist.id),
+      )
+      .where(eq(schema.eventArtist.eventId, event.id))
+      .orderBy(asc(schema.eventArtist.position))
     // JSON columns are only asserted by Drizzle; check what came back.
     return {
       ...event,
+      artists,
       songs: songs.map((song) => ({
         ...song,
         lyrics: lyricSheetSchema.nullable().parse(song.lyrics),
@@ -157,21 +177,23 @@ export const eventsRouter = router({
 
   /**
    * Saves the event page: any of its fields, and — when given — the whole
-   * song list, in playing order, with each song's note.
+   * song list, in playing order, with each song's note, and the whole list
+   * of artists playing, in billing order.
    */
   update: protectedProcedure
     .input(
       z.object({
         id: z.string(),
-        ...patchShape(eventFields.shape),
+        ...eventPatchFields.shape,
         songs: z
-          .array(z.object({ songId: z.string(), note: optionalText(1000) }))
+          .array(z.object({ songId: z.string(), note: optionalText(4000) }))
           .max(MAX_EVENT_SONGS)
           .optional(),
+        artistIds: z.array(z.string()).max(MAX_EVENT_ARTISTS).optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      const { id, songs, ...fields } = input
+      const { id, songs, artistIds, ...fields } = input
       await assertOwnsEvent(ctx.db, { eventId: id, userId: ctx.user.id })
       if (Object.keys(fields).length > 0) {
         await ctx.db
@@ -181,6 +203,13 @@ export const eventsRouter = router({
       }
       if (songs)
         await setSongs(ctx.db, { eventId: id, userId: ctx.user.id, songs })
+      if (artistIds) {
+        await setArtists(ctx.db, {
+          eventId: id,
+          userId: ctx.user.id,
+          artistIds,
+        })
+      }
       return { ok: true }
     }),
 })
@@ -232,6 +261,47 @@ async function setSongs(
         songId: song.songId,
         position,
         note: song.note,
+      })),
+    ),
+  ])
+}
+
+/** Replaces the event's artists; the array order is the billing order. */
+async function setArtists(
+  db: DB,
+  args: { eventId: string; userId: string; artistIds: string[] },
+): Promise<void> {
+  // An artist listed twice keeps their first place.
+  const artistIds = [...new Set(args.artistIds)]
+  if (artistIds.length > 0) {
+    const owned = await db
+      .select({ id: schema.artist.id })
+      .from(schema.artist)
+      .where(
+        and(
+          eq(schema.artist.userId, args.userId),
+          inArray(schema.artist.id, artistIds),
+        ),
+      )
+    if (owned.length !== artistIds.length) {
+      throw new TRPCError({ code: 'NOT_FOUND' })
+    }
+  }
+
+  const clear = db
+    .delete(schema.eventArtist)
+    .where(eq(schema.eventArtist.eventId, args.eventId))
+  if (artistIds.length === 0) {
+    await clear
+    return
+  }
+  await db.batch([
+    clear,
+    db.insert(schema.eventArtist).values(
+      artistIds.map((artistId, position) => ({
+        eventId: args.eventId,
+        artistId,
+        position,
       })),
     ),
   ])

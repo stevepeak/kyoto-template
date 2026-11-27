@@ -5,6 +5,7 @@ import {
   type LucideIcon,
   Mail,
   MessagesSquare,
+  MicVocal,
   Music,
   Piano,
   Workflow,
@@ -21,6 +22,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: '/songs', label: 'Songs', icon: Music },
   { href: '/instruments', label: 'Instruments', icon: Piano },
   { href: '/events', label: 'Events', icon: CalendarDays },
+  { href: '/artists', label: 'Artists', icon: MicVocal },
   { href: '/chats', label: 'Chats', icon: MessagesSquare },
 ]
 

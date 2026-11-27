@@ -39,6 +39,12 @@ const UNWRAPPED_API_ROUTES: {
     reason: 'each procedure gates itself (protectedProcedure)',
   },
   {
+    route: '/api/assistant/connection',
+    methods: ['GET', 'POST', 'DELETE'],
+    reason:
+      'checks getSession inline and 401s without one; acts only on the caller’s own connection',
+  },
+  {
     route: '/api/avatar',
     methods: ['POST', 'DELETE'],
     reason: 'checks getSession inline and 401s without one',
@@ -93,6 +99,17 @@ const UNWRAPPED_API_ROUTES: {
     reason: 'checks readSessionUser inline; 404s unless the caller owns it',
   },
   {
+    route: '/api/artists/[artistId]/photo',
+    methods: ['POST', 'DELETE'],
+    reason:
+      'checks readSessionUser inline; 404s unless the caller owns the artist',
+  },
+  {
+    route: '/api/artist-photos/[userId]/[id]',
+    methods: ['GET'],
+    reason: 'checks readSessionUser inline; 404s unless the caller owns it',
+  },
+  {
     route: '/api/health',
     methods: ['GET'],
     reason: 'uptime probe; returns probe status only',
@@ -125,7 +142,8 @@ const UNWRAPPED_API_ROUTES: {
   {
     route: '/api/wf/connectors/callback',
     methods: ['GET'],
-    reason: 'OAuth callback; resolveContext requires a session',
+    reason:
+      'OAuth callback; resolveContext requires a session, and 007 only lets the user who started a flow complete it',
   },
 ]
 

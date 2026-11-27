@@ -7,6 +7,7 @@ import {
 } from '@app/workflows-client'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
+import { bumpAssistantRevision } from '@/lib/assistant-edits'
 import { trpc } from '@/lib/trpc'
 
 type ChatConnection = 'connecting' | 'open' | 'reconnecting'
@@ -59,6 +60,8 @@ export function useChatRoom({
 
   const socketRef = useRef<WebSocket | null>(null)
   const lastTypingRef = useRef(0)
+  /** We asked the assistant something and haven't seen its answer yet. */
+  const isAwaitingReplyRef = useRef(false)
 
   const addMessage = useCallback((message: ChatMessage) => {
     setLive((current) =>
@@ -137,6 +140,14 @@ export function useChatRoom({
             break
           case 'message':
             addMessage(serverEvent.message)
+            // It may have just edited what this page shows, so reload it.
+            if (
+              serverEvent.message.role === 'assistant' &&
+              isAwaitingReplyRef.current
+            ) {
+              isAwaitingReplyRef.current = false
+              void utils.invalidate().then(bumpAssistantRevision)
+            }
             break
           case 'assistant':
             setIsAssistantThinking(serverEvent.isThinking)
@@ -181,7 +192,15 @@ export function useChatRoom({
 
   const send = useCallback(
     async (body: string) => {
-      addMessage(await utils.client.chat.send.mutate({ roomId, body }))
+      isAwaitingReplyRef.current = true
+      addMessage(
+        await utils.client.chat.send.mutate({
+          roomId,
+          body,
+          // Read at send time: the widget stays open across navigations.
+          pagePath: window.location.pathname,
+        }),
+      )
     },
     [roomId, utils, addMessage],
   )
