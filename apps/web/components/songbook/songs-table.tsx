@@ -26,7 +26,8 @@ const NO_GROUP_LABEL = { key: 'No key', artist: 'No artist', tag: 'No tag' }
 
 /** The user's songs, with search, filters and grouping; click a row to open
  * one. Tick rows (shift-click for a range) to add them to an event or retag
- * them together; while any are ticked, clicking a row ticks it too. */
+ * them together; while any are ticked, clicking a row ticks it too. Phones,
+ * which only read songs, show title and key without the ticks. */
 export function SongsTable() {
   const router = useRouter()
   const songs = trpc.songs.list.useQuery()
@@ -118,7 +119,7 @@ export function SongsTable() {
       }}
       className={`group cursor-pointer ${selected.has(args.song.id) ? 'bg-primary/5 hover:bg-primary/10' : 'hover:bg-muted/50'}`}
     >
-      <td className="w-10 py-3.5 pl-4">
+      <td className="hidden w-10 py-3.5 pl-4 md:table-cell">
         <input
           type="checkbox"
           readOnly
@@ -142,14 +143,20 @@ export function SongsTable() {
         >
           {args.song.title}
         </Link>
+        {/* Phones drop the Artist column; it shows under the title. */}
+        {args.song.artist ? (
+          <span className="block text-muted-foreground md:hidden">
+            {args.song.artist}
+          </span>
+        ) : null}
       </td>
-      <td className="px-4 py-3.5 text-muted-foreground">
+      <td className="hidden px-4 py-3.5 text-muted-foreground md:table-cell">
         {args.song.artist ?? '—'}
       </td>
       <td className="px-4 py-3.5 font-mono text-muted-foreground">
         {args.song.key ?? '—'}
       </td>
-      <td className="px-4 py-3.5">
+      <td className="hidden px-4 py-3.5 md:table-cell">
         {args.song.tags.length === 0 ? (
           <span className="text-muted-foreground">—</span>
         ) : (
@@ -251,7 +258,7 @@ export function SongsTable() {
           <table className="w-full text-sm">
             <thead>
               <tr className="group border-b border-border bg-muted/50 text-left text-xs font-medium tracking-wide text-muted-foreground uppercase">
-                <th scope="col" className="w-10 py-3 pl-4">
+                <th scope="col" className="hidden w-10 py-3 pl-4 md:table-cell">
                   <input
                     type="checkbox"
                     readOnly
@@ -279,13 +286,19 @@ export function SongsTable() {
                     {matches.length === 1 ? 'Song' : 'Songs'}
                   </span>
                 </th>
-                <th scope="col" className="px-4 py-3 font-medium">
+                <th
+                  scope="col"
+                  className="hidden px-4 py-3 font-medium md:table-cell"
+                >
                   Artist
                 </th>
                 <th scope="col" className="px-4 py-3 font-medium">
                   Key
                 </th>
-                <th scope="col" className="px-4 py-3 font-medium">
+                <th
+                  scope="col"
+                  className="hidden px-4 py-3 font-medium md:table-cell"
+                >
                   Tags
                 </th>
               </tr>

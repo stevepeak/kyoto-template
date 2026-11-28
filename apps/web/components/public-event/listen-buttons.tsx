@@ -25,7 +25,7 @@ const LISTEN = [
 ] as const
 
 type ListenButtonsProps = {
-  readonly song: PublicSong
+  readonly song: Pick<PublicSong, 'youtubeUrl' | 'spotifyUrl'>
   readonly playing: LinkField | null
   readonly onPlayingChange: (playing: LinkField | null) => void
 }

@@ -4,21 +4,29 @@ import type { ReactElement } from 'react'
 
 import { EmptyState, LoadingState } from '@/components/states'
 import { trpc } from '@/lib/trpc'
+import { useIsPhone } from '@/lib/use-is-phone'
 
 import { EventEditor } from './event-editor'
+import { EventPhoneView } from './event-phone-view'
 
 type EventViewProps = {
   readonly eventId: string
 }
 
-/** Loads one event and the songbook, then opens the event's editor. */
+/** Loads one event and the songbook, then opens the event's editor — or,
+ * on a phone, its set list to play from. */
 export function EventView({ eventId }: EventViewProps): ReactElement {
+  const isPhone = useIsPhone()
   const event = trpc.events.get.useQuery({ id: eventId }, { retry: false })
-  const library = trpc.songs.list.useQuery()
-  const artistLibrary = trpc.artists.list.useQuery()
+  // Only the editor picks from the songbook and artists.
+  const library = trpc.songs.list.useQuery(undefined, { enabled: !isPhone })
+  const artistLibrary = trpc.artists.list.useQuery(undefined, {
+    enabled: !isPhone,
+  })
 
   if (event.isLoading) return <LoadingState variant="block" />
   if (!event.data) return <EmptyState title="Event not found" />
+  if (isPhone) return <EventPhoneView event={event.data} />
   const { songs, artists, ...fields } = event.data
 
   return (

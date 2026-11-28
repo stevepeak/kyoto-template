@@ -93,7 +93,7 @@ export function ArtistEditor({
       className="flex flex-col gap-8"
     >
       {/* Page bar, as on the event page. */}
-      <div className="sticky top-0 z-10 -mx-6 -mt-10 flex flex-wrap items-center gap-2 border-b border-border bg-background px-6 py-3 md:-mx-8 md:px-8">
+      <div className="sticky top-0 z-10 -mx-4 -mt-6 flex flex-wrap items-center gap-2 border-b border-border bg-background px-4 py-3 sm:-mx-6 sm:px-6 md:-mx-8 md:-mt-10 md:px-8">
         <Link
           href="/artists"
           className="inline-flex items-center gap-1.5 rounded-md px-1 py-1.5 text-sm text-muted-foreground hover:text-foreground"

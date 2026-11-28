@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: 'Events' }
 /** Every event — pick one, or create a new one. */
 export default function EventsPage() {
   return (
-    <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-6 py-10 md:px-8">
+    <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-6 sm:px-6 md:px-8 md:py-10">
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-foreground">
@@ -19,7 +19,10 @@ export default function EventsPage() {
             participants.
           </p>
         </div>
-        <NewEventForm />
+        {/* Phones read events; creating one is for a bigger screen. */}
+        <div className="hidden md:block">
+          <NewEventForm />
+        </div>
       </header>
       <EventsTable />
     </main>

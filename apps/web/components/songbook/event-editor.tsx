@@ -179,7 +179,7 @@ export function EventEditor({
     <div className="flex flex-col gap-6">
       {/* Page bar, as on the song page: sticks to the top of the scrolling
           pane, spanning `main`'s padding edge to edge. */}
-      <div className="sticky top-0 z-10 -mx-6 -mt-10 flex flex-wrap items-center gap-2 border-b border-border bg-background px-6 py-3 md:-mx-8 md:px-8">
+      <div className="sticky top-0 z-10 -mx-4 -mt-6 flex flex-wrap items-center gap-2 border-b border-border bg-background px-4 py-3 sm:-mx-6 sm:px-6 md:-mx-8 md:-mt-10 md:px-8">
         <Link
           href="/events"
           className="inline-flex items-center gap-1.5 rounded-md px-1 py-1.5 text-sm text-muted-foreground hover:text-foreground"
@@ -229,7 +229,7 @@ export function EventEditor({
         className={isPreview ? 'hidden' : 'contents'}
       >
         {cover.url ? (
-          <div className="group/cover relative -mx-6 -mt-6 h-48 bg-muted md:-mx-8 md:h-56">
+          <div className="group/cover relative -mx-4 -mt-6 h-48 bg-muted sm:-mx-6 md:-mx-8 md:h-56">
             <img
               src={cover.url}
               alt=""

@@ -11,7 +11,7 @@ export default async function SettingsLayout({
 }) {
   const session = await getAuth().api.getSession({ headers: await headers() })
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-6 py-10 md:px-8">
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-6 sm:px-6 md:px-8 md:py-10">
       <header>
         <h1 className="text-2xl font-semibold tracking-tight text-gray-900">
           Settings
