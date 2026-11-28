@@ -41,6 +41,13 @@ packages/007/      git submodule (separate repo) — don't edit from here
   (`scripts/check-security-static.ts`, gitleaks).
 - Unused exports/deps fail `knip`.
 
+## Performance
+
+- Server code never imports a Sentry SDK: report errors with `reportError`
+  (`apps/web/lib/report-error.ts`). `worker.ts` holds the one server copy;
+  the browser uses `@sentry/browser`. Never add `@sentry/nextjs`. Why, and how
+  to measure cold requests: [docs/cold-request-performance.md](docs/cold-request-performance.md).
+
 ## Rules
 
 - 💋 KISS — the simplest solution. A `// TODO` is fine when scope is too large;

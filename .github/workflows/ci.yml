@@ -192,12 +192,10 @@ jobs:
         with:
           submodules: recursive
       - uses: ./.github/actions/setup
-      - name: Build and deploy to Cloudflare Workers
+      - name: Build for Cloudflare Workers
         env:
-          # Source-map upload to Sentry; skipped when the token is unset.
+          # Set → the build emits browser source maps for the next step.
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
-          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
           # Inlined into the client bundle at build time.
           APP_URL: ${{ secrets.APP_URL }}
           NEXT_PUBLIC_APP_URL: ${{ secrets.APP_URL }}
@@ -205,7 +203,21 @@ jobs:
           NEXT_PUBLIC_POSTHOG_HOST: ${{ secrets.NEXT_PUBLIC_POSTHOG_HOST }}
           NEXT_PUBLIC_SENTRY_DSN: ${{ secrets.NEXT_PUBLIC_SENTRY_DSN }}
           NEXT_PUBLIC_WORKFLOWS_URL: ${{ secrets.NEXT_PUBLIC_WORKFLOWS_URL }}
-        run: bun run --cwd apps/web deploy:cloudflare
+        run: bun run --cwd apps/web build:cloudflare
+      # Browser source maps go to Sentry, then are deleted from the assets so
+      # they aren't served publicly. Skipped when the token is unset (no maps
+      # were emitted either).
+      - name: Upload source maps to Sentry
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
+        run: |
+          if [ -n "$SENTRY_AUTH_TOKEN" ]; then
+            bun run --cwd apps/web sourcemaps:upload
+          fi
+      - name: Deploy to Cloudflare Workers
+        run: bun run --cwd apps/web deploy:built
 
   # ── PR previews ─────────────────────────────────────────────────────────────
   # Opt-in: set the repo VARIABLES `PREVIEW_DEPLOYS=true` and

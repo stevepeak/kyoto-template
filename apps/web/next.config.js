@@ -1,5 +1,4 @@
 import { initOpenNextCloudflareForDev } from '@opennextjs/cloudflare'
-import { withSentryConfig } from '@sentry/nextjs/config'
 
 import { securityHeaders } from './security-headers.js'
 
@@ -15,6 +14,9 @@ const posthogHost = process.env.NEXT_PUBLIC_POSTHOG_API_KEY
 const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // Browser source maps only when they're about to be uploaded to Sentry
+  // (`sourcemaps:upload`, which also deletes them from the deployed assets).
+  productionBrowserSourceMaps: Boolean(process.env.SENTRY_AUTH_TOKEN),
 
   async headers() {
     return [
@@ -65,17 +67,8 @@ if (process.env.NODE_ENV === 'development') {
   })
 }
 
-// Source maps upload only when SENTRY_AUTH_TOKEN (+ SENTRY_ORG,
-// SENTRY_PROJECT) are set — CI for deploys; local builds skip it.
-export default withSentryConfig(nextConfig, {
-  org: process.env.SENTRY_ORG,
-  project: process.env.SENTRY_PROJECT,
-  authToken: process.env.SENTRY_AUTH_TOKEN,
-  sourcemaps: { disable: !process.env.SENTRY_AUTH_TOKEN },
-  silent: !process.env.CI,
-  widenClientFileUpload: true,
-  // Browser events POST to this app's /monitoring, which forwards to Sentry:
-  // same-origin for the CSP, and invisible to ad blockers.
-  tunnelRoute: '/monitoring',
-  telemetry: false,
-})
+// No `withSentryConfig` (@sentry/nextjs) on purpose: it bundles a copy of the
+// SDK into every server layer, each evaluated on a cold request. The Worker
+// uses @sentry/cloudflare (worker.ts), the browser @sentry/browser
+// (instrumentation-client.ts) — see docs/cold-request-performance.md.
+export default nextConfig

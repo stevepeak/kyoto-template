@@ -12,6 +12,16 @@
   "observability": {
     "enabled": true,
   },
+  // Run next to the D1 databases (both in western North America) instead of
+  // next to the visitor: a page makes several D1 queries one after another,
+  // so one long hop from the visitor beats a long hop per query. Static assets
+  // are still served from the visitor's nearest data centre. It also sends
+  // all traffic to one region, so fewer requests land on a cold instance.
+  // Measured: a D1 query takes ~22 ms from here (San Jose) vs ~40 ms from
+  // us-west-2 (Seattle). The response header `cf-placement` shows where a
+  // request ran.
+  // TODO: change the region if you create your D1 databases elsewhere.
+  "placement": { "region": "aws:us-west-1" },
   // The deployed version's id — Sentry tags events with it as the release.
   "version_metadata": { "binding": "CF_VERSION_METADATA" },
   // The app lives on the apex; each band's public site on `<handle>.shrutibook.com`

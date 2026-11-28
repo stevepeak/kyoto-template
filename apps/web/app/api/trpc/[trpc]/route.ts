@@ -1,8 +1,8 @@
 import { appRouter } from '@app/api'
-import * as Sentry from '@sentry/nextjs'
 import { fetchRequestHandler } from '@trpc/server/adapters/fetch'
 
 import { getDb } from '@/lib/db'
+import { reportError } from '@/lib/report-error'
 import { readSessionUser } from '@/lib/session'
 import { getWorkflowsClient } from '@/lib/workflows'
 
@@ -19,7 +19,8 @@ async function handler(req: Request) {
     // failures (UNAUTHORIZED, BAD_REQUEST, …) aren't bugs.
     onError: ({ error, path }) => {
       if (error.code === 'INTERNAL_SERVER_ERROR') {
-        Sentry.captureException(error.cause ?? error, {
+        reportError({
+          error: error.cause ?? error,
           tags: { 'trpc.path': path ?? 'unknown' },
         })
       }

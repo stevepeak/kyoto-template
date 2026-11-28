@@ -1,24 +1,27 @@
 import type { Metadata } from 'next'
-import { headers } from 'next/headers'
 import Link from 'next/link'
 
 import { EventsMock } from '@/components/landing/events-mock'
 import { FeatureRow } from '@/components/landing/feature-row'
 import { LANDING_FONT_VARIABLES } from '@/components/landing/fonts'
 import { HeroPanel } from '@/components/landing/hero-panel'
+import { SignInLink } from '@/components/landing/sign-in-link'
 import { SocialMock } from '@/components/landing/social-mock'
 import { SongbookMock } from '@/components/landing/songbook-mock'
+import { StartLink } from '@/components/landing/start-link'
 import { WebsiteMock } from '@/components/landing/website-mock'
 import { Wordmark } from '@/components/landing/wordmark'
 import { ShareLinks } from '@/components/share/share-links'
-import { getAuth } from '@/lib/auth'
 import { PRIVACY_HREF, TERMS_HREF } from '@/lib/legal/links'
 import { resourceUrl } from '@/lib/mcp-resources'
 
 // Title, description and social cards come from the root layout.
 export const metadata: Metadata = { alternates: { canonical: '/' } }
 
-// Reads the session (D1) — never prerender at build time.
+// Rendered per request so its URLs (canonical, share links) come from the
+// Worker's own `APP_URL` rather than whatever the build machine had. It reads
+// nothing else: the session is checked in the browser (`useIsSignedIn`), so an
+// anonymous visit never loads the auth stack on the server.
 export const dynamic = 'force-dynamic'
 
 const PRIMARY_CTA =
@@ -35,14 +38,10 @@ const NAV = [
 
 /**
  * The public homepage, always in Temple Night. Identical for visitors and
- * signed-in users (who get "Open app" in place of the sign-up calls).
+ * signed-in users (who get "Open app" in place of the sign-up calls, once
+ * the browser has checked).
  */
-export default async function HomePage() {
-  const session = await getAuth().api.getSession({ headers: await headers() })
-  const start = session
-    ? { href: '/songs', label: 'Open app' }
-    : { href: '/login', label: 'Start your book' }
-
+export default function HomePage() {
   return (
     <div
       className={`dark ${LANDING_FONT_VARIABLES} bg-background text-foreground min-h-screen font-(family-name:--font-body)`}
@@ -64,20 +63,8 @@ export default async function HomePage() {
             ))}
           </nav>
           <div className="flex items-center gap-2">
-            {!session && (
-              <Link
-                href="/login"
-                className="hover:text-primary inline-flex min-h-11 items-center px-4 font-medium"
-              >
-                Sign in
-              </Link>
-            )}
-            <Link
-              href={start.href}
-              className="bg-primary text-primary-foreground hover:bg-primary-hover inline-flex min-h-11 items-center rounded-full px-5 font-bold"
-            >
-              {start.label}
-            </Link>
+            <SignInLink />
+            <StartLink className="bg-primary text-primary-foreground hover:bg-primary-hover inline-flex min-h-11 items-center rounded-full px-5 font-bold" />
           </div>
         </header>
 
@@ -96,9 +83,7 @@ export default async function HomePage() {
                 yourself a home on the web, and let the posts write themselves.
               </p>
               <div className="flex flex-wrap gap-3">
-                <Link href={start.href} className={PRIMARY_CTA}>
-                  {start.label}
-                </Link>
+                <StartLink className={PRIMARY_CTA} />
                 <a href="#songbook" className={SECONDARY_CTA}>
                   See how it works
                 </a>
@@ -175,12 +160,7 @@ export default async function HomePage() {
               <p className="text-lg">Import your first songs in minutes.</p>
             </div>
             <div className="flex flex-wrap gap-3">
-              <Link
-                href={start.href}
-                className="bg-background text-foreground inline-flex min-h-13 items-center rounded-full px-7 text-[17px] font-bold hover:opacity-90"
-              >
-                {start.label}
-              </Link>
+              <StartLink className="bg-background text-foreground inline-flex min-h-13 items-center rounded-full px-7 text-[17px] font-bold hover:opacity-90" />
               <Link
                 href="/pricing"
                 className="inline-flex min-h-13 items-center rounded-full border-[1.5px] border-current px-6 text-[17px] font-bold hover:opacity-80"
