@@ -24,6 +24,7 @@ import { trpc } from '@/lib/trpc'
 import { ChangeList } from './change-list'
 import { EventActionsMenu } from './event-actions-menu'
 import { EventArtists } from './event-artists'
+import { EventCover } from './event-cover'
 import { EventDescription } from './event-description'
 import { EventIconPicker } from './event-icon-picker'
 import { EventLinks } from './event-links'
@@ -58,11 +59,9 @@ const detailClass =
 
 const undoable = { [UNDO_HISTORY_ATTR]: '' }
 
-/** "Add icon" / "Add cover", and the buttons over the cover. */
+/** "Add icon" / "Add cover". */
 const pageButtonClass =
   'inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 text-sm text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50'
-const coverButtonClass =
-  'rounded-md bg-background/85 px-2 py-1 text-xs font-medium text-foreground shadow-sm backdrop-blur hover:bg-background disabled:opacity-50'
 
 type SongInfo = { id: string; title: string; artist: string | null }
 type ArtistInfo = { id: string; name: string; photoUrl: string | null }
@@ -229,31 +228,19 @@ export function EventEditor({
         className={isPreview ? 'hidden' : 'contents'}
       >
         {cover.url ? (
-          <div className="group/cover relative -mx-4 -mt-6 h-48 bg-muted sm:-mx-6 md:-mx-8 md:h-56">
-            <img
-              src={cover.url}
-              alt=""
-              className="h-full w-full object-cover"
-            />
-            <div className="absolute right-4 bottom-3 flex gap-1.5 group-focus-within/cover:opacity-100 group-hover/cover:opacity-100 md:opacity-0">
-              <button
-                type="button"
-                disabled={cover.isPending}
-                onClick={cover.pick}
-                className={coverButtonClass}
-              >
-                Change cover
-              </button>
-              <button
-                type="button"
-                disabled={cover.isPending}
-                onClick={() => void cover.remove()}
-                className={coverButtonClass}
-              >
-                Remove
-              </button>
-            </div>
-          </div>
+          <EventCover
+            url={cover.url}
+            position={doc.coverPosition}
+            isPending={cover.isPending}
+            onPick={cover.pick}
+            onRemove={() => void cover.remove()}
+            onReposition={({ position }) => {
+              set(
+                { coverPosition: position },
+                { label: 'Repositioned the cover' },
+              )
+            }}
+          />
         ) : null}
 
         <header className="group/header flex flex-col gap-2">

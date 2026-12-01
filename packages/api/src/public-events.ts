@@ -31,6 +31,7 @@ async function readVisibleEvent(
       name: schema.event.name,
       icon: schema.event.icon,
       coverUrl: schema.event.coverUrl,
+      coverPosition: schema.event.coverPosition,
       description: schema.event.description,
       date: schema.event.date,
       time: schema.event.time,

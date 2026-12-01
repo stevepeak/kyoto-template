@@ -54,6 +54,7 @@ export function PublicEventPage({
           <img
             src={event.coverUrl}
             alt=""
+            style={{ objectPosition: `center ${event.coverPosition}%` }}
             className="h-48 w-full rounded-xl object-cover md:h-64"
           />
         ) : null}

@@ -140,8 +140,16 @@ export function EventSheet({ eventId }: EventSheetProps) {
 
   if (event.isLoading) return <LoadingState variant="block" />
   if (!event.data) return <EmptyState title="Event not found" />
-  const { name, coverUrl, description, date, time, location, songs } =
-    event.data
+  const {
+    name,
+    coverUrl,
+    coverPosition,
+    description,
+    date,
+    time,
+    location,
+    songs,
+  } = event.data
   const artists = inOrder({ items: event.data.artists, ids: artistOrder })
   const moveArtist = ({ index, by }: { index: number; by: -1 | 1 }) => {
     const ids = artists.map((artist) => artist.id)
@@ -342,7 +350,10 @@ export function EventSheet({ eventId }: EventSheetProps) {
                   })}
                   build={({ parseMarkdown, widthCh }) => {
                     return eventDoc({
-                      coverUrl: isEventOn('cover') ? coverUrl : null,
+                      cover:
+                        isEventOn('cover') && coverUrl
+                          ? { url: coverUrl, position: coverPosition }
+                          : null,
                       name: isEventOn('name') ? name : null,
                       details: isEventOn('details') ? details : null,
                       description: isEventOn('description')

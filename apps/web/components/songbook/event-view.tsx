@@ -38,6 +38,7 @@ export function EventView({ eventId }: EventViewProps): ReactElement {
       initial={{
         name: fields.name,
         icon: fields.icon,
+        coverPosition: fields.coverPosition,
         description: fields.description,
         date: fields.date,
         time: fields.time,

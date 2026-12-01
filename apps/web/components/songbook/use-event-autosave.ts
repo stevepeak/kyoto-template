@@ -9,6 +9,8 @@ export type EventDoc = {
   name: string
   /** An emoji before the name. */
   icon: string | null
+  /** Which part of the cover shows: % from its top. */
+  coverPosition: number
   /** Markdown. */
   description: string | null
   /** `YYYY-MM-DD`, or `null` when not scheduled yet. */

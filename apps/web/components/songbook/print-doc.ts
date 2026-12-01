@@ -306,7 +306,7 @@ function header(args: {
 /** An event's lyric sheet: its cover and heading, then every song in
  * `columns` columns. `null` leaves a part out. */
 export function eventDoc(args: {
-  coverUrl: string | null
+  cover: { url: string; position: number } | null
   name: string | null
   details: string | null
   description: string | null
@@ -343,8 +343,13 @@ export function eventDoc(args: {
     ...(args.artists ? [{ type: 'printArtists', attrs: args.artists }] : []),
   ]
   const blocks: JSONContent[] = [
-    ...(args.coverUrl
-      ? [{ type: 'printCover', attrs: { src: args.coverUrl } }]
+    ...(args.cover
+      ? [
+          {
+            type: 'printCover',
+            attrs: { src: args.cover.url, position: args.cover.position },
+          },
+        ]
       : []),
     ...(heading.length > 0 || args.qrUrl
       ? [

@@ -53,7 +53,16 @@ const PrintCover = Node.create({
   group: 'block',
   atom: true,
   addAttributes() {
-    return { src: { default: null } }
+    return {
+      src: { default: null },
+      /** % from the image's top, as on the event page. */
+      position: {
+        default: 50,
+        renderHTML: ({ position }: { position: number }) => ({
+          style: `object-position: center ${position}%`,
+        }),
+      },
+    }
   },
   parseHTML() {
     return [{ tag: 'img[data-print-cover]' }]

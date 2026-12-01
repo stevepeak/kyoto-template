@@ -1,0 +1,1 @@
+ALTER TABLE `event` ADD `cover_position` integer DEFAULT 50 NOT NULL;

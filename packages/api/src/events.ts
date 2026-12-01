@@ -26,6 +26,8 @@ export const eventFields = z.object({
   icon: optionalText(32).default(null),
   /** Markdown. */
   description: optionalText(20_000).default(null),
+  /** Which part of the cover shows when cropped: % from its top. */
+  coverPosition: z.number().int().min(0).max(100).default(50),
   /** `YYYY-MM-DD`, or `null` when not scheduled yet. */
   date: z.iso.date().nullable(),
   time: optionalText(50).default(null),
@@ -97,6 +99,7 @@ export const eventsRouter = router({
         name: schema.event.name,
         icon: schema.event.icon,
         coverUrl: schema.event.coverUrl,
+        coverPosition: schema.event.coverPosition,
         description: schema.event.description,
         date: schema.event.date,
         time: schema.event.time,

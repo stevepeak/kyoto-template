@@ -140,6 +140,8 @@ export const event = sqliteTable(
     icon: text('icon'),
     /** The banner image's URL (`/api/event-covers/…`), set by its upload route. */
     coverUrl: text('cover_url'),
+    /** Which part of the cover shows when cropped: % from its top (0–100). */
+    coverPosition: integer('cover_position').notNull().default(50),
     /** What the event is about, as Markdown. */
     description: text('description'),
     /** Calendar day as `YYYY-MM-DD`; `null` when not scheduled yet. */
