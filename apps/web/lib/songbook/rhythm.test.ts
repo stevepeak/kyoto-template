@@ -457,3 +457,100 @@ describe('pickups', () => {
     })
   })
 })
+
+describe('moving things placed together', () => {
+  // "a" on 0 with G and a down strum; "b" on 8 with D and an up strum.
+  const l = line({
+    text: 'a b',
+    timing: [
+      { at: 0, step: 0 },
+      { at: 2, step: 8 },
+    ],
+    chords: [
+      { id: 'g', name: 'G', at: 0, step: 0 },
+      { id: 'd', name: 'D', at: 2, step: 8 },
+    ],
+    strokes: [
+      { step: 0, direction: 'down' },
+      { step: 8, direction: 'up' },
+    ],
+  })
+  const chordSteps = (x: LyricLine) => x.chords.map((c) => c.step)
+  const strokeSteps = (x: LyricLine) => x.strokes.map((s) => s.step)
+
+  test('a syllable takes the chord and strum on its step', () => {
+    const moved = firstLine(
+      moveSyllable({
+        sheet: sheetOf(l),
+        lineId: 'a',
+        beatsPerBar: 4,
+        start: 2,
+        step: 12,
+        ripple: false,
+      }),
+    )
+    expect(steps(moved)).toEqual([0, 12])
+    expect(chordSteps(moved)).toEqual([0, 12])
+    expect(strokeSteps(moved)).toEqual([0, 12])
+  })
+
+  test('shift moves everything after the syllable, chords and strums too', () => {
+    const moved = firstLine(
+      moveSyllable({
+        sheet: sheetOf(l),
+        lineId: 'a',
+        beatsPerBar: 4,
+        start: 0,
+        step: 4,
+        ripple: true,
+      }),
+    )
+    expect(steps(moved)).toEqual([4, 12])
+    expect(chordSteps(moved)).toEqual([4, 12])
+    expect(strokeSteps(moved)).toEqual([4, 12])
+  })
+
+  test('shift stops everything at the end of the line', () => {
+    const moved = firstLine(
+      moveSyllable({
+        sheet: sheetOf(l),
+        lineId: 'a',
+        beatsPerBar: 4,
+        start: 0,
+        step: 40,
+        ripple: true,
+      }),
+    )
+    expect(steps(moved)).toEqual([23, 31])
+    expect(strokeSteps(moved)).toEqual([23, 31])
+  })
+
+  test('a chord alone moves alone; with shift it takes what follows', () => {
+    const alone = firstLine(
+      moveChord({
+        sheet: sheetOf(l),
+        lineId: 'a',
+        beatsPerBar: 4,
+        chordId: 'd',
+        step: 10,
+      }),
+    )
+    expect(steps(alone)).toEqual([0, 8])
+    expect(chordSteps(alone)).toEqual([0, 10])
+    expect(strokeSteps(alone)).toEqual([0, 8])
+
+    const rippled = firstLine(
+      moveChord({
+        sheet: sheetOf(l),
+        lineId: 'a',
+        beatsPerBar: 4,
+        chordId: 'd',
+        step: 10,
+        ripple: true,
+      }),
+    )
+    expect(steps(rippled)).toEqual([0, 10])
+    expect(chordSteps(rippled)).toEqual([0, 10])
+    expect(strokeSteps(rippled)).toEqual([0, 10])
+  })
+})

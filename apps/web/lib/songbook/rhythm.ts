@@ -244,9 +244,118 @@ export function pinnedTiming(syllables: Syllable[]): LyricLine['timing'] {
   return syllables.map((s) => ({ at: s.start, step: s.step }))
 }
 
+/** What a move takes along: by syllable index, chord id and strum step. */
+type Moving = {
+  syllable: (index: number) => boolean
+  chord: (chord: TimedChord) => boolean
+  stroke: (step: number) => boolean
+}
+
 /**
- * Moves the syllable starting at `start` to `step`. Alone it stops at its
- * neighbours; with `ripple` the rest of the line moves by the same amount.
+ * How far things can move together by `delta` without passing what stays —
+ * syllables may share a step, chords and strums may not — or leaving the
+ * line. Clamped towards 0.
+ */
+function allowedDelta(args: {
+  delta: number
+  lists: { steps: number[]; moving: boolean[]; gap: number; min: number }[]
+  last: number
+}): number {
+  let lo = -Infinity
+  let hi = Infinity
+  for (const { steps, moving, gap, min } of args.lists) {
+    for (const [i, step] of steps.entries()) {
+      if (!moving[i]) continue
+      lo = Math.max(lo, min - step)
+      hi = Math.min(hi, args.last - step)
+      const before = steps[i - 1]
+      const after = steps[i + 1]
+      if (before !== undefined && !moving[i - 1]) {
+        lo = Math.max(lo, before + gap - step)
+      }
+      if (after !== undefined && !moving[i + 1]) {
+        hi = Math.min(hi, after - gap - step)
+      }
+    }
+  }
+  if (lo > hi) return 0
+  return clamp({
+    value: args.delta,
+    min: Math.min(0, lo),
+    max: Math.max(0, hi),
+  })
+}
+
+/** Moves a line's syllables, chords and strums that `moving` picks by
+ * `delta` 16ths together, as far as they can all go. */
+function moveTogether(args: {
+  sheet: LyricSheet
+  line: LyricLine
+  beatsPerBar: number
+  rhythm: LineRhythm
+  moving: Moving
+  delta: number
+}): LyricLine {
+  const { line, rhythm, moving } = args
+  const first = minStep({
+    beatsPerBar: args.beatsPerBar,
+    canPickUp: canPickUp({ sheet: args.sheet, lineId: line.id }),
+  })
+  const syllablesMoving = rhythm.syllables.map((_, i) => moving.syllable(i))
+  const chordsMoving = rhythm.chords.map((c) => moving.chord(c))
+  const strokesMoving = line.strokes.map((s) => moving.stroke(s.step))
+  const delta = allowedDelta({
+    delta: args.delta,
+    last: rhythm.steps - 1,
+    lists: [
+      {
+        steps: rhythm.syllables.map((s) => s.step),
+        moving: syllablesMoving,
+        gap: 0,
+        min: first,
+      },
+      {
+        steps: rhythm.chords.map((c) => c.step),
+        moving: chordsMoving,
+        gap: 1,
+        min: first,
+      },
+      {
+        steps: line.strokes.map((s) => s.step),
+        moving: strokesMoving,
+        gap: 1,
+        min: 0,
+      },
+    ],
+  })
+  if (delta === 0) return line
+  const chordSteps = new Map(
+    rhythm.chords.map((c, i) => {
+      return [c.id, chordsMoving[i] ? c.step + delta : c.step]
+    }),
+  )
+  return {
+    ...line,
+    timing: pinnedTiming(
+      rhythm.syllables.map((s, i) => {
+        return syllablesMoving[i] ? { ...s, step: s.step + delta } : s
+      }),
+    ),
+    chords: line.chords.map((c) => ({
+      ...c,
+      step: chordSteps.get(c.id) ?? c.step,
+    })),
+    strokes: line.strokes.map((s, i) => {
+      return strokesMoving[i] ? { ...s, step: s.step + delta } : s
+    }),
+  }
+}
+
+/**
+ * Moves the syllable starting at `start` to `step`, with the chords and
+ * strums placed on its step: they were placed together, so they go
+ * together. Alone it stops at its neighbours; with `ripple` everything after
+ * it in the line — syllables, chords and strums — moves by the same amount.
  */
 export function moveSyllable(args: {
   sheet: LyricSheet
@@ -260,73 +369,78 @@ export function moveSyllable(args: {
     sheet: args.sheet,
     lineId: args.lineId,
     update: (line) => {
-      const { syllables, steps } = rhythmIn({
+      const rhythm = rhythmIn({
         sheet: args.sheet,
         line,
         beatsPerBar: args.beatsPerBar,
       })
-      const index = syllables.findIndex((s) => s.start === args.start)
-      const syllable = syllables[index]
+      const index = rhythm.syllables.findIndex((s) => s.start === args.start)
+      const syllable = rhythm.syllables[index]
       if (!syllable) return line
-
-      const first = minStep({
-        beatsPerBar: args.beatsPerBar,
-        canPickUp: canPickUp(args),
+      const from = syllable.step
+      const moving: Moving = args.ripple
+        ? {
+            syllable: (i) => i >= index,
+            chord: (c) => c.step >= from,
+            stroke: (step) => step >= from,
+          }
+        : {
+            syllable: (i) => i === index,
+            chord: (c) => c.step === from,
+            stroke: (step) => step === from,
+          }
+      return moveTogether({
+        ...args,
+        line,
+        rhythm,
+        moving,
+        delta: args.step - from,
       })
-      const min = syllables[index - 1]?.step ?? first
-      let moved: Syllable[]
-      if (args.ripple) {
-        const lastStep = syllables.at(-1)?.step ?? 0
-        const delta = clamp({
-          value: args.step - syllable.step,
-          min: min - syllable.step,
-          max: steps - 1 - lastStep,
-        })
-        moved = syllables.map((s, i) => {
-          return i >= index ? { ...s, step: s.step + delta } : s
-        })
-      } else {
-        const max = syllables[index + 1]?.step ?? steps - 1
-        const step = clamp({ value: args.step, min, max })
-        moved = syllables.map((s, i) => (i === index ? { ...s, step } : s))
-      }
-      return { ...line, timing: pinnedTiming(moved) }
     },
   })
 }
 
-/** Plays a chord at `step`, between the chords before and after it. */
+/** Plays a chord at `step`, between the chords before and after it. With
+ * `ripple`, everything from its step on in the line — syllables, chords and
+ * strums — moves with it. */
 export function moveChord(args: {
   sheet: LyricSheet
   lineId: string
   beatsPerBar: number
   chordId: string
   step: number
+  ripple?: boolean
 }): LyricSheet {
   return updateLine({
     sheet: args.sheet,
     lineId: args.lineId,
     update: (line) => {
-      const { chords, steps } = rhythmIn({
+      const rhythm = rhythmIn({
         sheet: args.sheet,
         line,
         beatsPerBar: args.beatsPerBar,
       })
-      const index = chords.findIndex((c) => c.id === args.chordId)
-      if (index === -1) return line
-      const first = minStep({
-        beatsPerBar: args.beatsPerBar,
-        canPickUp: canPickUp(args),
+      const chord = rhythm.chords.find((c) => c.id === args.chordId)
+      if (!chord) return line
+      const from = chord.step
+      const moving: Moving = args.ripple
+        ? {
+            syllable: (i) => (rhythm.syllables[i]?.step ?? -Infinity) >= from,
+            chord: (c) => c.step >= from,
+            stroke: (step) => step >= from,
+          }
+        : {
+            syllable: () => false,
+            chord: (c) => c.id === args.chordId,
+            stroke: () => false,
+          }
+      return moveTogether({
+        ...args,
+        line,
+        rhythm,
+        moving,
+        delta: args.step - from,
       })
-      const min = (chords[index - 1]?.step ?? first - 1) + 1
-      const max = (chords[index + 1]?.step ?? steps) - 1
-      const step = clamp({ value: args.step, min, max: Math.max(min, max) })
-      return {
-        ...line,
-        chords: line.chords.map((c) => {
-          return c.id === args.chordId ? { ...c, step } : c
-        }),
-      }
     },
   })
 }

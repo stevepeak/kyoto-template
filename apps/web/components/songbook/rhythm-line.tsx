@@ -411,7 +411,7 @@ export function RhythmLine({
                       startStepDrag({
                         event,
                         stepAt,
-                        onMove: ({ delta, dragId }) => {
+                        onMove: ({ delta, ripple, dragId }) => {
                           onChange(
                             moveChord({
                               sheet,
@@ -419,6 +419,7 @@ export function RhythmLine({
                               beatsPerBar,
                               chordId: chord.id,
                               step: chord.step + delta,
+                              ripple,
                             }),
                             {
                               label: `Moved chord ${name}`,
@@ -443,6 +444,7 @@ export function RhythmLine({
                           beatsPerBar,
                           chordId: chord.id,
                           step: chord.step + delta,
+                          ripple: event.shiftKey,
                         }),
                         // Nudges in a row undo as one move.
                         {
