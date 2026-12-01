@@ -65,7 +65,7 @@ Chords and key are at concert pitch — what the song sounds like. capo is the f
 
 Samples are recorded sounds on an instrument: a note (e.g. C4), a chord (e.g. Am) or a named riff. To add one, call create_sample, then upload a WAV file to the URL it returns, e.g. curl --fail -T sample.wav '<uploadUrl>'.
 
-Artists are the musicians in your contacts: create_artist adds one with their bio and links. Events are gatherings with an ordered song list and the artists playing; create_event adds one, update_event sets an event's details, its songs (with a note each, e.g. who leads) and its artists, and delete_event removes it.
+Artists are the musicians in your contacts: create_artist adds one with their bio and links, update_artist edits one and delete_artist removes one. Events are gatherings with an ordered song list and the artists playing; create_event adds one, update_event sets an event's details, its songs (with a note each, e.g. who leads) and its artists, and delete_event removes it.
 
 Fans are the people to tell about new events — your distribution list, each with an email and/or phone and optional links. list_fans reads it; create_fan, update_fan and delete_fan maintain it.`
 
@@ -199,6 +199,13 @@ export const APP_MCP_TOOLS = {
     description:
       'Changes only the fields passed; the rest stay as they are. null clears a field.',
     readOnly: false,
+  },
+  delete_artist: {
+    title: 'Delete an artist',
+    description:
+      'Removes a musician from your contacts for good and from every event they were playing. The events themselves stay.',
+    readOnly: false,
+    destructive: true,
   },
   list_events: {
     title: 'List events',
@@ -679,6 +686,10 @@ function registerTools(args: {
     { ...artistIdInput, ...artistPatchFields.shape },
     (input) => caller.artists.update(input),
   )
+
+  tool('delete_artist', artistIdInput, ({ id }) => {
+    return caller.artists.delete({ id })
+  })
 
   // Fans
 

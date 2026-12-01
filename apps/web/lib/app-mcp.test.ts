@@ -135,6 +135,7 @@ describe('app MCP', () => {
       .filter((t) => t.annotations?.destructiveHint)
       .map((t) => t.name)
     expect(destructive.sort()).toEqual([
+      'delete_artist',
       'delete_event',
       'delete_fan',
       'delete_sample',
@@ -267,6 +268,26 @@ describe('app MCP', () => {
     await call('delete_event', { id })
     expect(await call('list_events')).toEqual([])
     expect(await call('list_songs')).toHaveLength(1)
+  })
+
+  test('deletes an artist and takes them off the events they played', async () => {
+    const { call } = await connect()
+    const artist = (await call('create_artist', { name: 'Flora' })) as {
+      id: string
+    }
+    await call('update_artist', { id: artist.id, bio: 'Harmonium' })
+    expect(await call('get_artist', { id: artist.id })).toMatchObject({
+      name: 'Flora',
+      bio: 'Harmonium',
+    })
+    const { id } = (await call('create_event', {
+      name: 'Mancos Kirtan',
+      artistIds: [artist.id],
+    })) as { id: string }
+
+    await call('delete_artist', { id: artist.id })
+    expect(await call('list_artists')).toEqual([])
+    expect(await call('get_event', { id })).toMatchObject({ artists: [] })
   })
 
   test('reports respelled chords, chords it would not add and lyrics it could not read', async () => {
