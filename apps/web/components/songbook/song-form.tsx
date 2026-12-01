@@ -28,6 +28,7 @@ import { SaveStatus } from './save-status'
 import { SongActionsMenu } from './song-actions-menu'
 import { SongChart } from './song-chart'
 import { TagInput } from './tag-input'
+import { AUTOSAVE_MS } from './use-autosave'
 import { PlaybackContext } from './use-playback'
 import {
   type ChangeOptions,
@@ -36,8 +37,6 @@ import {
 } from './use-undo-history'
 
 const TITLE_MAX = 200
-/** Edits are saved this long after the last one. */
-const AUTOSAVE_MS = 800
 /** The metronome's tempo for a song that hasn't set one. */
 const DEFAULT_BPM = 80
 

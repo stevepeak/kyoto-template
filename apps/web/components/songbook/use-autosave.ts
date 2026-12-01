@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
-/** Edits are saved this long after the last one. */
-const AUTOSAVE_MS = 800
+/** Edits are saved once they've paused this long, so typing doesn't send a
+ * save at every short pause. */
+export const AUTOSAVE_MS = 2000
 
 /**
  * Saves `doc` shortly after each edit, and on the way out of the page.
