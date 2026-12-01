@@ -59,7 +59,9 @@ type AccessTokenClaims = {
 
 const INSTRUCTIONS = `Tools for ${PRODUCT_NAME}, a songbook for kirtan and song circles, acting as the signed-in user in their band — songs, events, artists and fans belong to the band, shared by its members. Call whoami first to learn who and which band that is. Every tool takes an "intent" argument: say in one sentence why you are calling it.
 
-Songs: list_songs finds one, get_song reads it, update_song changes only the fields you pass. Lyrics are ChordPro-style text — "[G]Om namah [C]shivaya", "{section: Chorus}" on its own line before the line it starts, "{pron: ohm NAH-mah}" on its own line after the line it describes. "{alt: Hari om namah shivaya}" after a line is other words sung to it (e.g. the next verse's; Markdown), and "{comment: x2 w/ Em Am}" after a line is a performance direction for it — use these rather than writing alternate words or directions like "(x2)" or "hold / breath" as lyric lines. "[N.C.]" is "no chord". A chord is played when the letter after it is sung. A line of only chords places them by column, an 8th note each: "[D]   [G]" plays G two beats after D. Rewriting lyrics keeps the rhythm of lines whose words you didn't change, so change only the lines you mean to.
+Songs: list_songs finds one, get_song reads it, update_song changes only the fields you pass. Lyrics are ChordPro-style text — "[G]Om namah [C]shivaya", "{section: Chorus}" on its own line before the line it starts, "{pron: ohm NAH-mah}" on its own line after the line it describes. "{alt: Hari om namah shivaya}" after a line is other words sung to it (e.g. the next verse's; Markdown), and "{comment: x2 w/ Em Am}" after a line is a performance direction for it — use these rather than writing alternate words or directions like "(x2)" or "hold / breath" as lyric lines. "[N.C.]" is "no chord". A chord is played when the letter after it is sung. A line of only chords places them by column, an 8th note each: "[D]   [G]" plays G two beats after D.
+
+Rhythm is in the same text, counted as bar:beat — "2:3&" is the "and" of beat 3 in bar 2 (e for the 16th after a beat, a for the one before the next), beats per the song's beatsPerBar. "{bars: 4}" after a line is how many bars it lasts (2 when left out). "{sung: Wa|he@1:1 Gu|ru,@1:3 ...}" after a line is when it's sung: the line's words in order with punctuation, "|" between syllables of a word, "@bar:count" after a syllable to place it; syllables without a time are spread between the placed ones, and a line without {sung} is spread evenly over its bars. Bar 0 is a pickup in the line before. A chord written "[C@2:1]" is played at that count; without a time it's played when the letter after it is sung, so it follows the words when you re-time them. To change a line's rhythm, rewrite its {bars} and {sung} and drop or update its chords' times. Rewriting lyrics keeps the rhythm of lines whose words you didn't change, so change only the lines you mean to.
 
 Chords and key are at concert pitch — what the song sounds like. capo is the fret the guitarist's capo goes on; the app shows the shapes to play (each chord moved down by the capo). So a chart that gives only capo shapes, e.g. "Capo 5: Am C F G", must be moved up by the capo before saving: Dm F Bb C, capo 5. The key is worked out from the chords whenever lyrics are saved, so set key only for a song without chords. Chords are stored as the standard catalog spells them (A# → Bb), and create_song and update_song report any they respelled.
 
@@ -103,7 +105,7 @@ export const APP_MCP_TOOLS = {
   get_song: {
     title: 'Read a song',
     description:
-      'One song in full: its details, lyrics with chords as ChordPro-style text, the chords it uses and its piano voicings.',
+      'One song in full: its details, lyrics with chords and rhythm (bars per line, when each syllable is sung and each chord played) as ChordPro-style text, the chords it uses and its piano voicings.',
     readOnly: true,
   },
   create_song: {
@@ -115,7 +117,7 @@ export const APP_MCP_TOOLS = {
   update_song: {
     title: 'Edit a song',
     description:
-      'Changes only the fields passed; the rest stay as they are. lyrics replaces the whole sheet (lines with unchanged words keep their rhythm). pianoVoicings is merged by chord — null for a chord clears it. tags replaces the list. Chords and key are at concert pitch; capo only changes the shapes shown. Chord names not in the standard catalog are added to your custom chords. Returns the song as stored, with any chords it respelled, custom chords it added and warnings.',
+      'Changes only the fields passed; the rest stay as they are. lyrics replaces the whole sheet, rhythm included (lines with unchanged words keep whatever rhythm the text leaves out). pianoVoicings is merged by chord — null for a chord clears it. tags replaces the list. Chords and key are at concert pitch; capo only changes the shapes shown. Chord names not in the standard catalog are added to your custom chords. Returns the song as stored, with any chords it respelled, custom chords it added and warnings.',
     readOnly: false,
   },
   delete_song: {
@@ -421,7 +423,10 @@ function songView(song: Awaited<ReturnType<Caller['songs']['get']>>) {
   const { bandId: _bandId, ...rest } = song
   return {
     ...rest,
-    lyrics: sheetToChordPro({ sheet: song.lyrics }),
+    lyrics: sheetToChordPro({
+      sheet: song.lyrics,
+      beatsPerBar: song.beatsPerBar,
+    }),
     chords: song.lyrics ? sheetChords(song.lyrics) : [],
   }
 }

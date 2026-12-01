@@ -51,22 +51,24 @@ const sheet = {
 
 describe('chordpro', () => {
   test('writes sections, chords, pronunciation and chord-only lines', () => {
-    expect(sheetToChordPro({ sheet })).toBe(
+    expect(sheetToChordPro({ sheet, beatsPerBar: 4 })).toBe(
       [
         '{section: Verse}',
         '[G]Om namah [C]shivaya',
         '{pron: ohm NAH-mah shi-VAH-yah}',
+        '{bars: 4}',
+        '{sung: Om@1:1 namah@2:1 sh@3:1|ivaya@4:1}',
         '',
         '[Am]    [D]',
       ].join('\n'),
     )
-    expect(sheetToChordPro({ sheet: null })).toBe('')
+    expect(sheetToChordPro({ sheet: null, beatsPerBar: 4 })).toBe('')
   })
 
   test('reading its own text back changes nothing', () => {
     expect(
       chordProToSheet({
-        text: sheetToChordPro({ sheet }),
+        text: sheetToChordPro({ sheet, beatsPerBar: 4 }),
         previous: sheet,
         beatsPerBar: 4,
       }),
@@ -74,7 +76,9 @@ describe('chordpro', () => {
   })
 
   test('a line with new words loses its rhythm; the rest keep theirs', () => {
-    const text = sheetToChordPro({ sheet }).replace('shivaya', 'shivayah')
+    const text = sheetToChordPro({ sheet, beatsPerBar: 4 })
+      .replace('shivaya', 'shivayah')
+      .replaceAll(/^\{(?:bars|sung):.*\n/gm, '')
     const next = chordProToSheet({
       text,
       previous: sheet,
@@ -100,7 +104,10 @@ describe('chordpro', () => {
   })
 
   test('a moved chord is played where it now is; an unmoved one keeps its timing', () => {
-    const text = sheetToChordPro({ sheet }).replace('[C]shivaya', 'shi[C]vaya')
+    const text = sheetToChordPro({ sheet, beatsPerBar: 4 }).replace(
+      '[C]shivaya',
+      'shi[C]vaya',
+    )
     const [first] =
       chordProToSheet({ text, previous: sheet, beatsPerBar: 4 }).sheet?.lines ??
       []
@@ -166,7 +173,7 @@ describe('chordpro', () => {
     expect(next?.lines.map((l) => l.text)).toEqual(['Om', '{title: Om}'])
     expect(warnings).toEqual([
       'Line 1: {pron} has no line above it, so it was dropped.',
-      'Line 3: "{title: Om}" isn\'t a directive this songbook knows (only {section: …}, {pron: …}, {alt: …} and {comment: …}), so it was kept as a lyric line.',
+      'Line 3: "{title: Om}" isn\'t a directive this songbook knows (only {section: …}, {pron: …}, {alt: …}, {comment: …}, {bars: …} and {sung: …}), so it was kept as a lyric line.',
     ])
   })
 
@@ -204,6 +211,7 @@ describe('chordpro', () => {
           line({ id: 'l-2', text: 'Shivaya' }),
         ],
       },
+      beatsPerBar: 4,
     })
     expect(text).toBe('Om\n{alt: Hari om}\n{comment: x2}\nShivaya')
   })
@@ -232,6 +240,87 @@ describe('chordpro', () => {
     expect(next?.lines.map((l) => l.note)).toEqual([null])
     expect(warnings).toEqual([
       'Line 1: {comment} has no line above it, so it was dropped.',
+    ])
+  })
+
+  test('writes a chord played off its letter with its count', () => {
+    const text = sheetToChordPro({
+      sheet: {
+        lines: [
+          line({
+            text: 'Om namah',
+            chords: [
+              { id: 'c-1', name: 'G', at: 0, step: 0 },
+              // "namah" is sung on step 16; this G comes in on the 4& before.
+              { id: 'c-2', name: 'D', at: 3, step: 14 },
+            ],
+          }),
+        ],
+      },
+      beatsPerBar: 4,
+    })
+    expect(text).toBe('[G]Om [D@1:4&]namah')
+  })
+
+  test('reads bars, sung timing and chord counts', () => {
+    const { sheet: next, warnings } = chordProToSheet({
+      text: [
+        '[C]Wahe [G]Guru, [D@2:3]Wahe Guru',
+        '{bars: 4}',
+        '{sung: Wa@1:1|he Gu@1:3|ru, Wa@3:1|he Gu@3:3|ru}',
+      ].join('\n'),
+      previous: null,
+      beatsPerBar: 4,
+    })
+    expect(warnings).toEqual([])
+    const [first] = next?.lines ?? []
+    expect(first).toMatchObject({
+      bars: 4,
+      splits: [2, 7, 13, 18],
+      timing: [
+        { at: 0, step: 0 },
+        { at: 5, step: 8 },
+        { at: 11, step: 32 },
+        { at: 16, step: 40 },
+      ],
+      chords: [
+        // With "Wa", then with "Gu", then on its own count.
+        { name: 'C', step: 0 },
+        { name: 'G', step: 8 },
+        { name: 'D', step: 24 },
+      ],
+    })
+  })
+
+  test('re-timing a line moves the chords that follow its words', () => {
+    const before = chordProToSheet({
+      text: '[C]Wahe [G]Guru',
+      previous: null,
+      beatsPerBar: 4,
+    }).sheet
+    const after = chordProToSheet({
+      text: '[C]Wahe [G]Guru\n{bars: 4}\n{sung: Wa@1:1|he Gu@3:1|ru}',
+      previous: before,
+      beatsPerBar: 4,
+    }).sheet
+    expect(after?.lines[0]?.id).toBe(before?.lines[0]?.id)
+    expect(after?.lines[0]?.chords).toMatchObject([
+      { id: before?.lines[0]?.chords[0]?.id, step: 0 },
+      { id: before?.lines[0]?.chords[1]?.id, step: 32 },
+    ])
+  })
+
+  test('keeps the timing when {sung} does not spell the line', () => {
+    const { sheet: next, warnings } = chordProToSheet({
+      text: 'Wahe Guru\n{sung: Wa@1:1|he Jio@1:3}\n[C@1:9]Om',
+      previous: null,
+      beatsPerBar: 4,
+    })
+    expect(next?.lines[0]?.timing).toEqual([])
+    expect(next?.lines[1]?.chords[0]?.step).toBe(0)
+    expect(warnings).toEqual([
+      'Line 3: "@1:9" on [C] isn\'t a count like 2:3& (bar:beat, beats 1–4), so it\'s played as its letter is sung.',
+      'Line 2: {sung} doesn\'t spell the words of the line above it ("Guru" is word 2), so the line\'s timing was left as it was.',
     ])
   })
 })
