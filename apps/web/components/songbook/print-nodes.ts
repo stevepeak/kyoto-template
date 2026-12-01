@@ -55,11 +55,11 @@ const PrintCover = Node.create({
   addAttributes() {
     return {
       src: { default: null },
-      /** % from the image's top, as on the event page. */
+      /** CSS `object-position`: the crop set on the Marketing tab. */
       position: {
-        default: 50,
-        renderHTML: ({ position }: { position: number }) => ({
-          style: `object-position: center ${position}%`,
+        default: '50% 50%',
+        renderHTML: ({ position }: { position: string }) => ({
+          style: `object-position: ${position}`,
         }),
       },
     }

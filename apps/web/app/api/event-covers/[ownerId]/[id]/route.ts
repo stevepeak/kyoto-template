@@ -5,7 +5,7 @@ import { getDb } from '@/lib/db'
 import { eventCovers } from '@/lib/event-covers'
 
 /**
- * Serves an event's banner to its band's members, and to anyone once the
+ * Serves an event's banner, or an asset's own image, to its band's members, and to anyone once the
  * event is live — its public page and link previews show it. `ownerId` is
  * only the key's prefix (a band id; a user id on older covers).
  */
@@ -15,10 +15,22 @@ export async function GET(
 ) {
   const { ownerId, id } = await params
   const db = getDb()
-  const events = await db
-    .select({ bandId: schema.event.bandId, isLive: schema.event.isLive })
-    .from(schema.event)
-    .where(eq(schema.event.coverUrl, `/api/event-covers/${ownerId}/${id}`))
+  const url = `/api/event-covers/${ownerId}/${id}`
+  const events = [
+    ...(await db
+      .select({ bandId: schema.event.bandId, isLive: schema.event.isLive })
+      .from(schema.event)
+      .where(eq(schema.event.coverUrl, url))),
+    // An asset's own image (link preview, Instagram post, …).
+    ...(await db
+      .select({ bandId: schema.event.bandId, isLive: schema.event.isLive })
+      .from(schema.eventAssetImage)
+      .innerJoin(
+        schema.event,
+        eq(schema.event.id, schema.eventAssetImage.eventId),
+      )
+      .where(eq(schema.eventAssetImage.url, url))),
+  ]
   const live = events.some((event) => event.isLive)
   const [first] = events
   if (

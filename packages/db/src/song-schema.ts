@@ -127,6 +127,22 @@ export const song = sqliteTable(
 export const SHARE_IMAGES = ['cover', 'card'] as const
 export type ShareImage = (typeof SHARE_IMAGES)[number]
 
+/**
+ * The event's images besides its banner (the cover): the link preview, the
+ * printed sheet's header, and posts to download for Instagram.
+ */
+export const EVENT_ASSET_KINDS = [
+  'preview',
+  'print',
+  'square',
+  'story',
+] as const
+export type EventAssetKind = (typeof EVENT_ASSET_KINDS)[number]
+
+/** Which part of an image shows when cropped: % from its left and top. */
+export type AssetCrop = { x: number; y: number }
+export type AssetCrops = Partial<Record<EventAssetKind, AssetCrop>>
+
 /** A gathering (kirtan, circle, class) with an ordered list of songs. */
 export const event = sqliteTable(
   'event',
@@ -142,6 +158,11 @@ export const event = sqliteTable(
     coverUrl: text('cover_url'),
     /** Which part of the cover shows when cropped: % from its top (0–100). */
     coverPosition: integer('cover_position').notNull().default(50),
+    /** Each asset's crop of its image; a missing one follows the cover's. */
+    assetCrops: text('asset_crops', { mode: 'json' })
+      .$type<AssetCrops>()
+      .notNull()
+      .default(sql`'{}'`),
     /** What the event is about, as Markdown. */
     description: text('description'),
     /** Calendar day as `YYYY-MM-DD`; `null` when not scheduled yet. */
@@ -206,6 +227,23 @@ export const eventRsvp = sqliteTable(
   (t) => [
     primaryKey({ columns: [t.eventId, t.fanId] }),
     index('event_rsvp_fan_idx').on(t.fanId),
+  ],
+)
+
+/** An asset's own image, uploaded in place of a crop of the event's cover. */
+export const eventAssetImage = sqliteTable(
+  'event_asset_image',
+  {
+    eventId: text('event_id')
+      .notNull()
+      .references(() => event.id, { onDelete: 'cascade' }),
+    kind: text('kind', { enum: EVENT_ASSET_KINDS }).notNull(),
+    /** `/api/event-covers/…`, set by `/api/events/<id>/assets/<kind>`. */
+    url: text('url').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.eventId, t.kind] }),
+    index('event_asset_image_url_idx').on(t.url),
   ],
 )
 

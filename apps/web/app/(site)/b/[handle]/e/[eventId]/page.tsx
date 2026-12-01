@@ -26,10 +26,11 @@ export async function generateMetadata({
 
   const title = event.shareTitle ?? event.name
   const description = event.shareDescription ?? (shareText(event) || undefined)
-  const image =
-    event.shareImage === 'cover' && event.coverUrl
-      ? event.coverUrl
-      : bandSiteUrl({ handle, path: `${publicEventPath(eventId)}/card` })
+  // Cropped and sized as the band set it on the Marketing tab.
+  const image = bandSiteUrl({
+    handle,
+    path: `${publicEventPath(eventId)}/image/preview`,
+  })
   const url = publicEventUrl({ handle, eventId })
   const images = [{ url: image, alt: title }]
   return {

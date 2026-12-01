@@ -4,7 +4,7 @@ import type { ReactElement } from 'react'
 
 import { trpc } from '@/lib/trpc'
 
-export type EventTab = 'songs' | 'attendees'
+export type EventTab = 'songs' | 'attendees' | 'marketing'
 
 type EventTabsProps = {
   readonly eventId: string
@@ -13,7 +13,7 @@ type EventTabsProps = {
   readonly onChange: (tab: EventTab) => void
 }
 
-/** "Songs 12 | Attendees 5" over the lower half of the event editor. */
+/** "Songs 12 | Attendees 5 | Marketing" over the lower half of the event editor. */
 export function EventTabs({
   eventId,
   songCount,
@@ -28,6 +28,7 @@ export function EventTabs({
   const tabs = [
     { value: 'songs', label: 'Songs', count: songCount },
     { value: 'attendees', label: 'Attendees', count: attendeeCount },
+    { value: 'marketing', label: 'Marketing', count: null },
   ] as const
 
   return (
@@ -48,9 +49,11 @@ export function EventTabs({
             }`}
           >
             {tab.label}
-            <span className="rounded-full bg-muted px-1.5 text-xs text-muted-foreground tabular-nums">
-              {tab.count}
-            </span>
+            {tab.count === null ? null : (
+              <span className="rounded-full bg-muted px-1.5 text-xs text-muted-foreground tabular-nums">
+                {tab.count}
+              </span>
+            )}
           </button>
         )
       })}

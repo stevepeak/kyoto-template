@@ -35,10 +35,12 @@ export function EventView({ eventId }: EventViewProps): ReactElement {
       key={eventId}
       eventId={eventId}
       initialCoverUrl={fields.coverUrl}
+      initialAssetImages={fields.assetImages}
       initial={{
         name: fields.name,
         icon: fields.icon,
         coverPosition: fields.coverPosition,
+        assetCrops: fields.assetCrops,
         description: fields.description,
         date: fields.date,
         time: fields.time,

@@ -6,15 +6,11 @@ import { type ReactElement, useEffect, useRef, useState } from 'react'
 import { useBand } from '@/components/band/use-band'
 import { shareText } from '@/components/public-event/public-event-page'
 import { CopyLinkButton } from '@/components/share/copy-link-button'
-import { bandOrigin } from '@/lib/band-host'
 import { ShareLinks } from '@/components/share/share-links'
+import { bandOrigin } from '@/lib/band-host'
 
 import { ToggleSwitch } from './toggle-switch'
 import type { EventDoc } from './use-event-autosave'
-
-// The server's limits (`packages/api/src/events.ts`).
-const SHARE_TITLE_MAX = 100
-const SHARE_DESCRIPTION_MAX = 300
 
 type ShareFields = Pick<
   EventDoc,
@@ -28,13 +24,11 @@ type ShareFields = Pick<
   | 'showRsvpCount'
   | 'shareTitle'
   | 'shareDescription'
-  | 'shareImage'
 >
 
 type EventShareMenuProps = {
   readonly eventId: string
   readonly values: ShareFields
-  readonly coverUrl: string | null
   /** `label` names the edit in the page's change list; `group` merges
    * keystrokes into one undo step. */
   readonly onChange: (
@@ -47,14 +41,12 @@ const fieldClass =
   'w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-sm text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none'
 
 /**
- * The event page's "Share" menu: puts the public page live, chooses what it
- * shows, and sets the link preview (title, description, image) that social
- * sites and messages show.
+ * The event page's "Share" menu: puts the public page live and chooses what
+ * it shows. The link preview is set on the Marketing tab.
  */
 export function EventShareMenu({
   eventId,
   values,
-  coverUrl,
   onChange,
 }: EventShareMenuProps): ReactElement {
   const ref = useRef<HTMLDivElement>(null)
@@ -110,7 +102,6 @@ export function EventShareMenu({
         <ShareMenuPanel
           eventId={eventId}
           values={values}
-          coverUrl={coverUrl}
           onChange={onChange}
           toggle={toggle}
         />
@@ -122,8 +113,6 @@ export function EventShareMenu({
 function ShareMenuPanel({
   eventId,
   values,
-  coverUrl,
-  onChange,
   toggle,
 }: EventShareMenuProps & {
   readonly toggle: (
@@ -140,10 +129,7 @@ function ShareMenuPanel({
   // A draft opens on the app's host, where the session lets members see it.
   const path = band ? `/b/${band.slug}/e/${eventId}` : url
   const title = values.shareTitle ?? values.name
-  const autoDescription = shareText(values)
-  const description = values.shareDescription ?? autoDescription
-  const usesCover = values.shareImage === 'cover' && coverUrl !== null
-  const image = usesCover ? coverUrl : `${path}/card`
+  const description = values.shareDescription ?? shareText(values)
 
   return (
     <div
@@ -212,101 +198,9 @@ function ShareMenuPanel({
         />
       </div>
 
-      <div className="flex flex-col gap-2 border-t border-border pt-3">
-        <h3 className="px-0.5 text-xs font-medium text-muted-foreground">
-          Link preview
-        </h3>
-        <div className="overflow-hidden rounded-md border border-border">
-          <img
-            src={image}
-            alt=""
-            className="aspect-[1200/630] w-full bg-muted object-cover"
-          />
-          <div className="flex flex-col gap-0.5 px-2.5 py-2">
-            <span className="truncate text-sm font-medium">{title}</span>
-            {description ? (
-              <span className="line-clamp-2 text-xs text-muted-foreground">
-                {description}
-              </span>
-            ) : null}
-          </div>
-        </div>
-        <input
-          value={values.shareTitle ?? ''}
-          onChange={(e) => {
-            onChange(
-              { shareTitle: e.target.value || null },
-              { label: 'Edited the share title', group: 'shareTitle' },
-            )
-          }}
-          maxLength={SHARE_TITLE_MAX}
-          placeholder={values.name || 'Title'}
-          aria-label="Share title"
-          className={fieldClass}
-        />
-        <textarea
-          value={values.shareDescription ?? ''}
-          onChange={(e) => {
-            onChange(
-              { shareDescription: e.target.value || null },
-              {
-                label: 'Edited the share description',
-                group: 'shareDescription',
-              },
-            )
-          }}
-          maxLength={SHARE_DESCRIPTION_MAX}
-          rows={2}
-          placeholder={autoDescription || 'Description'}
-          aria-label="Share description"
-          className={`${fieldClass} resize-none`}
-        />
-        <div
-          role="radiogroup"
-          aria-label="Preview image"
-          className="grid grid-cols-2 gap-1 rounded-md bg-muted p-1 text-sm"
-        >
-          {(
-            [
-              { value: 'cover', label: 'Cover image' },
-              { value: 'card', label: 'Title card' },
-            ] as const
-          ).map((option) => {
-            const isPicked = values.shareImage === option.value
-            const isDisabled = option.value === 'cover' && coverUrl === null
-            return (
-              <button
-                key={option.value}
-                type="button"
-                role="radio"
-                aria-checked={isPicked}
-                disabled={isDisabled}
-                title={isDisabled ? 'Add a cover to use it' : undefined}
-                onClick={() => {
-                  onChange(
-                    { shareImage: option.value },
-                    {
-                      label: `Set the preview image to the ${option.label.toLowerCase()}`,
-                    },
-                  )
-                }}
-                className={`rounded px-2 py-1 disabled:opacity-40 ${
-                  isPicked && !isDisabled
-                    ? 'bg-background font-medium text-foreground shadow-sm'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                {option.label}
-              </button>
-            )
-          })}
-        </div>
-        {coverUrl === null ? (
-          <p className="px-0.5 text-xs text-muted-foreground">
-            No cover yet, so previews use the title card.
-          </p>
-        ) : null}
-      </div>
+      <p className="border-t border-border px-0.5 pt-3 text-xs text-muted-foreground">
+        The link preview and images to post are on the Marketing tab.
+      </p>
     </div>
   )
 }

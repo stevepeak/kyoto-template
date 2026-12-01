@@ -10,8 +10,8 @@ import {
   useState,
 } from 'react'
 
-import type { LyricLine } from '@/lib/songbook/lyrics'
 import { columnToAt, layoutLine } from '@/lib/songbook/chord-layout'
+import type { LyricLine } from '@/lib/songbook/lyrics'
 import type { TimedLine } from '@/lib/songbook/timeline'
 
 import { AltLyricLine } from './alt-lyric-line'

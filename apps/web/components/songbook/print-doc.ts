@@ -306,7 +306,8 @@ function header(args: {
 /** An event's lyric sheet: its cover and heading, then every song in
  * `columns` columns. `null` leaves a part out. */
 export function eventDoc(args: {
-  cover: { url: string; position: number } | null
+  /** `position` is CSS `object-position`, e.g. `50% 30%`. */
+  cover: { url: string; position: string } | null
   name: string | null
   details: string | null
   description: string | null

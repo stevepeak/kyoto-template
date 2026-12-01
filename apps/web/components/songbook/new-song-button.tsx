@@ -21,15 +21,15 @@ export function NewSongButton() {
   return (
     <button
       type="button"
-      onClick={() =>
-        createSong.mutate({
+      onClick={() => {
+        return createSong.mutate({
           title: 'Untitled',
           artist: null,
           key: null,
           capo: null,
           meaning: null,
         })
-      }
+      }}
       disabled={createSong.isPending}
       className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-50"
     >

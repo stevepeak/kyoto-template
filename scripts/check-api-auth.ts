@@ -97,6 +97,12 @@ const UNWRAPPED_API_ROUTES: {
       "reads the caller's band (readRequestBand); 404s unless the event is the band's",
   },
   {
+    route: '/api/events/[eventId]/assets/[kind]',
+    methods: ['POST', 'DELETE'],
+    reason:
+      "reads the caller's band (readRequestBand); 404s unless the event is the band's",
+  },
+  {
     route: '/api/event-covers/[ownerId]/[id]',
     methods: ['GET'],
     reason:

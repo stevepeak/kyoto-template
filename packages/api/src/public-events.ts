@@ -3,6 +3,7 @@ import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
 import { isBandMember } from './band'
+import { assetCropsSchema, readAssetImages } from './events'
 import { fanFields } from './fans'
 import { lyricSheetSchema, pianoVoicingsSchema } from './songs'
 import { publicProcedure, router } from './trpc'
@@ -32,6 +33,7 @@ async function readVisibleEvent(
       icon: schema.event.icon,
       coverUrl: schema.event.coverUrl,
       coverPosition: schema.event.coverPosition,
+      assetCrops: schema.event.assetCrops,
       description: schema.event.description,
       date: schema.event.date,
       time: schema.event.time,
@@ -68,7 +70,13 @@ async function readVisibleEvent(
     : false
   // Not live reads as missing, so a draft's link gives nothing away.
   if (!event.isLive && !isMember) throw new TRPCError({ code: 'NOT_FOUND' })
-  return { ...event, band: { slug: bandSlug, name: bandName }, isMember }
+  return {
+    ...event,
+    assetCrops: assetCropsSchema.parse(event.assetCrops),
+    assetImages: await readAssetImages(db, { eventId: event.id }),
+    band: { slug: bandSlug, name: bandName },
+    isMember,
+  }
 }
 
 /**

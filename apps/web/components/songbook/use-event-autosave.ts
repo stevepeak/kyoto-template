@@ -1,4 +1,4 @@
-import type { ShareImage } from '@app/db'
+import type { AssetCrops, ShareImage } from '@app/db'
 
 import { trpc } from '@/lib/trpc'
 
@@ -11,6 +11,8 @@ export type EventDoc = {
   icon: string | null
   /** Which part of the cover shows: % from its top. */
   coverPosition: number
+  /** Each marketing image's crop; a missing one follows the cover's. */
+  assetCrops: AssetCrops
   /** Markdown. */
   description: string | null
   /** `YYYY-MM-DD`, or `null` when not scheduled yet. */

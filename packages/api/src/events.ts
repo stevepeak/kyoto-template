@@ -20,6 +20,31 @@ export const MAX_EVENT_ARTISTS = 30
 const SHARE_TITLE_MAX = 100
 const SHARE_DESCRIPTION_MAX = 300
 
+const percent = z.number().int().min(0).max(100)
+
+/** Each asset's crop, as `event.assetCrops` stores it. */
+export const assetCropsSchema = z
+  .partialRecord(
+    z.enum(schema.EVENT_ASSET_KINDS),
+    z.object({ x: percent, y: percent }),
+  )
+  .default({})
+
+/** The images uploaded for an event's assets, by kind. */
+export async function readAssetImages(
+  db: DB,
+  args: { eventId: string },
+): Promise<Partial<Record<schema.EventAssetKind, string>>> {
+  const rows = await db
+    .select({
+      kind: schema.eventAssetImage.kind,
+      url: schema.eventAssetImage.url,
+    })
+    .from(schema.eventAssetImage)
+    .where(eq(schema.eventAssetImage.eventId, args.eventId))
+  return Object.fromEntries(rows.map((row) => [row.kind, row.url]))
+}
+
 export const eventFields = z.object({
   name: z.string().trim().min(1).max(200),
   /** One emoji; a flag or family sequence runs to a couple dozen units. */
@@ -27,7 +52,9 @@ export const eventFields = z.object({
   /** Markdown. */
   description: optionalText(20_000).default(null),
   /** Which part of the cover shows when cropped: % from its top. */
-  coverPosition: z.number().int().min(0).max(100).default(50),
+  coverPosition: percent.default(50),
+  /** Where each asset's crop of its image sits. */
+  assetCrops: assetCropsSchema,
   /** `YYYY-MM-DD`, or `null` when not scheduled yet. */
   date: z.iso.date().nullable(),
   time: optionalText(50).default(null),
@@ -100,6 +127,7 @@ export const eventsRouter = router({
         icon: schema.event.icon,
         coverUrl: schema.event.coverUrl,
         coverPosition: schema.event.coverPosition,
+        assetCrops: schema.event.assetCrops,
         description: schema.event.description,
         date: schema.event.date,
         time: schema.event.time,
@@ -177,9 +205,12 @@ export const eventsRouter = router({
       .innerJoin(schema.fan, eq(schema.eventRsvp.fanId, schema.fan.id))
       .where(eq(schema.eventRsvp.eventId, event.id))
       .orderBy(asc(schema.eventRsvp.createdAt))
+    const assetImages = await readAssetImages(ctx.db, { eventId: event.id })
     // JSON columns are only asserted by Drizzle; check what came back.
     return {
       ...event,
+      assetCrops: assetCropsSchema.parse(event.assetCrops),
+      assetImages,
       artists,
       rsvps,
       songs: songs.map((song) => ({

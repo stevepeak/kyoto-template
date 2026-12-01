@@ -43,6 +43,6 @@
     "@types/node": "catalog:",
     "tsconfig": "workspace:*",
     "typescript": "catalog:",
-    "wrangler": "^4.169.0"
+    "wrangler": "^4.170.0"
   }
 }

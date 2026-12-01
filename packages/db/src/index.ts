@@ -9,7 +9,10 @@ import * as schema from './schema'
 export { schema }
 export type { AuditEventDetail, AuditEventType } from './audit-schema'
 export type {
+  AssetCrop,
+  AssetCrops,
   Chord,
+  EventAssetKind,
   LyricLine,
   LyricSheet,
   PianoVoicings,

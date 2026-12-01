@@ -17,6 +17,7 @@ import {
   secondaryButtonClass,
 } from '@/components/settings/styles'
 import { EmptyState, LoadingState } from '@/components/states'
+import { objectPosition, resolveAsset } from '@/lib/event-assets'
 import { formatEventDate } from '@/lib/songbook/format-date'
 import { trpc } from '@/lib/trpc'
 
@@ -140,16 +141,9 @@ export function EventSheet({ eventId }: EventSheetProps) {
 
   if (event.isLoading) return <LoadingState variant="block" />
   if (!event.data) return <EmptyState title="Event not found" />
-  const {
-    name,
-    coverUrl,
-    coverPosition,
-    description,
-    date,
-    time,
-    location,
-    songs,
-  } = event.data
+  const { name, description, date, time, location, songs } = event.data
+  // The sheet's own header image, or its crop of the cover.
+  const header = resolveAsset({ kind: 'print', ...event.data })
   const artists = inOrder({ items: event.data.artists, ids: artistOrder })
   const moveArtist = ({ index, by }: { index: number; by: -1 | 1 }) => {
     const ids = artists.map((artist) => artist.id)
@@ -167,7 +161,7 @@ export function EventSheet({ eventId }: EventSheetProps) {
     .filter(Boolean)
     .join(' · ')
   const isEventAvailable = (part: EventPart) => {
-    if (part === 'cover') return Boolean(coverUrl)
+    if (part === 'cover') return Boolean(header.url)
     if (part === 'details') return Boolean(details)
     if (part === 'description') return Boolean(description?.trim())
     if (part === 'artists') return artists.length > 0
@@ -351,8 +345,11 @@ export function EventSheet({ eventId }: EventSheetProps) {
                   build={({ parseMarkdown, widthCh }) => {
                     return eventDoc({
                       cover:
-                        isEventOn('cover') && coverUrl
-                          ? { url: coverUrl, position: coverPosition }
+                        isEventOn('cover') && header.url
+                          ? {
+                              url: header.url,
+                              position: objectPosition(header.crop),
+                            }
                           : null,
                       name: isEventOn('name') ? name : null,
                       details: isEventOn('details') ? details : null,
