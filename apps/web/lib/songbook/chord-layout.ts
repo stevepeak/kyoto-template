@@ -1,8 +1,8 @@
 // Where chords are drawn over the words.
 //
 // A chord is drawn over the character it was placed on in the Chords view
-// (its `at`), not worked out from when it's played: the Beats view times it
-// (`step`) without moving it. The line is spread out so chords never touch:
+// (its `at`), not worked out from when it's played. Moving it in the Beats
+// view (`step`) puts it over the syllable sung then (`charAtStep`). The line is spread out so chords never touch:
 // each starts at least `CHORD_GAP` spaces after the one before it ends. Where
 // a chord has to move right, the words open up under it so it stays on its
 // letter — with dashes inside a word ("Wa-he") or spaces between words.
@@ -52,6 +52,21 @@ export function stepAtChar(args: { timing: Timing; at: number }): number {
   if (width < 2 || offset < width - 1) return syllable.step
   const later = Math.max(1, Math.min(span - 1, Math.ceil(span / 2)))
   return Math.min(last, syllable.step + later)
+}
+
+/** The character a chord played on `step` is drawn over, the other way from
+ * `stepAtChar`: the first letter of the syllable sung then, or, while one is
+ * held, the space after it. */
+export function charAtStep(args: { timing: Timing; step: number }): number {
+  const { syllables } = args.timing
+  if (syllables.length === 0) {
+    return Math.max(0, Math.floor(args.step / STEPS_PER_COLUMN))
+  }
+  const on = syllables.find((s) => s.step === args.step)
+  if (on) return on.start
+  const held = syllables.findLast((s) => s.step < args.step)
+  if (!held) return syllables[0]?.start ?? 0
+  return held.start + syllableWidth(held) - 1
 }
 
 /** A chord to lay out, by its id, the character it's drawn over and its

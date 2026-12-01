@@ -149,7 +149,8 @@ const STEPS: GuideStep[] = [
     body: (
       <>
         Drag a word or chord along the count, or nudge it with the arrow keys.
-        Hold <Key>⇧</Key> to move the rest of the line with it.
+        What it reaches is pushed along. Hold <Key>⇧</Key> to move the rest of
+        the line with it from the start.
       </>
     ),
     graphic: MoveGraphic,
@@ -176,7 +177,7 @@ const STEPS: GuideStep[] = [
   },
   {
     title: 'Grow or shrink a line',
-    body: 'Hover a bar line for + to add a bar there, then drag words into the new room. Hover an empty bar to remove it. The rest of the song moves along.',
+    body: 'Hover a bar line for + to add a bar there, then drag words into the new room. Hover an empty bar to remove it. The song’s end grows as you push words past it, and loses its empty bars.',
     graphic: BarGraphic,
   },
   {

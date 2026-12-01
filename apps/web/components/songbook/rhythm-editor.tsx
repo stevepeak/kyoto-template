@@ -58,6 +58,7 @@ export function RhythmEditor({
     lineId: string
     start: number
   } | null>(null)
+  const [isDragging, setIsDragging] = useState(false)
   const chipsRef = useRef(new Map<string, HTMLElement>())
   const pendingFocusRef = useRef<string | null>(null)
 
@@ -136,19 +137,20 @@ export function RhythmEditor({
           Write some lyrics or chords in Chords to place them on the beat here.
         </p>
       ) : null}
-      <div className="flex flex-col gap-3" {...gesture}>
+      <div
+        className={`flex flex-col gap-3 ${isDragging ? 'cursor-grabbing' : ''}`}
+        {...gesture}
+      >
         {rows.map((row) => {
-          const hasLabels = row.some(
-            (s) => s.from === 0 && (s.timed.line.section || s.timed.line.note),
-          )
+          const hasLabels = row.some((s) => s.from === 0 && s.timed.line.note)
           return (
             <div
               key={`${row[0]?.timed.line.id}:${row[0]?.from}`}
               className="overflow-x-auto"
             >
               <div style={{ minWidth: `${barsPerRow * REM_PER_BAR}rem` }}>
-                {/* Sections and notes sit above the bars, over where their
-                 * line starts. */}
+                {/* Notes sit above the bars, over where their line starts.
+                 * Sections show in the other views, not here. */}
                 {hasLabels ? (
                   <div className="flex px-1">
                     {row.map((segment) => {
@@ -160,15 +162,10 @@ export function RhythmEditor({
                           style={{
                             width: `${(segment.steps / rowSteps) * 100}%`,
                           }}
-                          className="flex h-5 items-baseline gap-2 text-xs leading-5 text-muted-foreground"
+                          className="flex h-5 items-baseline text-xs leading-5 text-muted-foreground"
                         >
-                          <span className="truncate font-semibold tracking-wide uppercase">
-                            {isStart ? line.section : null}
-                          </span>
                           {isStart && line.note ? (
-                            <span className="ml-auto truncate italic">
-                              {line.note}
-                            </span>
+                            <span className="truncate italic">{line.note}</span>
                           ) : null}
                         </div>
                       )
@@ -205,6 +202,8 @@ export function RhythmEditor({
                           focusLater={(key) => {
                             pendingFocusRef.current = key
                           }}
+                          isDragging={isDragging}
+                          onDraggingChange={setIsDragging}
                         />
                       </div>
                     )

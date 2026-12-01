@@ -112,51 +112,182 @@ describe('lineRhythm', () => {
 })
 
 describe('moveSyllable', () => {
+  // Spread over two bars: 0, 8, 16, 24.
   const l = line({ text: 'a b c d' })
+  // A line after it, so "a" isn't the song's end.
+  const tail = line({ id: 'z', text: 'z', bars: 1 })
+  const middle = (moved: LyricSheet) => steps(firstLine(moved))
 
-  test('stops at its neighbours', () => {
+  test('pushes what it reaches, spaced as it was', () => {
     const moved = moveSyllable({
       beatsPerBar: 4,
-      sheet: sheetOf(l),
+      sheet: { lines: [l, tail] },
       lineId: 'a',
-      start: 2,
-      step: 30,
+      start: 0,
+      step: 12,
       ripple: false,
     })
-    expect(steps(firstLine(moved))).toEqual([0, 16, 16, 24])
+    // "a" reaches "b" on 8 and pushes it, "c" and "d" along by 5.
+    expect(middle(moved)).toEqual([12, 13, 21, 29])
   })
 
-  test('ripple moves the rest of the line, up to its end', () => {
+  test('pushes back too, as far as the start of the line', () => {
+    const late = line({
+      text: 'a b c d',
+      timing: [
+        { at: 0, step: 8 },
+        { at: 2, step: 12 },
+        { at: 4, step: 16 },
+        { at: 6, step: 24 },
+      ],
+    })
+    const move = (step: number) => {
+      return middle(
+        moveSyllable({
+          beatsPerBar: 4,
+          sheet: { lines: [late, tail] },
+          lineId: 'a',
+          start: 6,
+          step,
+          ripple: false,
+        }),
+      )
+    }
+    expect(move(10)).toEqual([1, 5, 9, 10])
+    expect(move(0)).toEqual([0, 4, 8, 9])
+  })
+
+  test('pushed past the end of a line, the line grows', () => {
     const moved = moveSyllable({
       beatsPerBar: 4,
-      sheet: sheetOf(l),
+      sheet: { lines: [l, tail] },
       lineId: 'a',
-      start: 2,
+      start: 4,
+      step: 40,
+      ripple: false,
+    })
+    expect(middle(moved)).toEqual([0, 8, 40, 41])
+    expect(firstLine(moved).bars).toBe(3)
+    // The line after is untouched: it just starts later.
+    expect(moved.lines[1]).toBe(tail)
+  })
+
+  test('ripple moves the rest of the line, growing it too', () => {
+    const moved = moveSyllable({
+      beatsPerBar: 4,
+      sheet: { lines: [l, tail] },
+      lineId: 'a',
+      start: 4,
       step: 30,
       ripple: true,
     })
-    expect(steps(firstLine(moved))).toEqual([0, 15, 23, 31])
+    expect(middle(moved)).toEqual([0, 8, 30, 38])
+    expect(firstLine(moved).bars).toBe(3)
+  })
+
+  test('a line other than the last keeps its empty bars', () => {
+    const moved = moveSyllable({
+      beatsPerBar: 4,
+      sheet: { lines: [line({ text: 'a b', bars: 4 }), tail] },
+      lineId: 'a',
+      start: 2,
+      step: 4,
+      ripple: false,
+    })
+    expect(firstLine(moved).bars).toBe(4)
   })
 })
 
-test('moveChord stays between its neighbours', () => {
+describe('the end of the song', () => {
+  test('grows a bar when words are pushed past it', () => {
+    const moved = firstLine(
+      moveSyllable({
+        beatsPerBar: 4,
+        sheet: sheetOf(line({ text: 'a b c d' })),
+        lineId: 'a',
+        start: 4,
+        step: 40,
+        ripple: false,
+      }),
+    )
+    expect(steps(moved)).toEqual([0, 8, 40, 41])
+    expect(moved.bars).toBe(3)
+  })
+
+  test('loses the empty bars at its end', () => {
+    const moved = firstLine(
+      moveSyllable({
+        beatsPerBar: 4,
+        sheet: sheetOf(line({ text: 'a b', bars: 4 })),
+        lineId: 'a',
+        start: 2,
+        step: 4,
+        ripple: false,
+      }),
+    )
+    expect(steps(moved)).toEqual([0, 4])
+    expect(moved.bars).toBe(1)
+  })
+
+  test('keeps a bar with a strum in it', () => {
+    const moved = firstLine(
+      moveSyllable({
+        beatsPerBar: 4,
+        sheet: sheetOf(
+          line({
+            text: 'a b',
+            bars: 3,
+            strokes: [{ step: 20, direction: 'down' }],
+          }),
+        ),
+        lineId: 'a',
+        start: 2,
+        step: 4,
+        ripple: false,
+      }),
+    )
+    expect(moved.bars).toBe(2)
+  })
+
+  test('only the last line fits itself', () => {
+    const moved = moveSyllable({
+      beatsPerBar: 4,
+      sheet: {
+        lines: [line({ text: 'a b', bars: 4 }), line({ id: 'z', text: 'z' })],
+      },
+      lineId: 'a',
+      start: 2,
+      step: 4,
+      ripple: false,
+    })
+    expect(firstLine(moved).bars).toBe(4)
+  })
+})
+
+test('moveChord pushes the chords it reaches, and their syllables', () => {
   const l = line({
     text: 'a b',
+    timing: [
+      { at: 0, step: 0 },
+      { at: 2, step: 16 },
+    ],
     chords: [
       { id: 'G', name: 'G', at: 0, step: 0 },
-      { id: 'C', name: 'C', at: 0, step: 16 },
+      { id: 'C', name: 'C', at: 2, step: 16 },
     ],
   })
-  const moved = moveChord({
-    beatsPerBar: 4,
-    sheet: sheetOf(l),
-    lineId: 'a',
-    chordId: 'G',
-    step: 20,
-  })
-  expect(
-    lineRhythm({ line: firstLine(moved), beatsPerBar: 4 }).chords[0]?.step,
-  ).toBe(15)
+  const moved = firstLine(
+    moveChord({
+      beatsPerBar: 4,
+      sheet: { lines: [l, line({ id: 'z', text: 'z' })] },
+      lineId: 'a',
+      chordId: 'G',
+      step: 20,
+    }),
+  )
+  expect(moved.chords.map((c) => c.step)).toEqual([20, 21])
+  // "b" stays under its C.
+  expect(steps(moved)).toEqual([0, 21])
 })
 
 describe('splitSyllable / joinSyllable', () => {
@@ -418,7 +549,35 @@ describe('pickups', () => {
       step: -40,
       ripple: false,
     })
-    expect(steps(second(tooFar))[0]).toBe(-16)
+    // "Guru" ends the line before on 10, so "It" stays after it.
+    expect(steps(second(tooFar))[0]).toBe(-5)
+  })
+
+  test('words pushed into the next line’s pickup grow their line', () => {
+    const withPickup: LyricSheet = {
+      lines: [
+        before,
+        {
+          ...after,
+          timing: [
+            { at: 0, step: -4 },
+            { at: 3, step: 0 },
+          ],
+        },
+      ],
+    }
+    const moved = moveSyllable({
+      sheet: withPickup,
+      lineId: 'a',
+      beatsPerBar: 4,
+      start: 19,
+      step: 13,
+      ripple: false,
+    })
+    // "Guru" on 13 would come after "It" on 12 (16 - 4), so the line grows a
+    // bar and "It" is sung after it, on 28.
+    expect(steps(firstLine(moved)).at(-1)).toBe(13)
+    expect(firstLine(moved).bars).toBe(2)
   })
 
   test('the song’s first line has nothing before it to pick up in', () => {
@@ -510,10 +669,10 @@ describe('moving things placed together', () => {
     expect(strokeSteps(moved)).toEqual([4, 12])
   })
 
-  test('shift stops everything at the end of the line', () => {
+  test('shift past the end of a line grows it, taking the strums along', () => {
     const moved = firstLine(
       moveSyllable({
-        sheet: sheetOf(l),
+        sheet: { lines: [l, line({ id: 'z', text: 'z' })] },
         lineId: 'a',
         beatsPerBar: 4,
         start: 0,
@@ -521,8 +680,9 @@ describe('moving things placed together', () => {
         ripple: true,
       }),
     )
-    expect(steps(moved)).toEqual([23, 31])
-    expect(strokeSteps(moved)).toEqual([23, 31])
+    expect(steps(moved)).toEqual([40, 48])
+    expect(strokeSteps(moved)).toEqual([40, 48])
+    expect(moved.bars).toBe(4)
   })
 
   test('a chord alone moves alone; with shift it takes what follows', () => {
@@ -552,5 +712,51 @@ describe('moving things placed together', () => {
     expect(steps(rippled)).toEqual([0, 10])
     expect(chordSteps(rippled)).toEqual([0, 10])
     expect(strokeSteps(rippled)).toEqual([0, 10])
+  })
+})
+
+describe('a moved chord is drawn over the syllable it’s played on', () => {
+  // "Om" on 0 with G over it; "namah" on 8.
+  const l = line({
+    text: 'Om namah',
+    timing: [
+      { at: 0, step: 0 },
+      { at: 3, step: 8 },
+    ],
+    chords: [{ id: 'G', name: 'G', at: 0, step: 0 }],
+  })
+  const moveTo = (step: number) => {
+    return firstLine(
+      moveChord({
+        beatsPerBar: 4,
+        sheet: sheetOf(l),
+        lineId: 'a',
+        chordId: 'G',
+        step,
+      }),
+    ).chords[0]
+  }
+
+  test('onto the next word', () => {
+    expect(moveTo(8)).toMatchObject({ step: 8, at: 3 })
+  })
+
+  test('between words, while the one before is held', () => {
+    // The space after "Om".
+    expect(moveTo(4)).toMatchObject({ step: 4, at: 2 })
+  })
+
+  test('a chord whose letter is already sung on its step stays on it', () => {
+    const syllableMoved = firstLine(
+      moveSyllable({
+        beatsPerBar: 4,
+        sheet: sheetOf(l),
+        lineId: 'a',
+        start: 0,
+        step: 2,
+        ripple: false,
+      }),
+    )
+    expect(syllableMoved.chords[0]).toMatchObject({ step: 2, at: 0 })
   })
 })

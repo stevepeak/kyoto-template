@@ -10,17 +10,25 @@
 // A chord is played at its own `step`; the Chords view draws it over the
 // syllable sung then (`chord-layout.ts`), so this is the one source of truth.
 //
-// Strokes (guitar strums, down or up) sit on steps of their own and don't
-// follow the words.
+// Strokes (guitar strums, down or up) sit on steps of their own; moving a
+// syllable takes the chords and strums on its step along.
+//
+// Moving never passes: a syllable or chord that reaches the next one pushes
+// it, and everything after it in the line, along with it, spaced as it was.
 //
 // A line lasts its own number of `bars`. The song sets how many beats are in
-// a bar (`beatsPerBar`, e.g. 3 for 3/4); a beat is always four 16ths.
+// a bar (`beatsPerBar`, e.g. 3 for 3/4); a beat is always four 16ths. Pushed
+// past its end, or into the next line's pickup, a line grows, and the rest of
+// the song moves along. The song's last line also loses empty bars at its
+// end.
 //
 // A line can start early: a syllable or chord on a negative step is a pickup,
 // sung up to a bar before the line starts — in the last bar of the line
-// before — while it stays part of its own line's words. The song's first line
-// has nothing before it, so it can't.
+// before — while it stays part of its own line's words. It stays after what
+// that line ends with, so the two read in order. The song's first line has
+// nothing before it, so it can't.
 
+import { charAtStep, stepAtChar } from './chord-layout'
 import type { LyricLine, LyricSheet, StrokeDirection } from './lyrics'
 
 /** Whether a line takes any time: it has words or a named chord. Blank lines
@@ -39,6 +47,20 @@ function minStep(args: { beatsPerBar: number; canPickUp: boolean }): number {
 function canPickUp(args: { sheet: LyricSheet; lineId: string }): boolean {
   const index = args.sheet.lines.findIndex((l) => l.id === args.lineId)
   return args.sheet.lines.slice(0, Math.max(0, index)).some(takesTime)
+}
+
+/** The lines that take time just before and after a line, if any. */
+function neighbours(args: { sheet: LyricSheet; lineId: string }): {
+  previous: LyricLine | null
+  next: LyricLine | null
+} {
+  const { lines } = args.sheet
+  const index = lines.findIndex((l) => l.id === args.lineId)
+  if (index < 0) return { previous: null, next: null }
+  return {
+    previous: lines.slice(0, index).findLast(takesTime) ?? null,
+    next: lines.slice(index + 1).find(takesTime) ?? null,
+  }
 }
 
 export const STEPS_PER_BEAT = 4
@@ -244,50 +266,166 @@ export function pinnedTiming(syllables: Syllable[]): LyricLine['timing'] {
   return syllables.map((s) => ({ at: s.start, step: s.step }))
 }
 
-/** What a move takes along: by syllable index, chord id and strum step. */
+/** A line fitted to what's in it. Anything pushed past its end, or into the
+ * next line's pickup, adds bars, so the rest of the song moves along and the
+ * two lines still read in order. The song's last line also loses the empty
+ * bars at its end; other lines keep theirs. */
+function fitBars(args: {
+  sheet: LyricSheet
+  line: LyricLine
+  beatsPerBar: number
+}): LyricLine {
+  const { line } = args
+  const { next } = neighbours({ sheet: args.sheet, lineId: line.id })
+  const pickup = next ? rhythmIn({ ...args, line: next }) : null
+  // How many 16ths a track needs: past its last step, and clear of where the
+  // next line's pickup on the same track starts.
+  const needs = (steps: number[], pickups: { step: number }[] = []) => {
+    if (steps.length === 0) return 0
+    return Math.max(...steps) + 1 - Math.min(0, ...pickups.map((p) => p.step))
+  }
+  const needed = Math.max(
+    needs(
+      line.timing.map((t) => t.step),
+      pickup?.syllables,
+    ),
+    needs(
+      line.chords.filter((c) => c.name.trim()).map((c) => c.step),
+      pickup?.chords,
+    ),
+    needs(line.strokes.map((s) => s.step)),
+  )
+  const fits = Math.ceil(needed / stepsPerBar(args.beatsPerBar))
+  const bars = clamp({
+    value: next ? Math.max(line.bars, fits) : fits,
+    min: 1,
+    max: MAX_BARS,
+  })
+  return bars === line.bars ? line : { ...line, bars }
+}
+
+/** Each chord drawn over the syllable sung when it's played, so the Chords
+ * view follows where the Beats view moved it. Chords whose letter already
+ * plays on their step keep it. */
+function anchorChords(args: {
+  sheet: LyricSheet
+  line: LyricLine
+  beatsPerBar: number
+}): LyricLine {
+  const timing = rhythmIn(args)
+  return {
+    ...args.line,
+    chords: args.line.chords.map((chord) => {
+      if (!chord.name.trim()) return chord
+      if (stepAtChar({ timing, at: chord.at }) === chord.step) return chord
+      return { ...chord, at: charAtStep({ timing, step: chord.step }) }
+    }),
+  }
+}
+
+/** A line after a move: fitted to what's in it, and its chords over the
+ * syllables they're played on. */
+function settleMove(args: {
+  sheet: LyricSheet
+  line: LyricLine
+  beatsPerBar: number
+}): LyricLine {
+  return anchorChords({ ...args, line: fitBars(args) })
+}
+
+/** What a move takes along: by syllable index, chord and strum step. */
 type Moving = {
   syllable: (index: number) => boolean
   chord: (chord: TimedChord) => boolean
   stroke: (step: number) => boolean
 }
 
+/** One of a line's syllables, chords or strums, as a move sees it. */
+type Piece = { step: number; isMoving: boolean; min: number }
+
 /**
- * How far things can move together by `delta` without passing what stays —
- * syllables may share a step, chords and strums may not — or leaving the
- * line. Clamped towards 0.
+ * Where every piece lands when the moving ones go `delta` 16ths. Syllables
+ * and chords can't pass the ones that stay: once one reaches the next, it
+ * pushes everything from there on along with it, spaced as it was, so the
+ * chords on a syllable stay on it. Strums don't push; a strum goes with its
+ * syllable unless another strum is already where it lands.
+ *
+ * Tracks are syllables, chords and strums, each in its own order.
  */
-function allowedDelta(args: {
+function placePieces(args: {
+  tracks: { pieces: Piece[]; pushes: boolean }[]
   delta: number
-  lists: { steps: number[]; moving: boolean[]; gap: number; min: number }[]
-  last: number
-}): number {
-  let lo = -Infinity
-  let hi = Infinity
-  for (const { steps, moving, gap, min } of args.lists) {
-    for (const [i, step] of steps.entries()) {
-      if (!moving[i]) continue
-      lo = Math.max(lo, min - step)
-      hi = Math.min(hi, args.last - step)
-      const before = steps[i - 1]
-      const after = steps[i + 1]
-      if (before !== undefined && !moving[i - 1]) {
-        lo = Math.max(lo, before + gap - step)
+}): number[][] {
+  const { tracks, delta } = args
+  const sign = Math.sign(delta)
+  const placed = tracks.map(({ pieces }) => {
+    return pieces.map((p) => (p.isMoving ? p.step + delta : p.step))
+  })
+  if (delta === 0) return placed
+
+  // How far the pieces in the way are pushed, and the step the push starts
+  // at: going forward everything from there on goes, back everything up to
+  // it.
+  let push = 0
+  let from = sign > 0 ? Infinity : -Infinity
+  for (const [t, { pieces, pushes }] of tracks.entries()) {
+    if (!pushes) continue
+    const order = sign > 0 ? pieces.keys() : [...pieces.keys()].reverse()
+    let lead: number | null = null
+    for (const i of order) {
+      const piece = pieces[i]
+      const at = placed[t]?.[i]
+      if (!piece || at === undefined) continue
+      if (piece.isMoving) {
+        lead =
+          lead === null
+            ? at
+            : sign > 0
+              ? Math.max(lead, at)
+              : Math.min(lead, at)
+        continue
       }
-      if (after !== undefined && !moving[i + 1]) {
-        hi = Math.min(hi, after - gap - step)
-      }
+      if (lead === null) continue
+      const needed = sign > 0 ? lead + 1 - piece.step : piece.step - (lead - 1)
+      if (needed <= 0) continue
+      push = Math.max(push, needed)
+      from = sign > 0 ? Math.min(from, piece.step) : Math.max(from, piece.step)
     }
   }
-  if (lo > hi) return 0
-  return clamp({
-    value: args.delta,
-    min: Math.min(0, lo),
-    max: Math.max(0, hi),
-  })
+
+  for (const [t, { pieces }] of tracks.entries()) {
+    // Pieces on the far side of the moving ones in their own order stay.
+    const firstMoving = pieces.findIndex((p) => p.isMoving)
+    const lastMoving = pieces.findLastIndex((p) => p.isMoving)
+    for (const [i, piece] of pieces.entries()) {
+      if (piece.isMoving || push === 0) continue
+      const isAhead =
+        sign > 0
+          ? piece.step >= from && (firstMoving < 0 || i > firstMoving)
+          : piece.step <= from && (lastMoving < 0 || i < lastMoving)
+      const row = placed[t]
+      if (isAhead && row) row[i] = piece.step + sign * push
+    }
+  }
+
+  // A moving strum stays put rather than land on another.
+  for (const [t, { pieces, pushes }] of tracks.entries()) {
+    if (pushes) continue
+    const row = placed[t]
+    if (!row) continue
+    for (const [i, piece] of pieces.entries()) {
+      if (!piece.isMoving) continue
+      const at = row[i]
+      const isTaken = row.some((other, j) => j !== i && other === at)
+      if (isTaken || (at ?? 0) < piece.min) row[i] = piece.step
+    }
+  }
+  return placed
 }
 
 /** Moves a line's syllables, chords and strums that `moving` picks by
- * `delta` 16ths together, as far as they can all go. */
+ * `delta` 16ths, pushing what's in the way, as far as everything fits. The
+ * song's last line grows to fit; others stop at their end. */
 function moveTogether(args: {
   sheet: LyricSheet
   line: LyricLine
@@ -301,60 +439,89 @@ function moveTogether(args: {
     beatsPerBar: args.beatsPerBar,
     canPickUp: canPickUp({ sheet: args.sheet, lineId: line.id }),
   })
-  const syllablesMoving = rhythm.syllables.map((_, i) => moving.syllable(i))
-  const chordsMoving = rhythm.chords.map((c) => moving.chord(c))
-  const strokesMoving = line.strokes.map((s) => moving.stroke(s.step))
-  const delta = allowedDelta({
-    delta: args.delta,
-    last: rhythm.steps - 1,
-    lists: [
-      {
-        steps: rhythm.syllables.map((s) => s.step),
-        moving: syllablesMoving,
-        gap: 0,
-        min: first,
-      },
-      {
-        steps: rhythm.chords.map((c) => c.step),
-        moving: chordsMoving,
-        gap: 1,
-        min: first,
-      },
-      {
-        steps: line.strokes.map((s) => s.step),
-        moving: strokesMoving,
-        gap: 1,
+  // A pickup stays after what the line before ends with, so the two read in
+  // order.
+  const { previous } = neighbours({ sheet: args.sheet, lineId: line.id })
+  const before = previous
+    ? rhythmIn({ ...args, line: previous })
+    : { syllables: [], chords: [], steps: 0 }
+  const after = (items: { step: number }[]) => {
+    const end = items.at(-1)
+    return end ? Math.max(first, end.step - before.steps + 1) : first
+  }
+  // Pushed past its end, a line grows: the rest of the song moves along.
+  const last = MAX_BARS * stepsPerBar(args.beatsPerBar) - 1
+  const strokes = line.strokes.toSorted((a, b) => a.step - b.step)
+  const tracks = [
+    {
+      pushes: true,
+      pieces: rhythm.syllables.map((s, i) => ({
+        step: s.step,
+        isMoving: moving.syllable(i),
+        min: after(before.syllables),
+      })),
+    },
+    {
+      pushes: true,
+      pieces: rhythm.chords.map((c) => ({
+        step: c.step,
+        isMoving: moving.chord(c),
+        min: after(before.chords),
+      })),
+    },
+    {
+      pushes: false,
+      pieces: strokes.map((s) => ({
+        step: s.step,
+        isMoving: moving.stroke(s.step),
         min: 0,
-      },
-    ],
-  })
+      })),
+    },
+  ]
+
+  // Each time something would leave the line, move that much less.
+  let delta = args.delta
+  let placed = placePieces({ tracks, delta })
+  while (delta !== 0) {
+    let over = 0
+    for (const [t, { pieces }] of tracks.entries()) {
+      for (const [i, piece] of pieces.entries()) {
+        const at = placed[t]?.[i] ?? piece.step
+        // Only what moves is held to the line; the rest is where it was.
+        if (at === piece.step) continue
+        over = Math.max(over, delta > 0 ? at - last : piece.min - at)
+      }
+    }
+    if (over <= 0) break
+    delta -= Math.sign(delta) * Math.min(Math.abs(delta), over)
+    placed = placePieces({ tracks, delta })
+  }
   if (delta === 0) return line
-  const chordSteps = new Map(
-    rhythm.chords.map((c, i) => {
-      return [c.id, chordsMoving[i] ? c.step + delta : c.step]
-    }),
+
+  const [syllableSteps = [], chordSteps = [], strokeSteps = []] = placed
+  const chordStepById = new Map(
+    rhythm.chords.map((c, i) => [c.id, chordSteps[i] ?? c.step]),
   )
   return {
     ...line,
     timing: pinnedTiming(
-      rhythm.syllables.map((s, i) => {
-        return syllablesMoving[i] ? { ...s, step: s.step + delta } : s
-      }),
+      rhythm.syllables.map((s, i) => ({
+        ...s,
+        step: syllableSteps[i] ?? s.step,
+      })),
     ),
     chords: line.chords.map((c) => ({
       ...c,
-      step: chordSteps.get(c.id) ?? c.step,
+      step: chordStepById.get(c.id) ?? c.step,
     })),
-    strokes: line.strokes.map((s, i) => {
-      return strokesMoving[i] ? { ...s, step: s.step + delta } : s
-    }),
+    strokes: strokes.map((s, i) => ({ ...s, step: strokeSteps[i] ?? s.step })),
   }
 }
 
 /**
  * Moves the syllable starting at `start` to `step`, with the chords and
  * strums placed on its step: they were placed together, so they go
- * together. Alone it stops at its neighbours; with `ripple` everything after
+ * together. What it reaches is pushed along; with `ripple` everything after
  * it in the line — syllables, chords and strums — moves by the same amount.
  */
 export function moveSyllable(args: {
@@ -389,18 +556,22 @@ export function moveSyllable(args: {
             chord: (c) => c.step === from,
             stroke: (step) => step === from,
           }
-      return moveTogether({
+      return settleMove({
         ...args,
-        line,
-        rhythm,
-        moving,
-        delta: args.step - from,
+        line: moveTogether({
+          ...args,
+          line,
+          rhythm,
+          moving,
+          delta: args.step - from,
+        }),
       })
     },
   })
 }
 
-/** Plays a chord at `step`, between the chords before and after it. With
+/** Plays a chord at `step`, pushing the chords it reaches (and what's on
+ * their steps) along. With
  * `ripple`, everything from its step on in the line — syllables, chords and
  * strums — moves with it. */
 export function moveChord(args: {
@@ -434,12 +605,15 @@ export function moveChord(args: {
             chord: (c) => c.id === args.chordId,
             stroke: () => false,
           }
-      return moveTogether({
+      return settleMove({
         ...args,
-        line,
-        rhythm,
-        moving,
-        delta: args.step - from,
+        line: moveTogether({
+          ...args,
+          line,
+          rhythm,
+          moving,
+          delta: args.step - from,
+        }),
       })
     },
   })
@@ -543,7 +717,11 @@ export function setStroke(args: {
     update: (line) => {
       const strokes = line.strokes.filter((s) => s.step !== step)
       if (direction) strokes.push({ step, direction })
-      return { ...line, strokes: strokes.sort((a, b) => a.step - b.step) }
+      return fitBars({
+        sheet: args.sheet,
+        beatsPerBar: args.beatsPerBar,
+        line: { ...line, strokes: strokes.sort((a, b) => a.step - b.step) },
+      })
     },
   })
 }

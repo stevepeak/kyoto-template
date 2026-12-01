@@ -6,7 +6,7 @@ const DRAG_THRESHOLD = 4
 /**
  * Drags a syllable or chord along its line's 16ths, which may wrap over
  * several rows of the Beats view. `stepAt` says which 16th of the line is
- * under a point, or null off the line. `onMove` gets how many 16ths it has
+ * nearest a point, or null when there's none. `onMove` gets how many 16ths it has
  * moved from where it started, whether Shift is held, and an id for this
  * drag, so undo can take it whole.
  */
@@ -14,6 +14,8 @@ export function startStepDrag(args: {
   event: PointerEvent<HTMLElement>
   stepAt: (point: { x: number; y: number }) => number | null
   onMove: (move: { delta: number; ripple: boolean; dragId: string }) => void
+  /** The press became a drag, and later ended. */
+  onDragChange?: (isDragging: boolean) => void
 }): void {
   const { event } = args
   if (event.button !== 0) return
@@ -32,7 +34,10 @@ export function startStepDrag(args: {
     if (e.pointerId !== event.pointerId) return
     const distance = Math.hypot(e.clientX - startX, e.clientY - startY)
     if (!isDragging && distance < DRAG_THRESHOLD) return
-    isDragging = true
+    if (!isDragging) {
+      isDragging = true
+      args.onDragChange?.(true)
+    }
     const step = args.stepAt({ x: e.clientX, y: e.clientY })
     if (step === null) return
     const delta = step - startStep
@@ -45,6 +50,7 @@ export function startStepDrag(args: {
     window.removeEventListener('pointermove', move)
     window.removeEventListener('pointerup', up)
     window.removeEventListener('pointercancel', up)
+    if (isDragging) args.onDragChange?.(false)
   }
   window.addEventListener('pointermove', move)
   window.addEventListener('pointerup', up)

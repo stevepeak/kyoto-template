@@ -99,14 +99,61 @@ export function songPositionAt(args: { x: number; y: number }): number | null {
     .elementFromPoint(args.x, args.y)
     ?.closest(`[${CSS.escape(PLAY_LINE_ATTR)}]`)
   if (!grid) return null
-  const position = Number(grid.getAttribute(POSITION_ATTR))
-  const steps = Number(grid.getAttribute(STEPS_ATTR))
-  const rect = grid.getBoundingClientRect()
-  const step = Math.floor(((args.x - rect.left) / rect.width) * steps)
-  return position + Math.min(steps - 1, Math.max(0, step))
+  return positionIn({ grid, x: args.x, canPassEnd: false })
 }
+
+/** The 16th of the song nearest a point, for dragging: between rows it
+ * takes the closest one, and past the song's end it carries on, so the last
+ * line can grow. */
+export function nearestSongPosition(args: {
+  x: number
+  y: number
+}): number | null {
+  let nearest: { grid: Element; distance: number } | null = null
+  let end: Element | null = null
+  for (const grid of document.querySelectorAll(
+    `[${CSS.escape(PLAY_LINE_ATTR)}]`,
+  )) {
+    const rect = grid.getBoundingClientRect()
+    const distance = Math.hypot(
+      Math.max(0, rect.left - args.x, args.x - rect.right),
+      Math.max(0, rect.top - args.y, args.y - rect.bottom),
+    )
+    if (!nearest || distance < nearest.distance) nearest = { grid, distance }
+    if (!end || endOf(grid) > endOf(end)) end = grid
+  }
+  if (!nearest) return null
+  return positionIn({
+    grid: nearest.grid,
+    x: args.x,
+    canPassEnd: nearest.grid === end,
+  })
+}
+
+function endOf(grid: Element): number {
+  return (
+    Number(grid.getAttribute(POSITION_ATTR)) +
+    Number(grid.getAttribute(STEPS_ATTR))
+  )
+}
+
+function positionIn(args: {
+  grid: Element
+  x: number
+  canPassEnd: boolean
+}): number {
+  const position = Number(args.grid.getAttribute(POSITION_ATTR))
+  const steps = Number(args.grid.getAttribute(STEPS_ATTR))
+  const rect = args.grid.getBoundingClientRect()
+  const step = Math.floor(((args.x - rect.left) / rect.width) * steps)
+  const last = args.canPassEnd ? Infinity : steps - 1
+  return position + Math.min(last, Math.max(0, step))
+}
+// A chip never runs past the next one's 16th — it's cut short with "…"
+// instead — so what's drawn is in the order it's played. Raised over the
+// rows' other layers so nothing takes its clicks.
 const CHIP_CLASS =
-  'h-7 cursor-grab touch-none rounded px-1 text-left text-sm whitespace-nowrap select-none outline-none ring-inset hover:ring-1 hover:ring-blue-500/60 focus-visible:ring-2 focus-visible:ring-blue-500 active:cursor-grabbing'
+  'relative z-10 h-7 min-w-0 truncate cursor-grab touch-none rounded px-1 text-left text-sm select-none outline-none ring-inset hover:ring-1 hover:ring-blue-500/60 focus-visible:ring-2 focus-visible:ring-blue-500 active:cursor-grabbing'
 
 interface RhythmLineProps {
   sheet: LyricSheet
@@ -129,12 +176,15 @@ interface RhythmLineProps {
   chipRef: (key: string, chip: HTMLElement | null) => void
   /** Focus moves to this chip once the next render lands. */
   focusLater: (key: string) => void
+  /** A chip is being dragged somewhere in the view: bar controls hide. */
+  isDragging: boolean
+  onDraggingChange: (isDragging: boolean) => void
 }
 
 /** A stretch of one line laid out in time, within a row of the Beats view:
  * a ruler of 16ths, the chords, the strums, then the syllables. Drag either
  * along the line, onto its other rows too, or back into the line before as a
- * pickup; it snaps to the nearest 16th. */
+ * pickup; it snaps to the nearest 16th and pushes what it reaches. */
 export function RhythmLine({
   sheet,
   segment,
@@ -149,6 +199,8 @@ export function RhythmLine({
   onSplitting,
   chipRef,
   focusLater,
+  isDragging,
+  onDraggingChange,
 }: RhythmLineProps) {
   const { timed, from } = segment
   const { line, start } = timed
@@ -178,21 +230,25 @@ export function RhythmLine({
   const barSteps = stepsPerBar(beatsPerBar)
   // The 16th of the line under the pointer: hovering offers to remove the
   // bar it's in when that's empty, and to add one at the nearest bar line.
-  const [hoveredStep, setHoveredStep] = useState<number | null>(null)
+  const [hovered, setHovered] = useState<number | null>(null)
+  const hoveredStep = isDragging ? null : hovered
   const hoveredBar =
     hoveredStep === null ? null : Math.floor(hoveredStep / barSteps)
-  const addAt =
+  const nearestBarLine =
     hoveredStep === null || line.bars >= MAX_BARS
       ? null
       : Math.min(
           end / barSteps,
           Math.max(from / barSteps, Math.round(hoveredStep / barSteps)),
         )
+  // The song's end grows by itself as things are pushed past it.
+  const addAt =
+    next === null && nearestBarLine === line.bars ? null : nearestBarLine
   const lineId = line.id
   // The 16th of `owner` under a point, which may be in another line's stretch.
   const stepAtFor = (owner: TimedLine) => {
     return ({ x, y }: { x: number; y: number }) => {
-      const position = songPositionAt({ x, y })
+      const position = nearestSongPosition({ x, y })
       return position === null ? null : position - owner.start
     }
   }
@@ -279,9 +335,9 @@ export function RhythmLine({
             Math.floor(
               ((event.clientX - rect.left) / rect.width) * segment.steps,
             )
-          setHoveredStep(step)
+          setHovered(step)
         }}
-        onPointerLeave={() => setHoveredStep(null)}
+        onPointerLeave={() => setHovered(null)}
       >
         <BeatsPlayhead start={start + from} steps={segment.steps} />
         {removableBar === null ? null : (
@@ -303,7 +359,7 @@ export function RhythmLine({
                   removeBar({ sheet, lineId, beatsPerBar, bar: removableBar }),
                   { label: `Removed bar ${removableBar + 1}` },
                 )
-                setHoveredStep(null)
+                setHovered(null)
               }}
               className={`${BAR_BUTTON_CLASS} -translate-x-1/2 px-1.5`}
             >
@@ -382,12 +438,14 @@ export function RhythmLine({
           })}
         </div>
 
-        <div style={gridStyle} className={GRID_CLASS}>
+        {/* As tall as a chip even without chords, so the words stay on their
+         * own row and line up with the stretches beside them. */}
+        <div style={gridStyle} className={`${GRID_CLASS} min-h-7`}>
           {byStep(placedChords, end).map((group) => (
             <div
               key={group.step}
               style={cellStyle(group, from)}
-              className="flex"
+              className="flex min-w-0"
             >
               {group.items.map(({ owner, item: chord, step }) => {
                 const { count, bar } = countOf(step)
@@ -400,6 +458,7 @@ export function RhythmLine({
                     ref={(chip) => chipRef(chordKeyOf(lineId, chord.id), chip)}
                     type="button"
                     aria-label={`Chord ${name}, on ${count}, bar ${bar}`}
+                    title={name}
                     onFocus={() => {
                       onSelect({
                         lineId,
@@ -411,6 +470,7 @@ export function RhythmLine({
                       startStepDrag({
                         event,
                         stepAt,
+                        onDragChange: onDraggingChange,
                         onMove: ({ delta, ripple, dragId }) => {
                           onChange(
                             moveChord({
@@ -511,7 +571,7 @@ export function RhythmLine({
             <div
               key={group.step}
               style={cellStyle(group, from)}
-              className="flex gap-1"
+              className="flex min-w-0 gap-1"
             >
               {group.items.map(({ owner, item: syllable, step }) => {
                 const { count, bar } = countOf(step)
@@ -548,14 +608,17 @@ export function RhythmLine({
                   )
                 }
                 return (
-                  <span key={chipKey} className="group/syllable relative flex">
+                  <span
+                    key={chipKey}
+                    className="group/syllable relative flex min-w-0"
+                  >
                     {syllable.isWordStart ? null : (
                       <button
                         type="button"
                         tabIndex={-1}
                         aria-label={`Join “${syllable.text}” to the syllable before`}
                         onClick={() => join(owner, syllable.start)}
-                        className="absolute top-1/2 -left-2.5 z-10 flex size-4 -translate-y-1/2 items-center justify-center rounded-full bg-background text-muted-foreground opacity-0 shadow-sm ring-1 ring-border transition-opacity group-hover/syllable:opacity-100 hover:text-foreground"
+                        className="absolute top-1/2 -left-2.5 z-20 flex size-4 -translate-y-1/2 items-center justify-center rounded-full bg-background text-muted-foreground opacity-0 shadow-sm ring-1 ring-border transition-opacity group-hover/syllable:opacity-100 hover:text-foreground"
                       >
                         <Link2 className="size-3" aria-hidden="true" />
                       </button>
@@ -564,6 +627,7 @@ export function RhythmLine({
                       ref={(chip) => chipRef(chipKey, chip)}
                       type="button"
                       aria-label={`${label}, on ${count}, bar ${bar}`}
+                      title={label}
                       onFocus={() => {
                         onSelect({
                           lineId,
@@ -580,6 +644,7 @@ export function RhythmLine({
                         startStepDrag({
                           event,
                           stepAt,
+                          onDragChange: onDraggingChange,
                           onMove: ({ delta, ripple, dragId }) => {
                             onChange(
                               moveSyllable({
