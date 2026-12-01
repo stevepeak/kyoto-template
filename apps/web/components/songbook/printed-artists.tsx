@@ -24,46 +24,78 @@ export type PrintedArtist = {
 type LinkField = Exclude<keyof PrintedArtist, 'id' | 'name' | 'photoUrl'>
 
 /** The order a link is picked in when an artist has several. `hasHandle`
- * links print as `@handle` beside the logo rather than as a URL. */
+ * links print as `@handle` beside the logo rather than as a URL, or as
+ * `label` when the URL holds no handle (e.g. a Facebook share link). */
 const LINK_ORDER: {
   field: LinkField
   Logo: ComponentType<SVGProps<SVGSVGElement>>
   hasHandle: boolean
+  label: string
   /** The brand's colour, fixed for paper. */
   color: string
 }[] = [
   {
     field: 'instagramUrl',
+    label: 'Instagram',
     Logo: InstagramLogo,
     hasHandle: true,
     color: 'text-[#E4405F]',
   },
   {
     field: 'facebookUrl',
+    label: 'Facebook',
     Logo: FacebookLogo,
     hasHandle: true,
     color: 'text-[#0866FF]',
   },
   {
     field: 'youtubeUrl',
+    label: 'YouTube',
     Logo: YouTubeLogo,
     hasHandle: true,
     color: 'text-[#FF0000]',
   },
   {
     field: 'spotifyUrl',
+    label: 'Spotify',
     Logo: SpotifyLogo,
     hasHandle: false,
     color: 'text-[#1DB954]',
   },
-  { field: 'websiteUrl', Logo: Globe, hasHandle: false, color: 'text-[#555]' },
+  {
+    field: 'websiteUrl',
+    label: 'Website',
+    Logo: Globe,
+    hasHandle: false,
+    color: 'text-[#555]',
+  },
 ]
 
+/** First path segments that are routes, not handles — e.g. Facebook's
+ * `facebook.com/share/1GEeKwV7qh` (an opaque short link) or YouTube's
+ * `youtube.com/channel/UC…`. */
+const NOT_HANDLES = new Set([
+  'share',
+  'people',
+  'groups',
+  'pages',
+  'p',
+  'channel',
+  'c',
+  'user',
+  'watch',
+])
+
 /** `instagram.com/ravi/` → `@ravi`; `null` when the path isn't a handle,
- * e.g. `facebook.com/profile.php?id=…`. */
+ * e.g. `facebook.com/profile.php?id=…` or `facebook.com/share/…`. */
 function handleOf(args: { shortUrl: string }): string | null {
   const segment = args.shortUrl.split(/[/?#]/)[1]?.replace(/^@/, '')
-  if (!segment || !/^[\w.-]+$/.test(segment) || segment.endsWith('.php')) {
+  if (
+    !segment ||
+    !/^[\w.-]+$/.test(segment) ||
+    segment.endsWith('.php') ||
+    NOT_HANDLES.has(segment.toLowerCase())
+  ) {
     return null
   }
   return `@${segment}`
@@ -76,15 +108,17 @@ export function artistLink(args: { artist: PrintedArtist }): {
   Logo: ComponentType<SVGProps<SVGSVGElement>>
   color: string
 } | null {
-  for (const { field, Logo, hasHandle, color } of LINK_ORDER) {
+  for (const { field, Logo, hasHandle, label, color } of LINK_ORDER) {
     const url = args.artist[field]?.trim()
     if (url) {
       const shortUrl = url
         .replace(/^https?:\/\//i, '')
         .replace(/^www\./i, '')
         .replace(/\/+$/, '')
-      const handle = hasHandle ? handleOf({ shortUrl }) : null
-      return { text: handle ?? shortUrl, Logo, color }
+      if (!hasHandle) {
+        return { text: shortUrl, Logo, color }
+      }
+      return { text: handleOf({ shortUrl }) ?? label, Logo, color }
     }
   }
   return null
