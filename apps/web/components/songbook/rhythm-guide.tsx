@@ -176,7 +176,7 @@ const STEPS: GuideStep[] = [
   },
   {
     title: 'Grow or shrink a line',
-    body: 'Hover a line’s end for Add bar and Remove bar, then drag words into the new room. The rest of the song moves along.',
+    body: 'Hover a bar line for + to add a bar there, then drag words into the new room. Hover an empty bar to remove it. The rest of the song moves along.',
     graphic: BarGraphic,
   },
   {

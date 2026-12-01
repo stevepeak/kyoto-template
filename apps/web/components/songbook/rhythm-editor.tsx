@@ -144,44 +144,72 @@ export function RhythmEditor({
           return (
             <div
               key={`${row[0]?.timed.line.id}:${row[0]?.from}`}
-              className="overflow-x-auto rounded-md bg-card px-1 pt-1 pb-1"
+              className="overflow-x-auto"
             >
-              <div
-                style={{ minWidth: `${barsPerRow * REM_PER_BAR}rem` }}
-                className="flex"
-              >
-                {row.map((segment) => {
-                  const { line } = segment.timed
-                  const index = timeline.lines.indexOf(segment.timed)
-                  return (
-                    <div
-                      key={`${line.id}:${segment.from}`}
-                      style={{ width: `${(segment.steps / rowSteps) * 100}%` }}
-                    >
-                      <RhythmLine
-                        sheet={sheet}
-                        segment={segment}
-                        next={timeline.lines[index + 1] ?? null}
-                        beatsPerBar={beatsPerBar}
-                        hasLabels={hasLabels}
-                        isShowingStrums={isShowingStrums}
-                        onChange={onChange}
-                        capo={capo}
-                        selected={selected}
-                        onSelect={setSelected}
-                        splitting={splitting}
-                        onSplitting={setSplitting}
-                        chipRef={(key, chip) => {
-                          if (chip) chipsRef.current.set(key, chip)
-                          else chipsRef.current.delete(key)
+              <div style={{ minWidth: `${barsPerRow * REM_PER_BAR}rem` }}>
+                {/* Sections and notes sit above the bars, over where their
+                 * line starts. */}
+                {hasLabels ? (
+                  <div className="flex px-1">
+                    {row.map((segment) => {
+                      const { line } = segment.timed
+                      const isStart = segment.from === 0
+                      return (
+                        <div
+                          key={`${line.id}:${segment.from}`}
+                          style={{
+                            width: `${(segment.steps / rowSteps) * 100}%`,
+                          }}
+                          className="flex h-5 items-baseline gap-2 text-xs leading-5 text-muted-foreground"
+                        >
+                          <span className="truncate font-semibold tracking-wide uppercase">
+                            {isStart ? line.section : null}
+                          </span>
+                          {isStart && line.note ? (
+                            <span className="ml-auto truncate italic">
+                              {line.note}
+                            </span>
+                          ) : null}
+                        </div>
+                      )
+                    })}
+                  </div>
+                ) : null}
+                <div className="flex rounded-md bg-card p-1">
+                  {row.map((segment) => {
+                    const { line } = segment.timed
+                    const index = timeline.lines.indexOf(segment.timed)
+                    return (
+                      <div
+                        key={`${line.id}:${segment.from}`}
+                        style={{
+                          width: `${(segment.steps / rowSteps) * 100}%`,
                         }}
-                        focusLater={(key) => {
-                          pendingFocusRef.current = key
-                        }}
-                      />
-                    </div>
-                  )
-                })}
+                      >
+                        <RhythmLine
+                          sheet={sheet}
+                          segment={segment}
+                          next={timeline.lines[index + 1] ?? null}
+                          beatsPerBar={beatsPerBar}
+                          isShowingStrums={isShowingStrums}
+                          onChange={onChange}
+                          capo={capo}
+                          selected={selected}
+                          onSelect={setSelected}
+                          splitting={splitting}
+                          onSplitting={setSplitting}
+                          chipRef={(key, chip) => {
+                            if (chip) chipsRef.current.set(key, chip)
+                            else chipsRef.current.delete(key)
+                          }}
+                          focusLater={(key) => {
+                            pendingFocusRef.current = key
+                          }}
+                        />
+                      </div>
+                    )
+                  })}
+                </div>
               </div>
             </div>
           )

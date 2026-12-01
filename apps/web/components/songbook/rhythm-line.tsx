@@ -1,12 +1,13 @@
 'use client'
 
-import { ArrowDown, ArrowUp, Link2, Minus, Plus } from 'lucide-react'
-import type { KeyboardEvent } from 'react'
+import { ArrowDown, ArrowUp, Link2, Plus, X } from 'lucide-react'
+import { type KeyboardEvent, useState } from 'react'
 
 import { capoShape, NO_CHORD } from '@/lib/songbook/chords'
 import type { LyricSheet, StrokeDirection } from '@/lib/songbook/lyrics'
 import {
   addBar,
+  isBarEmpty,
   countAt,
   joinSyllable,
   type LineRhythm,
@@ -90,7 +91,7 @@ function nudge(event: KeyboardEvent): number | null {
 
 const GRID_CLASS = 'grid'
 const BAR_BUTTON_CLASS =
-  'flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-xs text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-blue-500'
+  'absolute top-0 z-20 flex h-5 items-center justify-center gap-1 rounded bg-background text-xs text-muted-foreground shadow-sm ring-1 ring-border outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-blue-500'
 
 /** The 16th of the song under a point; null when it isn't over a line. */
 export function songPositionAt(args: { x: number; y: number }): number | null {
@@ -115,9 +116,6 @@ interface RhythmLineProps {
   next: TimedLine | null
   /** The song's time signature: beats in a bar. */
   beatsPerBar: number
-  /** Some stretch in the row starts a section or has a note, so each leaves
-   * room for its label. */
-  hasLabels: boolean
   /** Off hides the strum row; strums stay in the sheet. */
   isShowingStrums: boolean
   onChange: (sheet: LyricSheet, change: ChangeOptions) => void
@@ -142,7 +140,6 @@ export function RhythmLine({
   segment,
   next,
   beatsPerBar,
-  hasLabels,
   isShowingStrums,
   onChange,
   capo,
@@ -178,7 +175,19 @@ export function RhythmLine({
   const gridStyle = {
     gridTemplateColumns: `repeat(${segment.steps}, minmax(0, 1fr))`,
   }
-  const isLineEnd = end === steps
+  const barSteps = stepsPerBar(beatsPerBar)
+  // The 16th of the line under the pointer: hovering offers to remove the
+  // bar it's in when that's empty, and to add one at the nearest bar line.
+  const [hoveredStep, setHoveredStep] = useState<number | null>(null)
+  const hoveredBar =
+    hoveredStep === null ? null : Math.floor(hoveredStep / barSteps)
+  const addAt =
+    hoveredStep === null || line.bars >= MAX_BARS
+      ? null
+      : Math.min(
+          end / barSteps,
+          Math.max(from / barSteps, Math.round(hoveredStep / barSteps)),
+        )
   const lineId = line.id
   // The 16th of `owner` under a point, which may be in another line's stretch.
   const stepAtFor = (owner: TimedLine) => {
@@ -195,6 +204,24 @@ export function RhythmLine({
 
   const placedSyllables = placed((r) => r.syllables)
   const placedChords = placed((r) => r.chords)
+  // Empty: nothing of this line's, nor the next line's pickup, in it.
+  const removableBar =
+    hoveredBar !== null &&
+    line.bars > 1 &&
+    isBarEmpty({ sheet, lineId, beatsPerBar, bar: hoveredBar }) &&
+    ![...placedSyllables, ...placedChords].some((p) => {
+      return Math.floor(p.step / barSteps) === hoveredBar
+    })
+      ? hoveredBar
+      : null
+  // Where a bar of this segment sits in it, as a share of its width.
+  const barStyle = (bar: number) => {
+    return {
+      left: `${((bar * barSteps - from) / segment.steps) * 100}%`,
+      width: `${(barSteps / segment.steps) * 100}%`,
+    }
+  }
+
   const selectedStep = (() => {
     if (!selected) return null
     if (selected.kind === 'syllable') {
@@ -237,17 +264,7 @@ export function RhythmLine({
   }
 
   return (
-    <div className="group/segment relative flex h-full flex-col">
-      {hasLabels ? (
-        <div className="flex h-5 items-baseline gap-2 text-xs leading-5 text-muted-foreground">
-          <span className="truncate font-semibold tracking-wide uppercase">
-            {from === 0 ? line.section : null}
-          </span>
-          {from === 0 && line.note ? (
-            <span className="ml-auto truncate italic">{line.note}</span>
-          ) : null}
-        </div>
-      ) : null}
+    <div className="relative flex h-full flex-col">
       <div
         {...{
           [PLAY_LINE_ATTR]: line.id,
@@ -255,8 +272,80 @@ export function RhythmLine({
           [STEPS_ATTR]: segment.steps,
         }}
         className="relative font-mono"
+        onPointerMove={(event) => {
+          const rect = event.currentTarget.getBoundingClientRect()
+          const step =
+            from +
+            Math.floor(
+              ((event.clientX - rect.left) / rect.width) * segment.steps,
+            )
+          setHoveredStep(step)
+        }}
+        onPointerLeave={() => setHoveredStep(null)}
       >
         <BeatsPlayhead start={start + from} steps={segment.steps} />
+        {removableBar === null ? null : (
+          <>
+            <div
+              aria-hidden="true"
+              style={barStyle(removableBar)}
+              className="pointer-events-none absolute inset-y-0 z-10 rounded border border-dashed border-muted-foreground/40 bg-muted/40"
+            />
+            <button
+              type="button"
+              aria-label={`Remove bar ${removableBar + 1} of this line`}
+              title="Remove this empty bar; what follows moves back"
+              style={{
+                left: `${((removableBar * barSteps - from + barSteps / 2) / segment.steps) * 100}%`,
+              }}
+              onClick={() => {
+                onChange(
+                  removeBar({ sheet, lineId, beatsPerBar, bar: removableBar }),
+                  { label: `Removed bar ${removableBar + 1}` },
+                )
+                setHoveredStep(null)
+              }}
+              className={`${BAR_BUTTON_CLASS} -translate-x-1/2 px-1.5`}
+            >
+              <X className="size-3" aria-hidden="true" />
+              Remove bar
+            </button>
+          </>
+        )}
+        {addAt === null
+          ? null
+          : (() => {
+              const left = ((addAt * barSteps - from) / segment.steps) * 100
+              // Kept inside the row at its edges, centred on the bar line
+              // between.
+              const place =
+                left <= 0
+                  ? 'left-0'
+                  : left >= 100
+                    ? 'right-0'
+                    : '-translate-x-1/2'
+              return (
+                <button
+                  type="button"
+                  aria-label={`Add a bar before bar ${addAt + 1} of this line`}
+                  title="Add a bar here; what follows moves along"
+                  style={
+                    left > 0 && left < 100 ? { left: `${left}%` } : undefined
+                  }
+                  onClick={() => {
+                    onChange(
+                      addBar({ sheet, lineId, beatsPerBar, at: addAt }),
+                      {
+                        label: `Added a bar at bar ${addAt + 1}`,
+                      },
+                    )
+                  }}
+                  className={`${BAR_BUTTON_CLASS} ${place} w-5`}
+                >
+                  <Plus className="size-3" aria-hidden="true" />
+                </button>
+              )
+            })()}
         <div
           {...{ [RULER_ATTR]: '' }}
           style={gridStyle}
@@ -553,45 +642,6 @@ export function RhythmLine({
           ))}
         </div>
       </div>
-      {isLineEnd ? (
-        // Grows or shrinks the line by a bar; the song after it moves along.
-        <div className="flex items-center gap-2 pt-1 opacity-0 transition-opacity group-hover/segment:opacity-100 focus-within:opacity-100">
-          <span aria-hidden="true" className="h-px flex-1 bg-border" />
-          {line.bars > 1 ? (
-            <button
-              type="button"
-              aria-label={`Remove bar ${line.bars} of this line`}
-              title="Remove the line's last bar"
-              onClick={() => {
-                onChange(removeBar({ sheet, lineId, beatsPerBar }), {
-                  label: `Removed bar ${line.bars}`,
-                })
-              }}
-              className={BAR_BUTTON_CLASS}
-            >
-              <Minus className="size-3" aria-hidden="true" />
-              Remove bar
-            </button>
-          ) : null}
-          {line.bars < MAX_BARS ? (
-            <button
-              type="button"
-              aria-label="Add a bar after this line"
-              title="Add a bar after this line"
-              onClick={() => {
-                onChange(addBar({ sheet, lineId, beatsPerBar }), {
-                  label: `Added bar ${line.bars + 1}`,
-                })
-              }}
-              className={BAR_BUTTON_CLASS}
-            >
-              <Plus className="size-3" aria-hidden="true" />
-              Add bar
-            </button>
-          ) : null}
-          <span aria-hidden="true" className="h-px flex-1 bg-border" />
-        </div>
-      ) : null}
     </div>
   )
 }
