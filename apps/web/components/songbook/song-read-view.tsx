@@ -8,23 +8,27 @@ import type { ReactElement } from 'react'
 import { trpc } from '@/lib/trpc'
 
 import { PrevNextSongs } from './prev-next-songs'
+import { type SongMode, SongModeButton } from './song-mode-button'
 import { SongReader, type SongReaderSong } from './song-reader'
 import { useSongNeighbors } from './use-song-neighbors'
 
-type SongPhoneViewProps = {
+type SongReadViewProps = {
   readonly songId: string
   readonly song: SongReaderSong
+  readonly onModeChange: (mode: SongMode) => void
 }
 
 /**
- * The song page on a phone: read and play it, no editing. Opened from an
+ * The song page read-only (a phone's default): read and play it; Edit
+ * switches to the form. Opened from an
  * event (`?event=<id>`), it steps through that event's set list; otherwise
  * through the song list as last filtered.
  */
-export function SongPhoneView({
+export function SongReadView({
   songId,
   song,
-}: SongPhoneViewProps): ReactElement {
+  onModeChange,
+}: SongReadViewProps): ReactElement {
   const eventId = useSearchParams().get('event')
   const event = trpc.events.get.useQuery(
     { id: eventId ?? '' },
@@ -42,7 +46,7 @@ export function SongPhoneView({
   return (
     <article className="flex flex-col gap-6 pb-16">
       {/* Cancels `main`'s padding so the bar spans the screen. */}
-      <nav className="sticky top-0 z-10 -mx-4 -mt-6 flex items-center gap-2 border-b border-border bg-background px-4 py-3 sm:-mx-6 sm:px-6 text-sm text-muted-foreground">
+      <nav className="sticky top-0 z-10 -mx-4 -mt-6 flex items-center gap-2 border-b border-border bg-background px-4 py-3 text-sm sm:-mx-6 sm:px-6 md:-mx-8 md:-mt-10 md:px-8 text-muted-foreground">
         <Link
           href={isInEvent ? `/events/${eventId}` : '/songs'}
           className="inline-flex min-w-0 items-center gap-1.5 hover:text-foreground"
@@ -54,11 +58,14 @@ export function SongPhoneView({
               : 'Songs'}
           </span>
         </Link>
-        {isInEvent ? (
-          <span className="ml-auto shrink-0 tabular-nums">
-            {at + 1} of {setList.length}
-          </span>
-        ) : null}
+        <div className="ml-auto flex shrink-0 items-center gap-3">
+          {isInEvent ? (
+            <span className="tabular-nums">
+              {at + 1} of {setList.length}
+            </span>
+          ) : null}
+          <SongModeButton mode="read" onModeChange={onModeChange} />
+        </div>
       </nav>
 
       <SongReader key={songId} song={song} />

@@ -1,3 +1,4 @@
+import type { Viewport } from 'next'
 import { cookies, headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import type { ReactNode } from 'react'
@@ -9,6 +10,16 @@ import { userHasBand } from '@/lib/band-access'
 import { getDb } from '@/lib/db'
 import { getSetupChecklist } from '@/lib/setup-checklist'
 import { canUseWorkflows } from '@/lib/wf-access'
+
+// The app is laid out to fit a phone's width, so pinching and the zoom-in on
+// focusing a field only knock it out of place. (iOS ignores `userScalable`;
+// the shell's `touch-action` stops pinching there.)
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  maximumScale: 1,
+  userScalable: false,
+}
 
 // Reads the session (and the 007 allowlist binding) per request.
 export const dynamic = 'force-dynamic'

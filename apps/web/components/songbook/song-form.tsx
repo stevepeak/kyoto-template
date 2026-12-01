@@ -27,6 +27,7 @@ import { PrintSongDialog } from './print-song-dialog'
 import { SaveStatus } from './save-status'
 import { SongActionsMenu } from './song-actions-menu'
 import { SongChart } from './song-chart'
+import { type SongMode, SongModeButton } from './song-mode-button'
 import { TagInput } from './tag-input'
 import { AUTOSAVE_MS } from './use-autosave'
 import { PlaybackContext } from './use-playback'
@@ -98,10 +99,11 @@ export type SongFormValues = {
 interface SongFormProps {
   songId: string
   initial: SongFormValues
+  onModeChange: (mode: SongMode) => void
 }
 
 /** View and edit a song — the song page is this form. It saves itself. */
-export function SongForm({ songId, initial }: SongFormProps) {
+export function SongForm({ songId, initial, onModeChange }: SongFormProps) {
   const utils = trpc.useUtils()
   // Every edit on the page can be undone with Cmd+Z, as one history.
   const {
@@ -319,6 +321,7 @@ export function SongForm({ songId, initial }: SongFormProps) {
             <Printer className="h-4 w-4" aria-hidden="true" />
           </button>
           <SongActionsMenu songId={songId} />
+          <SongModeButton mode="edit" onModeChange={onModeChange} />
         </div>
       </div>
 

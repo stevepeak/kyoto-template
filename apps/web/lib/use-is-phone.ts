@@ -2,9 +2,11 @@
 
 import { useSyncExternalStore } from 'react'
 
-/** Below Tailwind's `md`: phones, where the app reads and plays songs but
- * doesn't edit them. Tablets and up get the editors. */
-const PHONE_QUERY = '(max-width: 767px)'
+/** Phones: below Tailwind's `md`, or a touch screen that short — a phone
+ * held sideways is wider than `md`. Songs open read-only there; tablets and
+ * up open in the editors. */
+const PHONE_QUERY =
+  '(max-width: 767px), (pointer: coarse) and (max-height: 500px)'
 
 function subscribe(onChange: () => void): () => void {
   const query = window.matchMedia(PHONE_QUERY)

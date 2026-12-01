@@ -204,7 +204,7 @@ export function AppShell({
   )
 
   return (
-    <div className="flex h-screen">
+    <div className="flex h-dvh pointer-coarse:touch-pan-x pointer-coarse:touch-pan-y">
       <aside
         className={`relative hidden shrink-0 border-r border-gray-200 bg-white md:block ${
           collapsed ? 'w-14' : 'w-60'
@@ -261,8 +261,20 @@ export function AppShell({
           <span className="text-sm font-semibold text-gray-900">
             {PRODUCT_NAME}
           </span>
+          <button
+            type="button"
+            onClick={() => setPaletteOpen(true)}
+            className="ml-auto flex min-w-0 max-w-56 flex-1 items-center gap-2 rounded-md border border-gray-200 px-2 py-1.5 text-sm text-gray-500 hover:bg-gray-50 hover:text-gray-900"
+          >
+            <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className="truncate">Search…</span>
+          </button>
         </header>
-        <div className="min-h-0 flex-1 overflow-auto">{children}</div>
+        {/* On touch screens the page never pans sideways; wide parts (tables,
+            chord lines) scroll on their own. */}
+        <div className="min-h-0 flex-1 overflow-auto overscroll-contain pointer-coarse:overflow-x-hidden">
+          {children}
+        </div>
       </div>
 
       <ChatWidget />
