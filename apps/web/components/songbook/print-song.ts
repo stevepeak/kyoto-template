@@ -21,6 +21,9 @@ export type PrintPart =
 
 export type PrintParts = Record<PrintPart, boolean>
 
+/** Which instrument the chords over the words are printed for. */
+export type ChordInstrument = 'guitar' | 'piano'
+
 export type PrintGroup<Part extends string> = {
   label: string
   /** `isNested` indents a part that only applies when the one above is on. */

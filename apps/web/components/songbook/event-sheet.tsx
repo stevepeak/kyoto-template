@@ -21,11 +21,13 @@ import { objectPosition, resolveAsset } from '@/lib/event-assets'
 import { formatEventDate } from '@/lib/songbook/format-date'
 import { trpc } from '@/lib/trpc'
 
+import { InstrumentPicker } from './instrument-picker'
 import { PrintArtistOrder } from './print-artist-order'
 import { eventDoc, songDoc } from './print-doc'
 import { PrintEditor } from './print-editor'
 import { PrintOptions } from './print-options'
 import {
+  type ChordInstrument,
   type PrintGroup,
   type PrintParts,
   SONG_PRINT_GROUPS,
@@ -124,6 +126,7 @@ export function EventSheet({ eventId }: EventSheetProps) {
     collapseRepeats: false,
     joinLines: false,
   })
+  const [instrument, setInstrument] = useState<ChordInstrument>('guitar')
   const origin = useSyncExternalStore(
     noSubscribe,
     () => window.location.origin,
@@ -292,6 +295,14 @@ export function EventSheet({ eventId }: EventSheetProps) {
                 onChange={({ part, isOn }) => {
                   setSongShown({ ...songShown, [part]: isOn })
                 }}
+                extraFor={(part) => {
+                  return part === 'lineChords' && songShown.lineChords ? (
+                    <InstrumentPicker
+                      value={instrument}
+                      onChange={({ value }) => setInstrument(value)}
+                    />
+                  ) : null
+                }}
               />
               <button
                 type="button"
@@ -338,6 +349,7 @@ export function EventSheet({ eventId }: EventSheetProps) {
                     eventShown,
                     artistOrder,
                     songShown,
+                    instrument,
                     columns,
                     origin,
                     updatedAt: event.dataUpdatedAt,
@@ -375,6 +387,7 @@ export function EventSheet({ eventId }: EventSheetProps) {
                           song,
                           capo,
                           shown: songShown,
+                          instrument,
                           songUrl: `${origin}/songs/${id}`,
                           level: 2,
                           widthCh,

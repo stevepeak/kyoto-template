@@ -17,6 +17,7 @@ import {
 
 import type { PrintRole } from './print-nodes'
 import {
+  type ChordInstrument,
   type PrintableSong,
   type PrintPart,
   type PrintParts,
@@ -191,6 +192,10 @@ export function songDoc(args: {
   song: PrintableSong
   capo: number | null
   shown: PrintParts
+  /** Who reads the chords over the words: a guitar gets the capo shapes
+   * (and the capo printed), a piano the chords as they sound. Unset, they
+   * follow the Capo switch. */
+  instrument?: ChordInstrument
   /** Where the QR code points. */
   songUrl: string
   /** `1` when the song is the whole page, `2` when it's one of a set. */
@@ -204,7 +209,13 @@ export function songDoc(args: {
     capo: args.capo,
   })
   const isOn = (part: PrintPart) => isAvailable[part] && shown[part]
-  const isCapoOn = isOn('capo')
+  // The shapes the guitarist plays, over the words.
+  const isShapes =
+    args.instrument === undefined
+      ? isOn('capo')
+      : args.instrument === 'guitar' && isAvailable.capo && isOn('lineChords')
+  // Shapes always print with their capo, so they aren't read as sounding.
+  const isCapoOn = isShapes || (args.instrument !== 'piano' && isOn('capo'))
   const signature = [
     song.key ? `Key ${song.key}` : null,
     song.bpm ? `${song.bpm} bpm` : null,
@@ -267,9 +278,8 @@ export function songDoc(args: {
     ...lyricBlocks({
       lines: song.lyrics.lines,
       shown: {
-        // With a capo the chart shows the shapes the guitarist plays.
         chordName: (name) => {
-          return isCapoOn ? capoShape({ name, capo: capoFret }) : name
+          return isShapes ? capoShape({ name, capo: capoFret }) : name
         },
         showChords: isOn('lineChords'),
         showWords: isOn('words'),
