@@ -163,6 +163,36 @@ describe('publicEvents', () => {
     ).rejects.toThrow()
   })
 
+  test('joining as a fan dedupes by email, phone, then name', async () => {
+    const { asAda, asVisitor, eventId } = await setup()
+    const join = (fan: { name: string; email?: string; phone?: string }) =>
+      asVisitor.publicEvents.joinFans({ eventId, handle: 'ada-band', ...fan })
+    await expect(join({ name: 'Sam' })).rejects.toThrow()
+
+    await asAda.events.update({ id: eventId, isLive: true })
+    await asAda.fans.create({ name: null, email: 'sam@test.com' })
+    await join({ name: 'Sam', email: 'SAM@test.com', phone: '(555) 010-0199' })
+    // Same phone, other punctuation; adds the email it didn't know.
+    await join({ name: 'Kim', phone: '555-010-0199' })
+    // Name only, then the same name with an email: one fan.
+    await join({ name: 'Lee' })
+    await join({ name: 'lee' })
+    await join({ name: 'Lee', email: 'lee@test.com' })
+    // A different person who shares a name, both with emails: two fans.
+    await join({ name: 'Ana', email: 'ana1@test.com' })
+    await join({ name: 'Ana', email: 'ana2@test.com' })
+
+    const fans = await asAda.fans.list()
+    expect(
+      fans.map(({ name, email, phone }) => ({ name, email, phone })),
+    ).toEqual([
+      { name: 'Sam', email: 'sam@test.com', phone: '(555) 010-0199' },
+      { name: 'Lee', email: 'lee@test.com', phone: null },
+      { name: 'Ana', email: 'ana1@test.com', phone: null },
+      { name: 'Ana', email: 'ana2@test.com', phone: null },
+    ])
+  })
+
   test('a song page shows only while the song list does', async () => {
     const { asAda, asVisitor, eventId } = await setup()
     const [song] = (await asAda.events.get({ id: eventId })).songs

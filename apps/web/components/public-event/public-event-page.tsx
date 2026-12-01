@@ -7,6 +7,7 @@ import { ShareLinks } from '@/components/share/share-links'
 import { EVENT_LINKS } from '@/components/songbook/event-links'
 import { formatLongEventDate } from '@/lib/songbook/format-date'
 
+import { JoinFansForm } from './join-fans-form'
 import type { PublicEvent } from './public-event'
 import { PublicEventArtists } from './public-event-artists'
 import { RsvpForm } from './rsvp-form'
@@ -37,7 +38,7 @@ export function shareText(event: {
 /**
  * An event as the public sees it (`<band site>/e/<id>`, and members' preview):
  * cover, when and where, who's playing, the description, optionally the
- * songs and the RSVP count, and the RSVP form.
+ * songs and the RSVP count, the RSVP form, and joining the band's fans.
  */
 export function PublicEventPage({
   event,
@@ -151,6 +152,13 @@ export function PublicEventPage({
           </ol>
         </section>
       ) : null}
+
+      <JoinFansForm
+        eventId={event.id}
+        handle={event.band.slug}
+        bandName={event.band.name}
+        isLive={event.isLive}
+      />
 
       <footer className="flex flex-col items-center gap-1 border-t border-border pt-6">
         <p className="text-sm text-muted-foreground">Share this event</p>

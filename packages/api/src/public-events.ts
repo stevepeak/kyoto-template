@@ -1,4 +1,14 @@
-import { and, asc, type DB, eq, schema, sql } from '@app/db'
+import {
+  and,
+  asc,
+  type DB,
+  eq,
+  isNull,
+  or,
+  schema,
+  type SQL,
+  sql,
+} from '@app/db'
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
@@ -264,11 +274,59 @@ export const publicEventsRouter = router({
         })
       return { ok: true }
     }),
+
+  /**
+   * "Join as a fan": adds the visitor to the band's fans, to hear about new
+   * events — deduped against who's already there (`findOrAddFan`). Email and
+   * phone are optional.
+   * TODO: Turnstile + rate limit, as on the site's other public forms.
+   */
+  joinFans: publicProcedure
+    .input(
+      z.object({
+        eventId: z.string(),
+        handle: z.string(),
+        name: z.string().trim().min(1).max(200),
+        email: fanFields.shape.email,
+        phone: fanFields.shape.phone,
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const event = await readVisibleEvent(ctx.db, {
+        eventId: input.eventId,
+        handle: input.handle,
+        viewerId: null,
+      })
+      await findOrAddFan(ctx.db, {
+        bandId: event.bandId,
+        name: input.name,
+        email: input.email,
+        phone: input.phone,
+      })
+      return { ok: true }
+    }),
 })
 
+/** Digits only, so "(555) 010-0199" and "555.010.0199" are one phone. */
+function phoneDigits(phone: string): string {
+  return phone.replaceAll(/\D/g, '')
+}
+
+/** `phoneDigits` of the fan's phone, in SQL. */
+function fanPhoneDigits(): SQL {
+  let expr: SQL = sql`${schema.fan.phone}`
+  for (const char of [' ', '-', '(', ')', '.', '+']) {
+    expr = sql`replace(${expr}, ${char}, '')`
+  }
+  return expr
+}
+
 /**
- * The band's fan with this email (else phone), filling in what they didn't
- * have yet — never overwriting what the band wrote. Adds one if none match.
+ * Dedupes visitors as they come in: the band's fan with this email, else
+ * this phone (ignoring punctuation), else this name (ignoring case) — when
+ * the visitor gave an email or phone, only a same-named fan with neither.
+ * Fills in what the fan didn't have yet, never overwriting what the band
+ * wrote. Adds one if none match.
  */
 async function findOrAddFan(
   db: DB,
@@ -279,10 +337,10 @@ async function findOrAddFan(
     phone: string | null
   },
 ): Promise<string> {
-  const match = args.email
-    ? eq(schema.fan.email, args.email)
-    : eq(schema.fan.phone, args.phone ?? '')
-  const [existing] = await db
+  const digits = args.phone ? phoneDigits(args.phone) : ''
+  const hasContact = Boolean(args.email || digits)
+  const sameName = sql`lower(${schema.fan.name}) = lower(${args.name})`
+  const candidates = await db
     .select({
       id: schema.fan.id,
       name: schema.fan.name,
@@ -290,9 +348,26 @@ async function findOrAddFan(
       phone: schema.fan.phone,
     })
     .from(schema.fan)
-    .where(and(eq(schema.fan.bandId, args.bandId), match))
+    .where(
+      and(
+        eq(schema.fan.bandId, args.bandId),
+        or(
+          args.email ? eq(schema.fan.email, args.email) : undefined,
+          digits ? eq(fanPhoneDigits(), digits) : undefined,
+          hasContact
+            ? and(sameName, isNull(schema.fan.email), isNull(schema.fan.phone))
+            : sameName,
+        ),
+      ),
+    )
     .orderBy(asc(schema.fan.createdAt))
-    .limit(1)
+
+  const existing =
+    candidates.find((fan) => args.email && fan.email === args.email) ??
+    candidates.find(
+      (fan) => digits && fan.phone && phoneDigits(fan.phone) === digits,
+    ) ??
+    candidates[0]
 
   if (!existing) {
     const id = crypto.randomUUID()
