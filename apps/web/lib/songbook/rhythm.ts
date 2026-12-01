@@ -434,59 +434,101 @@ export function setStroke(args: {
   })
 }
 
-/** Adds an empty bar to the end of the line, to move things into. The rest
- * of the song moves along a bar. */
+/** Adds an empty bar to a line before bar `at` (0 = its start, `bars` = its
+ * end), to move things into. What comes after it moves along a bar. */
 export function addBar(args: {
   sheet: LyricSheet
   lineId: string
   beatsPerBar: number
+  at: number
 }): LyricSheet {
+  const size = stepsPerBar(args.beatsPerBar)
+  const from = args.at * size
+  const along = (step: number) => (step >= from ? step + size : step)
   return updateLine({
     sheet: args.sheet,
     lineId: args.lineId,
     update: (line) => {
-      if (line.bars >= MAX_BARS) return line
+      if (line.bars >= MAX_BARS || args.at < 0 || args.at > line.bars) {
+        return line
+      }
       // Pin the syllables first, so the spread ones stay where they are
       // rather than stretching into the new bar.
+      const { syllables } = rhythmIn({
+        sheet: args.sheet,
+        line,
+        beatsPerBar: args.beatsPerBar,
+      })
       return {
         ...line,
-        timing: pinnedTiming(
-          rhythmIn({ sheet: args.sheet, line, beatsPerBar: args.beatsPerBar })
-            .syllables,
-        ),
         bars: line.bars + 1,
+        timing: pinnedTiming(syllables).map((t) => ({
+          ...t,
+          step: along(t.step),
+        })),
+        chords: line.chords.map((c) => ({ ...c, step: along(c.step) })),
+        strokes: line.strokes.map((s) => ({ ...s, step: along(s.step) })),
       }
     },
   })
 }
 
-/** Removes the line's last bar. Its strums go; syllables and chords in it
- * move back onto the line's last 16th. */
+/** Whether bar `bar` of a line (0 = its first) has nothing of the line's
+ * own in it: no syllable, chord or strum. */
+export function isBarEmpty(args: {
+  sheet: LyricSheet
+  lineId: string
+  beatsPerBar: number
+  bar: number
+}): boolean {
+  const line = args.sheet.lines.find((l) => l.id === args.lineId)
+  if (!line) return false
+  const size = stepsPerBar(args.beatsPerBar)
+  const inBar = (step: number) => Math.floor(step / size) === args.bar
+  const { syllables, chords } = rhythmIn({
+    sheet: args.sheet,
+    line,
+    beatsPerBar: args.beatsPerBar,
+  })
+  return (
+    !syllables.some((s) => inBar(s.step)) &&
+    !chords.some((c) => inBar(c.step)) &&
+    !line.strokes.some((s) => inBar(s.step))
+  )
+}
+
+/** Removes an empty bar from a line (0 = its first); what comes after it in
+ * the line moves back a bar. A line keeps at least one bar. */
 export function removeBar(args: {
   sheet: LyricSheet
   lineId: string
   beatsPerBar: number
+  bar: number
 }): LyricSheet {
+  if (!isBarEmpty(args)) return args.sheet
+  const size = stepsPerBar(args.beatsPerBar)
+  const after = (args.bar + 1) * size
+  const back = (step: number) => (step >= after ? step - size : step)
   return updateLine({
     sheet: args.sheet,
     lineId: args.lineId,
     update: (line) => {
-      if (line.bars <= 1) return line
-      const shorter = { ...line, bars: line.bars - 1 }
-      const { syllables, chords } = rhythmIn({
+      if (line.bars <= 1 || args.bar >= line.bars) return line
+      // Pin the syllables first, so the spread ones keep their place.
+      const { syllables } = rhythmIn({
         sheet: args.sheet,
-        line: shorter,
+        line,
         beatsPerBar: args.beatsPerBar,
       })
-      const stepOf = new Map(chords.map((c) => [c.id, c.step]))
-      const steps = lineSteps({ line: shorter, beatsPerBar: args.beatsPerBar })
       return {
-        ...shorter,
-        timing: pinnedTiming(syllables),
-        chords: line.chords.map((c) => {
-          return { ...c, step: stepOf.get(c.id) ?? c.step }
-        }),
-        strokes: line.strokes.filter((s) => s.step < steps),
+        ...line,
+        bars: line.bars - 1,
+        timing: pinnedTiming(syllables).map((t) => ({
+          ...t,
+          step: back(t.step),
+        })),
+        chords: line.chords.map((c) => ({ ...c, step: back(c.step) })),
+        strokes: line.strokes.map((s) => ({ ...s, step: back(s.step) })),
       }
     },
   })

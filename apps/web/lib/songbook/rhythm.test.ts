@@ -9,6 +9,7 @@ import {
   moveChord,
   moveSyllable,
   nextStroke,
+  isBarEmpty,
   removeBar,
   setStroke,
   splitSyllable,
@@ -280,7 +281,9 @@ describe('bars', () => {
       line: firstLine(sheet),
       beatsPerBar: 4,
     }).syllables.map((s) => s.step)
-    const longer = firstLine(addBar({ beatsPerBar: 4, sheet, lineId: 'a' }))
+    const longer = firstLine(
+      addBar({ beatsPerBar: 4, sheet, lineId: 'a', at: 2 }),
+    )
     expect(longer.bars).toBe(3)
     expect(lineRhythm({ line: longer, beatsPerBar: 4 }).steps).toBe(48)
     expect(
@@ -301,37 +304,88 @@ describe('bars', () => {
     ).toBe(40)
   })
 
-  test('removing the last bar pulls its contents back and drops its strums', () => {
+  test('adding a bar between bars pushes what follows along a bar', () => {
+    const sheet = sheetOf(
+      line({
+        text: 'one two',
+        bars: 2,
+        timing: [
+          { at: 0, step: 0 },
+          { at: 4, step: 20 },
+        ],
+        chords: [{ id: 'c', name: 'G', at: 4, step: 20 }],
+        strokes: [{ step: 18, direction: 'down' }],
+      }),
+    )
+    const longer = firstLine(
+      addBar({ beatsPerBar: 4, sheet, lineId: 'a', at: 1 }),
+    )
+    expect(longer.bars).toBe(3)
+    expect(
+      lineRhythm({ line: longer, beatsPerBar: 4 }).syllables.map((s) => s.step),
+    ).toEqual([0, 36])
+    expect(longer.chords[0]?.step).toBe(36)
+    expect(longer.strokes).toEqual([{ step: 34, direction: 'down' }])
+  })
+
+  test('removing an empty bar pulls what follows it back a bar', () => {
     const sheet = sheetOf(
       line({
         text: 'one two',
         bars: 3,
         timing: [
           { at: 0, step: 0 },
-          { at: 4, step: 40 },
+          { at: 4, step: 36 },
         ],
-        chords: [{ id: 'c', name: 'G', at: 0, step: 44 }],
+        chords: [{ id: 'c', name: 'G', at: 4, step: 40 }],
         strokes: [
           { step: 0, direction: 'down' },
-          { step: 36, direction: 'up' },
+          { step: 44, direction: 'up' },
         ],
       }),
     )
-    const shorter = firstLine(removeBar({ beatsPerBar: 4, sheet, lineId: 'a' }))
+    const shorter = firstLine(
+      removeBar({ beatsPerBar: 4, sheet, lineId: 'a', bar: 1 }),
+    )
     expect(shorter.bars).toBe(2)
     expect(
       lineRhythm({ line: shorter, beatsPerBar: 4 }).syllables.map(
         (s) => s.step,
       ),
-    ).toEqual([0, 31])
-    expect(shorter.chords[0]?.step).toBe(31)
-    expect(shorter.strokes).toEqual([{ step: 0, direction: 'down' }])
+    ).toEqual([0, 20])
+    expect(shorter.chords[0]?.step).toBe(24)
+    expect(shorter.strokes).toEqual([
+      { step: 0, direction: 'down' },
+      { step: 28, direction: 'up' },
+    ])
+  })
+
+  test('a bar with something in it stays', () => {
+    const sheet = sheetOf(
+      line({
+        text: 'one two',
+        bars: 2,
+        timing: [
+          { at: 0, step: 0 },
+          { at: 4, step: 20 },
+        ],
+      }),
+    )
+    expect(isBarEmpty({ beatsPerBar: 4, sheet, lineId: 'a', bar: 1 })).toBe(
+      false,
+    )
+    expect(removeBar({ beatsPerBar: 4, sheet, lineId: 'a', bar: 1 })).toBe(
+      sheet,
+    )
   })
 
   test('a line keeps at least one bar', () => {
-    const sheet = sheetOf(line({ text: 'one', bars: 1 }))
+    const sheet = sheetOf(line({ text: '', bars: 1 }))
+    expect(isBarEmpty({ beatsPerBar: 4, sheet, lineId: 'a', bar: 0 })).toBe(
+      true,
+    )
     expect(
-      firstLine(removeBar({ beatsPerBar: 4, sheet, lineId: 'a' })).bars,
+      firstLine(removeBar({ beatsPerBar: 4, sheet, lineId: 'a', bar: 0 })).bars,
     ).toBe(1)
   })
 })
