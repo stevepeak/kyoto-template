@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 
 import { EventsTable } from '@/components/songbook/events-table'
-import { NewEventForm } from '@/components/songbook/new-event-form'
+import { NewEventButton } from '@/components/songbook/new-event-button'
 
 export const metadata: Metadata = { title: 'Events' }
 
@@ -21,7 +21,7 @@ export default function EventsPage() {
         </div>
         {/* Phones read events; creating one is for a bigger screen. */}
         <div className="hidden md:block">
-          <NewEventForm />
+          <NewEventButton />
         </div>
       </header>
       <EventsTable />
