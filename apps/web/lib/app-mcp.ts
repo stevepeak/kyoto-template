@@ -71,7 +71,12 @@ Artists are the musicians in your contacts: create_artist adds one with their bi
 
 Fans are the people to tell about new events — your distribution list, each with an email and/or phone and optional links. list_fans reads it; create_fan, update_fan and delete_fan maintain it.`
 
+/** The part of the app a tool works on; groups the list on Settings → MCP. */
+export type McpToolDomain =
+  'account' | 'songs' | 'instruments' | 'events' | 'artists' | 'fans'
+
 type ToolMeta = {
+  domain: McpToolDomain
   title: string
   description: string
   readOnly: boolean
@@ -91,36 +96,42 @@ const VOICINGS_HELP =
  */
 export const APP_MCP_TOOLS = {
   whoami: {
+    domain: 'account',
     title: 'Who am I',
     description:
       'The account this MCP connection is acting as, and the band it works in.',
     readOnly: true,
   },
   list_songs: {
+    domain: 'songs',
     title: 'List songs',
     description:
       'Your songs, A–Z: id, title, artist, key, type, tags, whether each is public and whether it has lyrics yet.',
     readOnly: true,
   },
   get_song: {
+    domain: 'songs',
     title: 'Read a song',
     description:
       'One song in full: its details, lyrics with chords and rhythm (bars per line, when each syllable is sung and each chord played) as ChordPro-style text, the chords it uses and its piano voicings.',
     readOnly: true,
   },
   create_song: {
+    domain: 'songs',
     title: 'Create a song',
     description:
       'Adds a song. Only the title is required; key is e.g. "G" or "Am" and is worked out from the chords when there are any, capo 0–11, bpm 30–240, beatsPerBar 2–7 is the time signature (3 for 3/4; default 4), meaning is Markdown for "About this song", isPublic lists it on the public home page. Chords and key are at concert pitch; capo only changes the shapes shown (see the server instructions). Chord names not in the standard catalog are added to your custom chords. Returns the song as stored, with any chords it respelled, custom chords it added and warnings about lyrics it could not read as meant.',
     readOnly: false,
   },
   update_song: {
+    domain: 'songs',
     title: 'Edit a song',
     description:
       'Changes only the fields passed; the rest stay as they are. lyrics replaces the whole sheet, rhythm included (lines with unchanged words keep whatever rhythm the text leaves out). pianoVoicings is merged by chord — null for a chord clears it. tags replaces the list. Chords and key are at concert pitch; capo only changes the shapes shown. Chord names not in the standard catalog are added to your custom chords. Returns the song as stored, with any chords it respelled, custom chords it added and warnings.',
     readOnly: false,
   },
   delete_song: {
+    domain: 'songs',
     title: 'Delete a song',
     description:
       'Deletes a song for good and removes it from every event it was chosen for.',
@@ -128,81 +139,95 @@ export const APP_MCP_TOOLS = {
     destructive: true,
   },
   list_tags: {
+    domain: 'songs',
     title: 'List tags',
     description: 'The tags you use on songs, with how many songs have each.',
     readOnly: true,
   },
   list_chords: {
+    domain: 'songs',
     title: 'List custom chords',
     description:
       'Chords you added beyond the standard catalog (every root with the common qualities), e.g. "D/F#".',
     readOnly: true,
   },
   list_instruments: {
+    domain: 'instruments',
     title: 'List instruments',
     description: 'Your instruments, which samples are grouped under.',
     readOnly: true,
   },
   create_instrument: {
+    domain: 'instruments',
     title: 'Create an instrument',
     description:
       'Adds an instrument. key is what a fixed-pitch instrument is tuned to, e.g. "D minor" for a hang drum; leave it null for one that plays in any key.',
     readOnly: false,
   },
   update_instrument: {
+    domain: 'instruments',
     title: 'Edit an instrument',
     description: "Renames an instrument or changes the key it's tuned to.",
     readOnly: false,
   },
   list_samples: {
+    domain: 'instruments',
     title: 'List samples',
     description:
       'Your recorded samples: what each is (note, chord or riff), its instrument and its length.',
     readOnly: true,
   },
   create_sample: {
+    domain: 'instruments',
     title: 'Add a sample',
     description:
       "Starts adding a sample to an instrument. Returns an upload URL, valid for 10 minutes and for one file: PUT a WAV file (up to 5 MB, up to 2 minutes) to it, e.g. curl --fail -T sample.wav '<uploadUrl>'. The sample exists once the upload succeeds.",
     readOnly: false,
   },
   update_sample: {
+    domain: 'instruments',
     title: 'Relabel a sample',
     description:
       'Changes what a sample is: a note (pitch like "C4" or "F#3"), a chord (e.g. "Am") or a named riff. Its audio stays the same.',
     readOnly: false,
   },
   delete_sample: {
+    domain: 'instruments',
     title: 'Delete a sample',
     description: 'Deletes a sample and its audio for good.',
     readOnly: false,
     destructive: true,
   },
   list_artists: {
+    domain: 'artists',
     title: 'List artists',
     description:
       'The musicians in your contacts, A–Z: id, name, email, phone and how many events each has played.',
     readOnly: true,
   },
   get_artist: {
+    domain: 'artists',
     title: 'Read an artist',
     description:
       'One artist in full: bio, contact details, links and the events they have played.',
     readOnly: true,
   },
   create_artist: {
+    domain: 'artists',
     title: 'Add an artist',
     description:
       'Adds a musician to your contacts. Only the name is required; bio is Markdown (what they play, how they like to work); links must be http(s).',
     readOnly: false,
   },
   update_artist: {
+    domain: 'artists',
     title: 'Edit an artist',
     description:
       'Changes only the fields passed; the rest stay as they are. null clears a field.',
     readOnly: false,
   },
   delete_artist: {
+    domain: 'artists',
     title: 'Delete an artist',
     description:
       'Removes a musician from your contacts for good and from every event they were playing. The events themselves stay.',
@@ -210,30 +235,35 @@ export const APP_MCP_TOOLS = {
     destructive: true,
   },
   list_events: {
+    domain: 'events',
     title: 'List events',
     description:
       'Your events, newest date first: id, name, date, time, location and how many songs each has.',
     readOnly: true,
   },
   get_event: {
+    domain: 'events',
     title: 'Read an event',
     description:
       "One event: its details, its songs in playing order with each one's note, and the artists playing in billing order.",
     readOnly: true,
   },
   create_event: {
+    domain: 'events',
     title: 'Create an event',
     description:
       'Adds an event. Only the name is required; date is YYYY-MM-DD; time is free text, e.g. "5–8pm"; description is Markdown. isLive puts its public page up (off by default), showSongs lists the songs there, isRsvpOpen takes RSVPs (on by default). songs and artistIds set the song list (playing order) and the artists playing (billing order). Returns its id.',
     readOnly: false,
   },
   update_event: {
+    domain: 'events',
     title: 'Edit an event',
     description:
       'Changes only the fields passed. songs and artistIds each REPLACE the whole list when given, in order (read get_event first to keep what is there). date is YYYY-MM-DD; time is free text, e.g. "5–8pm".',
     readOnly: false,
   },
   delete_event: {
+    domain: 'events',
     title: 'Delete an event',
     description:
       'Deletes an event for good, with its song list, artists and RSVPs. The songs, artists and fans themselves stay.',
@@ -241,24 +271,28 @@ export const APP_MCP_TOOLS = {
     destructive: true,
   },
   list_fans: {
+    domain: 'fans',
     title: 'List fans',
     description:
       'Your distribution list, in the order added: id, name, email, phone, notes (Markdown), Instagram, Facebook and one custom link (with its title).',
     readOnly: true,
   },
   create_fan: {
+    domain: 'fans',
     title: 'Add a fan',
     description:
       'Adds someone to your distribution list. A name, an email or a phone number is required; add the rest later with update_fan. notes is Markdown (where you met, what they like); links must be http(s).',
     readOnly: false,
   },
   update_fan: {
+    domain: 'fans',
     title: 'Edit a fan',
     description:
       'Changes only the fields passed; the rest stay as they are. null clears a field.',
     readOnly: false,
   },
   delete_fan: {
+    domain: 'fans',
     title: 'Delete a fan',
     description: 'Removes someone from your distribution list for good.',
     readOnly: false,
