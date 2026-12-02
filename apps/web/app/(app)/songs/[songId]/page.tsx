@@ -1,8 +1,19 @@
 import type { Metadata } from 'next'
 
 import { EditSong } from '@/components/songbook/edit-song'
+import { visitorCaller } from '@/lib/public-event'
 
-export const metadata: Metadata = { title: 'Song' }
+/** The tab shows the song's own title; signed out or not found → "Song". */
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ songId: string }>
+}): Promise<Metadata> {
+  const { songId } = await params
+  const caller = await visitorCaller()
+  const song = await caller.songs.get({ id: songId }).catch(() => null)
+  return { title: song?.title ?? 'Song' }
+}
 
 export default async function Page({
   params,

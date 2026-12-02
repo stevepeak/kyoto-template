@@ -47,7 +47,9 @@ export function publicEventUrl(args: {
 }
 
 /** A tRPC caller as this request's visitor — signed in or not. */
-async function visitorCaller(): Promise<ReturnType<typeof createCaller>> {
+export async function visitorCaller(): Promise<
+  ReturnType<typeof createCaller>
+> {
   const db = getDb()
   const session = await getAuth(db).api.getSession({
     headers: await headers(),

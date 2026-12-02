@@ -1,8 +1,19 @@
 import type { Metadata } from 'next'
 
 import { EventView } from '@/components/songbook/event-view'
+import { visitorCaller } from '@/lib/public-event'
 
-export const metadata: Metadata = { title: 'Event' }
+/** The tab shows the event's own name; signed out or not found → "Event". */
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ eventId: string }>
+}): Promise<Metadata> {
+  const { eventId } = await params
+  const caller = await visitorCaller()
+  const event = await caller.events.get({ id: eventId }).catch(() => null)
+  return { title: event?.name ?? 'Event' }
+}
 
 export default async function Page({
   params,
