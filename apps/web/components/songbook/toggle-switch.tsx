@@ -1,9 +1,10 @@
 'use client'
 
 import { Check } from 'lucide-react'
+import type { ReactNode } from 'react'
 
 interface ToggleSwitchProps {
-  label: string
+  label: ReactNode
   isOn: boolean
   isDisabled?: boolean
   /** Indented, as a sub-option of the switch above. */

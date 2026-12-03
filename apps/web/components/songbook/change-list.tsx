@@ -10,7 +10,9 @@ interface ChangeListProps {
 
 /** Runs of the same edit in a row, e.g. nudging one chord again and again,
  * as one entry with how many times it happened. Oldest first. */
-function groupRuns(changes: string[]): { label: string; times: number }[] {
+export function groupRuns(
+  changes: string[],
+): { label: string; times: number }[] {
   const runs: { label: string; times: number }[] = []
   for (const label of changes) {
     const last = runs.at(-1)

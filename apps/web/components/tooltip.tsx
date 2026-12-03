@@ -3,6 +3,8 @@ import type { ReactNode } from 'react'
 interface TooltipProps {
   content: ReactNode
   children: ReactNode
+  /** On the wrapper, e.g. `min-w-0 flex-1` to let the trigger stretch. */
+  className?: string
 }
 
 /**
@@ -10,9 +12,9 @@ interface TooltipProps {
  * it needs no client JS; it is decorative — give the trigger its own
  * `aria-label`.
  */
-export function Tooltip({ content, children }: TooltipProps) {
+export function Tooltip({ content, children, className }: TooltipProps) {
   return (
-    <span className="group/tooltip relative inline-flex">
+    <span className={`group/tooltip relative inline-flex ${className ?? ''}`}>
       {children}
       <span
         role="presentation"

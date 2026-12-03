@@ -1,14 +1,23 @@
 'use client'
 
-import { ExternalLink, Globe } from 'lucide-react'
+import {
+  CalendarCheck,
+  Globe,
+  ListMusic,
+  Lock,
+  type LucideIcon,
+  Radio,
+  Rocket,
+  Users,
+} from 'lucide-react'
 import { type ReactElement, useEffect, useRef, useState } from 'react'
 
 import { useBand } from '@/components/band/use-band'
 import { shareText } from '@/components/public-event/public-event-page'
-import { CopyLinkButton } from '@/components/share/copy-link-button'
 import { ShareLinks } from '@/components/share/share-links'
 import { bandOrigin } from '@/lib/band-host'
 
+import { ShareLinkField } from './share-link-field'
 import { ToggleSwitch } from './toggle-switch'
 import type { EventDoc } from './use-event-autosave'
 
@@ -36,9 +45,6 @@ type EventShareMenuProps = {
     options: { label: string; group?: string },
   ) => void
 }
-
-const fieldClass =
-  'w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-sm text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none'
 
 /**
  * The event page's "Share" menu: puts the public page live and chooses what
@@ -92,10 +98,10 @@ export function EventShareMenu({
         <Globe className="h-4 w-4" aria-hidden="true" />
         Share
         {values.isLive ? (
-          <span
-            className="h-2 w-2 rounded-full bg-green-500"
-            aria-label="Live"
-          />
+          <span className="relative flex h-2 w-2" aria-label="Live">
+            <span className="absolute inset-0 animate-ping rounded-full bg-emerald-500/60 [animation-duration:2s]" />
+            <span className="relative h-2 w-2 rounded-full bg-emerald-500" />
+          </span>
         ) : null}
       </button>
       {isOpen ? (
@@ -135,72 +141,142 @@ function ShareMenuPanel({
     <div
       role="dialog"
       aria-label="Share"
-      className="absolute top-full right-0 z-20 mt-1 flex max-h-[80vh] w-[min(22rem,calc(100vw-2rem))] flex-col gap-3 overflow-y-auto rounded-md border bg-popover p-3 text-popover-foreground shadow-md"
+      className="absolute top-full right-0 z-20 mt-1 flex max-h-[80vh] w-[min(24rem,calc(100vw-2rem))] flex-col overflow-y-auto rounded-xl border bg-popover text-popover-foreground shadow-lg"
     >
-      <ToggleSwitch
-        label="Live — anyone with the link can see it"
-        isOn={values.isLive}
-        onChange={toggle('isLive', 'the public page')}
-      />
-      <div className="flex items-center gap-1">
-        <input
-          readOnly
-          value={url}
-          aria-label="Public link"
-          onFocus={(e) => e.currentTarget.select()}
-          className={`${fieldClass} bg-muted text-muted-foreground`}
-        />
-        <CopyLinkButton
-          url={url}
-          className="rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
-        />
-        <a
-          href={values.isLive ? url : path}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label="Open the public page"
-          title="Open the public page"
-          className="rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
-        >
-          <ExternalLink className="h-4 w-4" aria-hidden="true" />
-        </a>
-      </div>
-      {values.isLive ? (
-        <div className="flex justify-center">
-          <ShareLinks
-            networks={['facebook', 'instagram']}
-            url={url}
-            title={title}
-            text={description ? `${title} — ${description}` : title}
-          />
+      <div
+        className={`flex flex-col gap-3 p-4 transition-colors duration-500 ${
+          values.isLive
+            ? 'bg-linear-to-br from-emerald-500/15 via-emerald-500/5 to-transparent'
+            : 'bg-muted/50'
+        }`}
+      >
+        <div className="flex items-center gap-3">
+          <span
+            className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-colors duration-500 ${
+              values.isLive
+                ? 'bg-emerald-500 text-white'
+                : 'border border-border bg-background text-muted-foreground'
+            }`}
+          >
+            {values.isLive ? (
+              <span
+                aria-hidden="true"
+                className="absolute inset-0 animate-ping rounded-full bg-emerald-500/40 [animation-duration:2s]"
+              />
+            ) : null}
+            {values.isLive ? (
+              <Radio className="relative h-5 w-5" aria-hidden="true" />
+            ) : (
+              <Lock className="h-4 w-4" aria-hidden="true" />
+            )}
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold text-foreground">
+              {values.isLive ? 'Live' : 'Draft'}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {values.isLive
+                ? 'Anyone with the link can see it.'
+                : 'Only your band can open the link.'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => toggle('isLive', 'the public page')(!values.isLive)}
+            className={
+              values.isLive
+                ? 'rounded-md px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:bg-background hover:text-foreground'
+                : 'inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary-hover'
+            }
+          >
+            {values.isLive ? (
+              'Unpublish'
+            ) : (
+              <>
+                <Rocket className="h-4 w-4" aria-hidden="true" />
+                Go live
+              </>
+            )}
+          </button>
         </div>
-      ) : (
-        <p className="px-2 text-xs text-muted-foreground">
-          Only you can open the link until the event is live.
-        </p>
-      )}
 
-      <div className="flex flex-col border-t border-border pt-2">
+        <ShareLinkField url={url} openHref={values.isLive ? url : path} />
+      </div>
+
+      <section className="flex flex-col gap-2 border-t border-border p-4">
+        <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+          Link preview
+        </h3>
+        <div className="overflow-hidden rounded-lg border border-border bg-card">
+          {band ? (
+            <img
+              src={`/b/${band.slug}/e/${eventId}/image/preview`}
+              alt=""
+              className="aspect-[1.91/1] w-full bg-muted object-cover"
+            />
+          ) : null}
+          <div className="flex flex-col gap-0.5 px-3 py-2">
+            <p className="truncate text-[11px] text-muted-foreground uppercase">
+              {new URL(url).host}
+            </p>
+            <p className="truncate text-sm font-medium text-foreground">
+              {title.trim() || 'Untitled event'}
+            </p>
+            {description ? (
+              <p className="line-clamp-2 text-xs text-muted-foreground">
+                {description}
+              </p>
+            ) : null}
+          </div>
+        </div>
+        {values.isLive ? (
+          <div className="flex justify-center pt-1">
+            <ShareLinks
+              networks={['facebook', 'instagram']}
+              url={url}
+              title={title}
+              text={description ? `${title} — ${description}` : title}
+            />
+          </div>
+        ) : null}
+      </section>
+
+      <section className="flex flex-col border-t border-border p-2">
+        <h3 className="px-2 pt-2 pb-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+          On the public page
+        </h3>
         <ToggleSwitch
-          label="Show the song list"
+          label={<OptionLabel icon={ListMusic} text="Show the song list" />}
           isOn={values.showSongs}
           onChange={toggle('showSongs', 'the public song list')}
         />
         <ToggleSwitch
-          label="Take RSVPs"
+          label={<OptionLabel icon={CalendarCheck} text="Take RSVPs" />}
           isOn={values.isRsvpOpen}
           onChange={toggle('isRsvpOpen', 'RSVPs')}
         />
         <ToggleSwitch
-          label="Show how many are going"
+          label={<OptionLabel icon={Users} text="Show how many are going" />}
           isOn={values.showRsvpCount}
           onChange={toggle('showRsvpCount', 'the RSVP count')}
         />
-      </div>
-
-      <p className="border-t border-border px-0.5 pt-3 text-xs text-muted-foreground">
-        The link preview and images to post are on the Marketing tab.
-      </p>
+      </section>
     </div>
+  )
+}
+
+/** A share option's icon and name. */
+function OptionLabel({
+  icon: Icon,
+  text,
+}: {
+  readonly icon: LucideIcon
+  readonly text: string
+}): ReactElement {
+  return (
+    <span className="inline-flex items-center gap-2">
+      <Icon className="h-4 w-4" aria-hidden="true" />
+      {text}
+    </span>
   )
 }

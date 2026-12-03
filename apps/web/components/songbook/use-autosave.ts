@@ -15,7 +15,13 @@ export function useAutosave<Doc>(args: {
   save: (doc: Doc) => Promise<unknown>
   /** Shown when a save fails. */
   errorMessage: string
-}): { isDirty: boolean; hasFailed: boolean; saveNow: () => void } {
+}): {
+  isDirty: boolean
+  hasFailed: boolean
+  saveNow: () => void
+  /** Saves any unsaved edits now; `false` if they couldn't be saved. */
+  flush: () => Promise<boolean>
+} {
   const { doc, problem } = args
   const current = JSON.stringify(doc)
   // The doc as last saved; "Saved" shows while nothing differs.
@@ -26,26 +32,31 @@ export function useAutosave<Doc>(args: {
   const isDirty = current !== saved
 
   const latestRef = useRef(args)
-  const saveRef = useRef(() => {})
+  const saveRef = useRef((): Promise<boolean> => Promise.resolve(true))
+  const inflightRef = useRef<Promise<boolean> | null>(null)
   // Edits not yet saved, for saving on the way out of the page.
   const pendingRef = useRef<Doc | null>(null)
   useLayoutEffect(() => {
     latestRef.current = args
-    saveRef.current = () => {
-      if (problem !== null) return
+    saveRef.current = async () => {
+      if (problem !== null) return false
       const run = async () => {
         setIsPending(true)
         try {
           await args.save(doc)
           setSaved(current)
+          return true
         } catch {
           setFailed(current)
           toast.error(args.errorMessage)
+          return false
         } finally {
           setIsPending(false)
         }
       }
-      void run()
+      const saving = run()
+      inflightRef.current = saving
+      return await saving
     }
     pendingRef.current = isDirty && problem === null ? doc : null
   })
@@ -54,7 +65,7 @@ export function useAutosave<Doc>(args: {
     isDirty && problem === null && !isPending && current !== failed
   useEffect(() => {
     if (!canAutosave) return
-    const timer = setTimeout(() => saveRef.current(), AUTOSAVE_MS)
+    const timer = setTimeout(() => void saveRef.current(), AUTOSAVE_MS)
     return () => clearTimeout(timer)
   }, [canAutosave, current])
 
@@ -78,6 +89,12 @@ export function useAutosave<Doc>(args: {
   return {
     isDirty,
     hasFailed: failed === current && !isPending,
-    saveNow: () => saveRef.current(),
+    saveNow: () => void saveRef.current(),
+    flush: async () => {
+      await inflightRef.current
+      // Unsavable edits (e.g. an empty name) can't hold the page.
+      if (!pendingRef.current) return true
+      return await saveRef.current()
+    },
   }
 }

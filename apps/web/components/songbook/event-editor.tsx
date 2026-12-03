@@ -9,25 +9,16 @@ import {
   X,
 } from 'lucide-react'
 import Link from 'next/link'
-import {
-  type ReactElement,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from 'react'
+import { type ReactElement, useLayoutEffect, useRef, useState } from 'react'
 
 import { PublicEventPreview } from '@/components/public-event/public-event-preview'
 import { EmptyState } from '@/components/states'
 import { trpc } from '@/lib/trpc'
 
-import { ChangeList } from './change-list'
 import { EventActionsMenu } from './event-actions-menu'
 import { EventArtists } from './event-artists'
 import { EventCover } from './event-cover'
 import { EventDescription } from './event-description'
-import { EventFlyerGuide } from './event-flyer-guide'
-import { EventIconPicker } from './event-icon-picker'
 import { EventLinks } from './event-links'
 import { EventRsvps } from './event-rsvps'
 import { EventShareMenu } from './event-share-menu'
@@ -36,10 +27,10 @@ import { type EventTab, EventTabs } from './event-tabs'
 import { EventTodos } from './event-todos'
 import { EventTodosRing } from './event-todos-ring'
 import { ItemPicker } from './item-picker'
-import { SaveStatus } from './save-status'
 import { SlidingToggle } from './sliding-toggle'
 import { type EventDoc, useEventAutosave } from './use-event-autosave'
 import { useImageUpload } from './use-image-upload'
+import { useSaveBeforeLeave } from './use-save-before-leave'
 import {
   type ChangeOptions,
   UNDO_HISTORY_ATTR,
@@ -62,7 +53,7 @@ const detailClass =
 
 const undoable = { [UNDO_HISTORY_ATTR]: '' }
 
-/** "Add icon" / "Add cover". */
+/** "Add cover". */
 const pageButtonClass =
   'inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 text-sm text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50'
 
@@ -95,7 +86,7 @@ function nameProblem(name: string): string | null {
 }
 
 /**
- * One event, edited in place, Notion-style: a cover image and emoji, its
+ * One event, edited in place, Notion-style: a cover image, its
  * name, date, links, description and songs (in order, each with a note). Every edit saves itself and can be undone with Cmd+Z.
  */
 export function EventEditor({
@@ -138,13 +129,13 @@ export function EventEditor({
   // Swaps the editor for the public page, as visitors see it.
   const [isPreview, setIsPreview] = useState(false)
   const [tab, setTab] = useState<EventTab>('songs')
-  const formId = useId()
   const problem = nameProblem(doc.name)
-  const { isDirty, hasFailed, saveNow } = useEventAutosave({
+  const { isDirty, saveNow, flush } = useEventAutosave({
     eventId,
     doc,
     problem,
   })
+  useSaveBeforeLeave({ isDirty, flush })
 
   // contentEditable is uncontrolled: React renders the starting name once and
   // the DOM owns the text after that.
@@ -204,14 +195,6 @@ export function EventEditor({
         />
         <span className="flex-1" />
         <div className="flex items-center gap-2">
-          <ChangeList changes={changes} />
-          <SaveStatus
-            form={formId}
-            isDirty={isDirty}
-            problem={problem}
-            hasFailed={hasFailed}
-          />
-          <EventFlyerGuide eventName={doc.name} isLive={doc.isLive} />
           <EventShareMenu eventId={eventId} values={doc} onChange={set} />
           <SlidingToggle
             label="View as"
@@ -219,7 +202,12 @@ export function EventEditor({
             value={isPreview ? 'public' : 'edit'}
             onChange={(view) => setIsPreview(view === 'public')}
           />
-          <EventActionsMenu eventId={eventId} />
+          <EventActionsMenu
+            eventId={eventId}
+            eventName={doc.name}
+            isLive={doc.isLive}
+            changes={changes}
+          />
         </div>
       </div>
 
@@ -227,7 +215,6 @@ export function EventEditor({
       {/* Hidden, not unmounted, so the editor keeps its place and text.
           The preview sits outside it: its RSVP form can't nest in this one. */}
       <form
-        id={formId}
         onSubmit={(e) => {
           e.preventDefault()
           saveNow()
@@ -251,44 +238,20 @@ export function EventEditor({
         ) : null}
 
         <header className="group/header flex flex-col gap-2">
-          {doc.icon ? (
-            // Over the cover's bottom edge, as in Notion.
-            <div className={cover.url ? 'relative -mt-14' : undefined}>
-              <EventIconPicker
-                icon={doc.icon}
-                onChange={({ icon }) => {
-                  set(
-                    { icon },
-                    { label: icon ? 'Changed the icon' : 'Removed the icon' },
-                  )
-                }}
-              />
-            </div>
-          ) : null}
-          {!doc.icon || !cover.url ? (
+          {cover.url ? null : (
             // Shown on hover (always on touch screens), as in Notion.
             <div className="-mx-1.5 flex flex-wrap gap-1 group-focus-within/header:opacity-100 group-hover/header:opacity-100 md:opacity-0">
-              {doc.icon ? null : (
-                <EventIconPicker
-                  icon={null}
-                  onChange={({ icon }) => {
-                    set({ icon }, { label: 'Added an icon' })
-                  }}
-                />
-              )}
-              {cover.url ? null : (
-                <button
-                  type="button"
-                  disabled={cover.isPending}
-                  onClick={cover.pick}
-                  className={pageButtonClass}
-                >
-                  <ImagePlus className="h-4 w-4" aria-hidden="true" />
-                  {cover.isPending ? 'Uploading…' : 'Add cover'}
-                </button>
-              )}
+              <button
+                type="button"
+                disabled={cover.isPending}
+                onClick={cover.pick}
+                className={pageButtonClass}
+              >
+                <ImagePlus className="h-4 w-4" aria-hidden="true" />
+                {cover.isPending ? 'Uploading…' : 'Add cover'}
+              </button>
             </div>
-          ) : null}
+          )}
           <h1
             ref={nameRef}
             contentEditable="plaintext-only"
@@ -314,6 +277,11 @@ export function EventEditor({
           >
             {initialName}
           </h1>
+          {problem ? (
+            <p className="text-sm text-amber-700 dark:text-amber-400">
+              Not saved · {problem}
+            </p>
+          ) : null}
           <div className="-mx-1.5 flex flex-wrap items-center gap-x-1 text-sm">
             <input
               type="date"
