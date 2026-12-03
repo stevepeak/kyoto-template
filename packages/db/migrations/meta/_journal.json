@@ -232,6 +232,41 @@
       "when": 1796135250172,
       "tag": "0032_familiar_whistler",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "6",
+      "when": 1796253374974,
+      "tag": "0033_nasty_colleen_wing",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "6",
+      "when": 1796253747774,
+      "tag": "0034_yummy_silverclaw",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "6",
+      "when": 1796264781928,
+      "tag": "0035_aspiring_red_wolf",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "6",
+      "when": 1796308919004,
+      "tag": "0036_smooth_songbird",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "6",
+      "when": 1796308919443,
+      "tag": "0037_lethal_gorilla_man",
+      "breakpoints": true
     }
   ]
 }

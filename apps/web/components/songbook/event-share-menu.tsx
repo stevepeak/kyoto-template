@@ -42,7 +42,7 @@ const fieldClass =
 
 /**
  * The event page's "Share" menu: puts the public page live and chooses what
- * it shows. The link preview is set on the Marketing tab.
+ * it shows.
  */
 export function EventShareMenu({
   eventId,

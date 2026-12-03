@@ -16,3 +16,5 @@ export * from './song-schema'
 
 // TODO: add your app tables here (or in sibling files re-exported from here),
 // then run `bun run --cwd packages/db db:generate`.
+// Brand kit: the band's fonts, logos, design elements and colours for flyers
+export * from './brand-schema'

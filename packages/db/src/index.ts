@@ -8,6 +8,7 @@ import * as schema from './schema'
 // Export schema and all its contents
 export { schema }
 export type { AuditEventDetail, AuditEventType } from './audit-schema'
+export type { BrandAssetKind } from './brand-schema'
 export type {
   AssetCrop,
   AssetCrops,

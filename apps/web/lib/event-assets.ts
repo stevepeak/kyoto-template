@@ -49,15 +49,6 @@ export const EVENT_ASSETS: readonly EventAsset[] = [
   },
 ]
 
-/** The banner on the event's page, cropped from the top and bottom only. */
-export const BANNER = {
-  label: 'Page banner',
-  // The public page's desktop size, doubled for sharp screens.
-  width: 1600,
-  height: 640,
-  usedIn: 'The top of the event’s public page and this editor',
-} as const
-
 export function eventAsset(kind: EventAssetKind): EventAsset {
   const asset = EVENT_ASSETS.find((a) => a.kind === kind)
   if (!asset) throw new Error(`Unknown event asset: ${kind}`)

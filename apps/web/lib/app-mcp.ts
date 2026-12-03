@@ -21,7 +21,10 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { z } from 'zod'
 
 import { getAuth } from './auth'
+import { bandOrigin } from './band-host'
 import { PRODUCT_NAME } from './brand'
+import { BRAND_FILE_TTL_MS, signBrandFileToken } from './brand-file-token'
+import { brandImages } from './brand-files'
 import { getDb } from './db'
 import {
   APP_MCP_PATH,
@@ -35,6 +38,7 @@ import {
   signSampleUploadToken,
 } from './sample-upload-token'
 import { samples } from './samples'
+import { SKILLS } from './skills/skills'
 import { captureServerEvent } from './server-analytics'
 import { isCatalogChord, spellChord } from './songbook/chord-catalog'
 import {
@@ -69,11 +73,13 @@ Samples are recorded sounds on an instrument: a note (e.g. C4), a chord (e.g. Am
 
 Artists are the musicians in your contacts: create_artist adds one with their bio and links, update_artist edits one and delete_artist removes one. Events are gatherings with an ordered song list and the artists playing; create_event adds one, update_event sets an event's details, its songs (with a note each, e.g. who leads) and its artists, and delete_event removes it.
 
-Fans are the people to tell about new events — your distribution list, each with an email and/or phone and optional links. list_fans reads it; create_fan, update_fan and delete_fan maintain it.`
+Fans are the people to tell about new events — your distribution list, each with an email and/or phone and optional links. list_fans reads it; create_fan, update_fan and delete_fan maintain it.
+
+The brand kit is how the band's flyers and posts should look and sound: get_brand_kit returns its style guide (Markdown: looks, voice, what every flyer includes, what to avoid), Google Fonts, colours, and logos and design elements with download links. Follow the style guide whenever you make anything for the band. For a flyer, use the flyer_director prompt — or call get_flyer_director for its instructions — which also uses get_event's publicUrl for the QR code.`
 
 /** The part of the app a tool works on; groups the list on Settings → MCP. */
 export type McpToolDomain =
-  'account' | 'songs' | 'instruments' | 'events' | 'artists' | 'fans'
+  'account' | 'songs' | 'instruments' | 'events' | 'artists' | 'fans' | 'brand'
 
 type ToolMeta = {
   domain: McpToolDomain
@@ -298,6 +304,40 @@ export const APP_MCP_TOOLS = {
     readOnly: false,
     destructive: true,
   },
+  get_brand_kit: {
+    domain: 'brand',
+    title: 'Read the brand kit',
+    description:
+      "The band's style guide (Markdown, or null before it's written), its Google Fonts (family and stylesheet URL), colours (hex), and logos and design elements with download links valid for an hour. Read it before making a flyer, post or anything else for the band.",
+    readOnly: true,
+  },
+  update_brand_guide: {
+    domain: 'brand',
+    title: 'Write the style guide',
+    description:
+      "Replaces the band's style guide — looks, voice, what every flyer includes, what to avoid — as Markdown. Read get_brand_kit first to keep what's there. Empty text removes it.",
+    readOnly: false,
+  },
+  add_brand_font: {
+    domain: 'brand',
+    title: 'Add a Google Font',
+    description:
+      'Adds a font to the brand kit by its exact Google Fonts family name, e.g. "Cormorant Garamond" (letters, digits and spaces).',
+    readOnly: false,
+  },
+  add_brand_color: {
+    domain: 'brand',
+    title: 'Add a brand colour',
+    description: 'Adds a colour to the brand kit, as #rrggbb.',
+    readOnly: false,
+  },
+  get_flyer_director: {
+    domain: 'brand',
+    title: 'Flyer Director instructions',
+    description:
+      "How to design the band's event flyers — every size, from the event's details and the brand kit — and write and send the posts. Call it before making a flyer, then follow it. (Clients with MCP prompts can use the flyer_director prompt instead.)",
+    readOnly: true,
+  },
 } satisfies Record<string, ToolMeta>
 
 /**
@@ -517,13 +557,34 @@ const songToolFields = {
  * exactly what the signed-in user could do in the web app — same
  * authorization, no second permission model.
  */
+/**
+ * Brand-kit images are served to band members only; the MCP hands out
+ * expiring links an assistant can download them from. Swapped out in tests.
+ */
+export type BrandFiles = {
+  /** A download link for a brand image's `/api/brand-files/…` URL. */
+  downloadUrl: (args: { url: string; expiresAt: number }) => Promise<string>
+}
+
+const r2BrandFiles: BrandFiles = {
+  downloadUrl: async ({ url, expiresAt }) => {
+    const key = brandImages.keyFromUrl(url)
+    if (!key) return resourceUrl(url)
+    const token = await signBrandFileToken({ key, expiresAt })
+    return resourceUrl(`${url}?token=${encodeURIComponent(token)}`)
+  },
+}
+
+const flyerDirector = SKILLS.find((skill) => skill.name === 'flyer-director')
+
 function registerTools(args: {
   server: McpServer
   caller: Caller
   onToolCall: OnAppToolCall
   sampleAudio: SampleAudio
+  brandFiles: BrandFiles
 }) {
-  const { server, caller, onToolCall, sampleAudio } = args
+  const { server, caller, onToolCall, sampleAudio, brandFiles } = args
   const tool = <Shape extends z.ZodRawShape>(
     name: ToolName,
     input: Shape,
@@ -755,10 +816,17 @@ function registerTools(args: {
   tool('list_events', {}, () => caller.events.list())
 
   tool('get_event', eventIdInput, async ({ id }) => {
-    const event = await caller.events.get({ id })
+    const [event, { band }] = await Promise.all([
+      caller.events.get({ id }),
+      caller.me.whoami(),
+    ])
     // Lyrics are get_song's job; keep the event readable.
     return {
       ...event,
+      // The public page (what a flyer's QR code opens); up only when isLive.
+      publicUrl: band
+        ? `${bandOrigin({ handle: band.slug, appUrl: resourceUrl('/') })}/e/${event.id}`
+        : null,
       songs: event.songs.map(({ lyrics: _lyrics, ...song }) => song),
     }
   })
@@ -820,6 +888,101 @@ function registerTools(args: {
 
   // TODO: delete the event's cover image from R2 too (see `events.delete`).
   tool('delete_event', eventIdInput, ({ id }) => caller.events.delete({ id }))
+
+  // Brand kit
+
+  tool('get_brand_kit', {}, async () => {
+    const kit = await caller.brand.get()
+    const expiresAt = Date.now() + BRAND_FILE_TTL_MS
+    const images = await Promise.all(
+      kit.assets
+        .filter((asset) => asset.kind !== 'font')
+        .map(async (asset) => ({
+          kind: asset.kind,
+          name: asset.name,
+          downloadUrl: await brandFiles.downloadUrl({
+            url: asset.url,
+            expiresAt,
+          }),
+        })),
+    )
+    return {
+      styleGuide: kit.guide,
+      fonts: kit.assets
+        .filter((asset) => asset.kind === 'font')
+        .map((font) => ({ family: font.name, stylesheetUrl: font.url })),
+      colors: kit.colors.map((color) => color.hex),
+      logos: images.filter((image) => image.kind === 'logo'),
+      elements: images.filter((image) => image.kind === 'element'),
+      downloadLinksExpireAt: new Date(expiresAt).toISOString(),
+    }
+  })
+
+  tool(
+    'update_brand_guide',
+    {
+      markdown: z
+        .string()
+        .max(20_000)
+        .describe('The whole style guide, as Markdown.'),
+    },
+    async ({ markdown }) => {
+      await caller.brand.setGuide({ markdown })
+      return { saved: markdown.trim() !== '' }
+    },
+  )
+
+  tool(
+    'add_brand_font',
+    {
+      family: z
+        .string()
+        .describe('The exact Google Fonts family name, e.g. "Cinzel".'),
+    },
+    ({ family }) => caller.brand.addGoogleFont({ family }),
+  )
+
+  tool(
+    'add_brand_color',
+    { hex: z.string().describe('The colour as #rrggbb.') },
+    ({ hex }) => caller.brand.addColor({ hex }),
+  )
+
+  tool('get_flyer_director', {}, () => {
+    return Promise.resolve({ instructions: flyerDirector?.body ?? null })
+  })
+}
+
+/**
+ * The repo's skills as MCP prompts — in clients that list prompts (e.g. as
+ * slash commands), picking one starts a conversation with its instructions.
+ */
+function registerPrompts(server: McpServer): void {
+  if (!flyerDirector) return
+  server.registerPrompt(
+    'flyer_director',
+    {
+      title: 'Flyer Director',
+      description: flyerDirector.description,
+      argsSchema: {
+        event: z
+          .string()
+          .optional()
+          .describe('Which event, by name or id. Leave out to choose one.'),
+      },
+    },
+    ({ event }) => ({
+      messages: [
+        {
+          role: 'user',
+          content: {
+            type: 'text',
+            text: `${flyerDirector.body}\n\n---\n\nFollow the instructions above to make flyers for ${event ? `the event "${event}"` : 'one of our upcoming events — list them and ask which'}.`,
+          },
+        },
+      ],
+    }),
+  )
 }
 
 /** Build the MCP server for one caller. Exported for tests. */
@@ -827,6 +990,7 @@ export function createAppMcpServer(args: {
   caller: Caller
   onToolCall?: OnAppToolCall
   sampleAudio?: SampleAudio
+  brandFiles?: BrandFiles
 }): McpServer {
   const server = new McpServer(
     { name: 'app', title: PRODUCT_NAME, version: '0.1.0' },
@@ -837,7 +1001,9 @@ export function createAppMcpServer(args: {
     caller: args.caller,
     onToolCall: args.onToolCall ?? (async () => {}),
     sampleAudio: args.sampleAudio ?? r2SampleAudio,
+    brandFiles: args.brandFiles ?? r2BrandFiles,
   })
+  registerPrompts(server)
   return server
 }
 

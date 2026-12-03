@@ -1,11 +1,17 @@
 'use client'
 
-import { BackgroundColor, Color, FontSize } from '@tiptap/extension-text-style'
+import {
+  BackgroundColor,
+  Color,
+  FontFamily,
+  FontSize,
+} from '@tiptap/extension-text-style'
 import { Markdown } from '@tiptap/markdown'
 import { EditorContent, type JSONContent, useEditor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import { type ReactElement, useEffect, useRef } from 'react'
 
+import { useKitFontOptions } from '@/components/brand/use-kit-font-options'
 import { FormatMenu } from '@/components/markdown/format-menu'
 import { TextStyleMarkdown } from '@/components/markdown/text-style-markdown'
 
@@ -18,6 +24,7 @@ const EXTENSIONS = [
   Color,
   BackgroundColor,
   FontSize,
+  FontFamily,
   // Only to turn Markdown (a song's "about") into blocks.
   Markdown.configure({ markedOptions: { gfm: true, breaks: true } }),
   ...PRINT_NODES,
@@ -90,6 +97,7 @@ export function PrintEditor({
   widthPx,
   className,
 }: PrintEditorProps): ReactElement {
+  const fontFamilies = useKitFontOptions()
   const buildRef = useRef(build)
   buildRef.current = build
   const widthRef = useRef(widthPx)
@@ -127,7 +135,11 @@ export function PrintEditor({
         className={`${PAPER_CLASS} ${className ?? ''}`}
       />
       {editor && isEditable ? (
-        <FormatMenu editor={editor} fontSizes={FONT_SIZES} />
+        <FormatMenu
+          editor={editor}
+          fontSizes={FONT_SIZES}
+          fontFamilies={fontFamilies}
+        />
       ) : null}
     </>
   )

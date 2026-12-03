@@ -3,6 +3,7 @@ import {
   ChevronDown,
   type LucideIcon,
   MicVocal,
+  Palette,
   Music,
   Piano,
   UserRound,
@@ -23,13 +24,18 @@ export type McpTool = {
 }
 
 /** Display order, labels and icons (matching the sidebar) for each domain. */
-const DOMAINS: { domain: McpToolDomain; label: string; icon: LucideIcon }[] = [
+const DOMAINS: {
+  domain: McpToolDomain
+  label: string
+  icon: LucideIcon
+}[] = [
   { domain: 'account', label: 'Account', icon: UserRound },
   { domain: 'songs', label: 'Songs', icon: Music },
   { domain: 'instruments', label: 'Instruments', icon: Piano },
   { domain: 'events', label: 'Events', icon: CalendarDays },
   { domain: 'artists', label: 'Artists', icon: MicVocal },
   { domain: 'fans', label: 'Fans', icon: Users },
+  { domain: 'brand', label: 'Brand kit', icon: Palette },
 ]
 
 /** What an assistant can do once connected — straight from the MCP server. */

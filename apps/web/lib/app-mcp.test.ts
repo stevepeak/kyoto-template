@@ -43,6 +43,10 @@ async function connect(calls: AppToolCall[] = []) {
       calls.push(call)
       return Promise.resolve()
     },
+    brandFiles: {
+      downloadUrl: ({ url }) =>
+        Promise.resolve(`http://localhost:3000${url}?token=signed`),
+    },
     sampleAudio: {
       uploadUrl: async (upload) => {
         const token = await signSampleUploadToken({ upload, secret })
@@ -410,5 +414,67 @@ describe('app MCP', () => {
     )
     expect(consentGrantsAppMcp(['wf:read'])).toBe(false)
     expect(consentGrantsAppMcp(null)).toBe(false)
+  })
+
+  test('get_brand_kit returns the guide, fonts, colours and image links', async () => {
+    const { call, db } = await connect()
+    await call('update_brand_guide', { markdown: '# Looks\n\nTemple Night' })
+    await call('add_brand_font', { family: 'Cinzel' })
+    await call('add_brand_color', { hex: '#C89B3C' })
+    // Images come from `POST /api/brand-assets`, which writes the row itself.
+    await db.insert(schema.brandAsset).values({
+      id: 'a-1',
+      bandId: 'b-1',
+      kind: 'logo',
+      name: 'Logo',
+      url: '/api/brand-files/b-1/abc',
+      createdAt: new Date(),
+    })
+    expect(await call('get_brand_kit')).toMatchObject({
+      styleGuide: '# Looks\n\nTemple Night',
+      fonts: [
+        {
+          family: 'Cinzel',
+          stylesheetUrl:
+            'https://fonts.googleapis.com/css2?family=Cinzel&display=swap',
+        },
+      ],
+      colors: ['#c89b3c'],
+      logos: [
+        {
+          name: 'Logo',
+          downloadUrl:
+            'http://localhost:3000/api/brand-files/b-1/abc?token=signed',
+        },
+      ],
+      elements: [],
+    })
+  })
+
+  test('get_event gives the public page a flyer links to', async () => {
+    const { call } = await connect()
+    const { id } = (await call('create_event', { name: 'Kirtan' })) as {
+      id: string
+    }
+    const event = (await call('get_event', { id })) as { publicUrl: string }
+    expect(event.publicUrl).toEndWith(`/e/${id}`)
+    expect(event.publicUrl).toContain('ada-band.')
+  })
+
+  test('serves the Flyer Director as a prompt and a tool', async () => {
+    const { call, client } = await connect()
+    const { prompts } = await client.listPrompts()
+    expect(prompts.map((p) => p.name)).toContain('flyer_director')
+    const prompt = await client.getPrompt({
+      name: 'flyer_director',
+      arguments: { event: 'Kirtan under the stars' },
+    })
+    const [message] = prompt.messages
+    expect(message?.content).toMatchObject({ type: 'text' })
+    const text = message?.content.type === 'text' ? message.content.text : ''
+    expect(text).toContain('# Flyer Director')
+    expect(text).toContain('"Kirtan under the stars"')
+    const tool = (await call('get_flyer_director')) as { instructions: string }
+    expect(tool.instructions).toStartWith('# Flyer Director')
   })
 })

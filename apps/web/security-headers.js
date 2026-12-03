@@ -46,11 +46,12 @@ export function contentSecurityPolicy({ dev, workflowsUrl, posthogHost }) {
       TURNSTILE_ORIGIN,
       ...posthog,
     ],
-    'style-src': ["'self'", "'unsafe-inline'"],
+    // Google Fonts in a band's brand kit: the stylesheet, then the font files.
+    'style-src': ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
     // Avatars can be remote (Google profile photos); `data:`/`blob:` for
     // previews before upload.
     'img-src': ["'self'", 'data:', 'blob:', 'https:'],
-    'font-src': ["'self'", 'data:'],
+    'font-src': ["'self'", 'data:', 'https://fonts.gstatic.com'],
     // Sentry is same-origin via the `/monitoring` tunnel, so not listed.
     'connect-src': [
       "'self'",

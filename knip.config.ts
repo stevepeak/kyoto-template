@@ -29,7 +29,11 @@ const config: KnipConfig = {
       project: ['src/**/*.ts'],
     },
     'packages/db': {
-      entry: ['drizzle.config.local.ts'],
+      // The drizzle plugin would load drizzle.config.local.ts, which reads the
+      // on-disk miniflare SQLite at load time; `db:studio:local`'s --config
+      // arg still makes that one an entry.
+      drizzle: false,
+      entry: ['drizzle.config.ts'],
     },
     'packages/email': {
       // `email dev` previews every file under src/templates.

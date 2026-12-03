@@ -37,11 +37,13 @@ function styleOf(attrs: Record<string, unknown>): {
   color: string | null
   backgroundColor: string | null
   fontSize: string | null
+  fontFamily: string | null
 } {
   return {
     color: textOf(attrs.color),
     backgroundColor: textOf(attrs.backgroundColor),
     fontSize: textOf(attrs.fontSize),
+    fontFamily: textOf(attrs.fontFamily),
   }
 }
 
@@ -50,11 +52,18 @@ interface FormatMenuProps {
   /** Offers these text sizes, e.g. `13px`. The editor needs the `FontSize`
    * extension for them. */
   fontSizes?: ReadonlyArray<{ name: string; value: string }>
+  /** Offers these fonts; `value` is the CSS family. The editor needs the
+   * `FontFamily` extension for them. */
+  fontFamilies?: ReadonlyArray<{ name: string; value: string }>
 }
 
 /** Appears over selected text: marks, text colour, highlight and (when
- * offered) size. */
-export function FormatMenu({ editor, fontSizes }: FormatMenuProps) {
+ * offered) size and font. */
+export function FormatMenu({
+  editor,
+  fontSizes,
+  fontFamilies,
+}: FormatMenuProps) {
   const state = useEditorState({
     editor,
     selector: ({ editor: current }) => ({
@@ -142,6 +151,25 @@ export function FormatMenu({ editor, fontSizes }: FormatMenuProps) {
               style={{ fontSize: `min(${size}, 18px)` }}
             >
               A
+            </span>
+          )}
+        />
+      ) : null}
+      {fontFamilies && fontFamilies.length > 0 ? (
+        <SwatchRow
+          label="Font"
+          options={fontFamilies}
+          current={state.fontFamily}
+          onPick={(family) => {
+            return editor.chain().focus().setFontFamily(family).run()
+          }}
+          onClear={() => editor.chain().focus().unsetFontFamily().run()}
+          renderSwatch={(family) => (
+            <span
+              className="text-sm leading-none"
+              style={{ fontFamily: family }}
+            >
+              Aa
             </span>
           )}
         />

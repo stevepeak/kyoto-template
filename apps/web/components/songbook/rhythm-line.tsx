@@ -105,10 +105,7 @@ export function songPositionAt(args: { x: number; y: number }): number | null {
 /** The 16th of the song nearest a point, for dragging: between rows it
  * takes the closest one, and past the song's end it carries on, so the last
  * line can grow. */
-export function nearestSongPosition(args: {
-  x: number
-  y: number
-}): number | null {
+function nearestSongPosition(args: { x: number; y: number }): number | null {
   let nearest: { grid: Element; distance: number } | null = null
   let end: Element | null = null
   for (const grid of document.querySelectorAll(

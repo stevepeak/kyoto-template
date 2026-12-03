@@ -121,6 +121,23 @@ const UNWRAPPED_API_ROUTES: {
       "public while the artist is billed on a live event; otherwise 404s unless the caller is a member of the artist's band",
   },
   {
+    route: '/api/brand-assets',
+    methods: ['POST'],
+    reason: "reads the caller's band (readRequestBand); 404s without one",
+  },
+  {
+    route: '/api/brand-assets/[assetId]',
+    methods: ['DELETE'],
+    reason:
+      "reads the caller's band (readRequestBand); 404s unless the asset is the band's",
+  },
+  {
+    route: '/api/brand-files/[ownerId]/[id]',
+    methods: ['GET'],
+    reason:
+      "a signed, expiring link from the app MCP's get_brand_kit (verifyBrandFileToken); otherwise 404s unless the caller is a member of the file's band",
+  },
+  {
     route: '/api/health',
     methods: ['GET'],
     reason: 'uptime probe; returns probe status only',

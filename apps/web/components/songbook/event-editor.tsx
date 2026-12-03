@@ -1,6 +1,5 @@
 'use client'
 
-import type { EventAssetKind } from '@app/db'
 import {
   ArrowDown,
   ArrowLeft,
@@ -27,9 +26,9 @@ import { EventActionsMenu } from './event-actions-menu'
 import { EventArtists } from './event-artists'
 import { EventCover } from './event-cover'
 import { EventDescription } from './event-description'
+import { EventFlyerGuide } from './event-flyer-guide'
 import { EventIconPicker } from './event-icon-picker'
 import { EventLinks } from './event-links'
-import { EventMarketing } from './event-marketing'
 import { EventRsvps } from './event-rsvps'
 import { EventShareMenu } from './event-share-menu'
 import { EventSongNote } from './event-song-note'
@@ -73,8 +72,6 @@ type EventEditorProps = {
   readonly initial: EventDoc
   /** The banner image, saved apart from the rest of the page. */
   readonly initialCoverUrl: string | null
-  /** Marketing images uploaded in place of crops of the cover. */
-  readonly initialAssetImages: Partial<Record<EventAssetKind, string>>
   /** Every song that can be chosen, and those already chosen. */
   readonly library: readonly SongInfo[]
   /** `null` while the library loads. */
@@ -103,7 +100,6 @@ export function EventEditor({
   eventId,
   initial,
   initialCoverUrl,
-  initialAssetImages,
   library,
   isLibraryEmpty,
   artistLibrary,
@@ -205,6 +201,7 @@ export function EventEditor({
             problem={problem}
             hasFailed={hasFailed}
           />
+          <EventFlyerGuide eventName={doc.name} isLive={doc.isLive} />
           <EventShareMenu eventId={eventId} values={doc} onChange={set} />
           <SlidingToggle
             label="View as"
@@ -405,17 +402,6 @@ export function EventEditor({
         />
 
         {tab === 'attendees' ? <EventRsvps eventId={eventId} /> : null}
-
-        {tab === 'marketing' ? (
-          <EventMarketing
-            eventId={eventId}
-            doc={doc}
-            cover={cover}
-            initialAssetImages={initialAssetImages}
-            isDirty={isDirty}
-            onChange={set}
-          />
-        ) : null}
 
         {tab !== 'songs' ? null : isLibraryEmpty ? (
           <p className="text-center text-sm text-muted-foreground">

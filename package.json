@@ -63,7 +63,8 @@
     "check:007-lockfile": "bun scripts/check-007-lockfile.ts",
     "check:bindings": "bun scripts/check-worker-bindings.ts",
     "check:api-auth": "bun scripts/check-api-auth.ts",
-    "check:security": "bun scripts/check-security-static.ts"
+    "check:security": "bun scripts/check-security-static.ts",
+    "skills:sync": "bun scripts/sync-skills.ts"
   },
   "devDependencies": {
     "eslint": "^10.16.0",

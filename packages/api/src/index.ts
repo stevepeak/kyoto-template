@@ -2,6 +2,7 @@ import { workflowInputs } from '@app/workflows-client'
 import { z } from 'zod'
 
 import { artistsRouter } from './artists'
+import { brandRouter } from './brand'
 import { listBands, pickBand } from './band'
 import { chatRouter } from './chat'
 import { chordsRouter } from './chords'
@@ -100,6 +101,7 @@ export const appRouter = router({
   publicEvents: publicEventsRouter,
   artists: artistsRouter,
   fans: fansRouter,
+  brand: brandRouter,
   samples: samplesRouter,
   instruments: instrumentsRouter,
   chords: chordsRouter,
