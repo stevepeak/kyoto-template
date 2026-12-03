@@ -19,7 +19,7 @@ import { Waveform } from './waveform'
 /** The shortest a sample can be trimmed to, as a fraction of the recording. */
 const MIN_GAP = 0.01
 const buttonClass =
-  'inline-flex items-center gap-1.5 rounded-md border border-input bg-background px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted disabled:opacity-50'
+  'inline-flex items-center gap-1.5 rounded-md border border-input bg-card px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted disabled:opacity-50'
 
 interface TrimEditorProps {
   recording: Recording

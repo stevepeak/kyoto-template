@@ -24,7 +24,7 @@ const PLACEHOLDER_CLASS =
   '[&_.is-editor-empty:first-child]:before:pointer-events-none [&_.is-editor-empty:first-child]:before:float-left [&_.is-editor-empty:first-child]:before:h-0 [&_.is-editor-empty:first-child]:before:text-muted-foreground [&_.is-editor-empty:first-child]:before:content-[attr(data-placeholder)] [&_.ProseMirror>:first-child]:mt-0 [&_.ProseMirror>:last-child]:mb-0'
 
 const EDITABLE_CLASS = {
-  box: `${PLACEHOLDER_CLASS} rounded-md border border-input bg-background px-3 py-1.5 focus-within:border-ring [&_.ProseMirror]:min-h-28`,
+  box: `${PLACEHOLDER_CLASS} rounded-md border border-input bg-card px-3 py-1.5 focus-within:border-ring [&_.ProseMirror]:min-h-28`,
   // Borderless, one line tall until it has more, shaded on hover and focus.
   inline: `${PLACEHOLDER_CLASS} -mx-1.5 rounded-md px-1.5 py-0.5 [&_.ProseMirror]:text-muted-foreground hover:bg-muted/60 focus-within:bg-muted focus-within:[&_.ProseMirror]:text-foreground [&_p]:my-0`,
 } as const

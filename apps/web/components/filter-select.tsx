@@ -82,7 +82,7 @@ export function FilterSelect({
         className={`inline-flex items-center rounded-full border px-1 text-sm transition-colors ${
           isActive || group?.isOn
             ? 'border-solid border-primary/40 bg-primary/5 text-foreground'
-            : 'border-dashed border-input text-muted-foreground hover:text-foreground'
+            : 'border-dashed border-input bg-card text-muted-foreground hover:text-foreground'
         }`}
       >
         <button

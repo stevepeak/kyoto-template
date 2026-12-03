@@ -112,7 +112,7 @@ export function SongMedia({ songId }: SongMediaProps) {
       </div>
 
       {items.length > 0 ? (
-        <ul className="flex flex-col divide-y rounded-lg border">
+        <ul className="flex flex-col divide-y rounded-lg border bg-card">
           {items.map((item) => (
             <MediaRow
               key={item.id}

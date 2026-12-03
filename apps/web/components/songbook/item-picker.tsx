@@ -72,7 +72,7 @@ export function ItemPicker({
               isEmpty ? `Every ${noun.one} is chosen` : `Add a ${noun.one}…`
             }
             aria-label={`Add a ${noun.one}`}
-            className="w-full rounded-full border border-input bg-background py-1.5 pr-3 pl-9 text-sm text-foreground transition-colors outline-none placeholder:text-muted-foreground focus:border-primary/40 focus:bg-primary/5 disabled:opacity-50"
+            className="w-full rounded-full border border-input bg-card py-1.5 pr-3 pl-9 text-sm text-foreground transition-colors outline-none placeholder:text-muted-foreground focus:border-primary/40 focus:bg-primary/5 disabled:opacity-50"
           />
         </div>
 

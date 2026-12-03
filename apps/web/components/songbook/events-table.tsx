@@ -78,11 +78,11 @@ export function EventsTable() {
       </div>
 
       {upcoming.length === 0 && past.length === 0 ? (
-        <p className="rounded-lg border border-border px-4 py-8 text-center text-sm text-muted-foreground">
+        <p className="rounded-lg border border-border bg-card px-4 py-8 text-center text-sm text-muted-foreground">
           {filter === 'past' ? 'No past events.' : 'No upcoming events.'}
         </p>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-border">
+        <div className="overflow-x-auto rounded-lg border border-border bg-card">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border bg-muted/50 text-left text-xs font-medium tracking-wide text-muted-foreground uppercase">

@@ -1,6 +1,6 @@
 'use client'
 
-import { MoreHorizontal, Trash2 } from 'lucide-react'
+import { MoreHorizontal, Printer, Trash2 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
@@ -9,13 +9,15 @@ import { trpc } from '@/lib/trpc'
 
 interface SongActionsMenuProps {
   songId: string
+  /** Opens the print dialog. */
+  onPrint: () => void
 }
 
 /**
  * The song page's `⋯` menu. Delete takes two clicks: the first arms it, the
  * second confirms.
  */
-export function SongActionsMenu({ songId }: SongActionsMenuProps) {
+export function SongActionsMenu({ songId, onPrint }: SongActionsMenuProps) {
   const router = useRouter()
   const utils = trpc.useUtils()
   const ref = useRef<HTMLDivElement>(null)
@@ -71,6 +73,18 @@ export function SongActionsMenu({ songId }: SongActionsMenuProps) {
           className="absolute top-full right-0 z-20 mt-1 flex min-w-48 flex-col rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
         >
           {/* TODO: Make public, Add to event, Duplicate. */}
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setIsOpen(false)
+              onPrint()
+            }}
+            className="flex items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-muted"
+          >
+            <Printer className="h-4 w-4" aria-hidden="true" />
+            Print
+          </button>
           <button
             type="button"
             role="menuitem"

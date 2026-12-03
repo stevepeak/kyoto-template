@@ -414,7 +414,7 @@ export function EventEditor({
             description="Pick songs above in the order you'll sing them."
           />
         ) : (
-          <ol className="divide-y divide-border rounded-lg border border-border">
+          <ol className="divide-y divide-border rounded-lg border border-border bg-card">
             {doc.songs.map(({ songId, note }, index) => {
               const song = songsById.get(songId)
               const title = titleOf(songId)

@@ -17,7 +17,7 @@ export function FansTable(): ReactElement {
 
   return (
     // Visible overflow from md up so the add-link menu isn't clipped.
-    <div className="overflow-x-auto rounded-lg border border-border md:overflow-visible">
+    <div className="overflow-x-auto rounded-lg border border-border bg-card md:overflow-visible">
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-border bg-muted/50 text-left text-xs font-medium tracking-wide text-muted-foreground uppercase">

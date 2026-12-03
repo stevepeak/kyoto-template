@@ -58,7 +58,7 @@ export function EventTodos({ eventId }: EventTodosProps): ReactElement {
             <ProgressRing done={done} total={items.length} size={16} />
             {done} of {items.length} done
           </div>
-          <ul className="divide-y divide-border rounded-lg border border-border">
+          <ul className="divide-y divide-border rounded-lg border border-border bg-card">
             {items.map((todo) => (
               <li
                 key={todo.id}

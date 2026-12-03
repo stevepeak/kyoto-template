@@ -35,7 +35,7 @@ export function EventRsvps({ eventId }: EventRsvpsProps): ReactElement {
           All fans
         </Link>
       </h2>
-      <ul className="divide-y divide-border rounded-lg border border-border">
+      <ul className="divide-y divide-border rounded-lg border border-border bg-card">
         {rsvps.map((rsvp) => {
           const contact = [rsvp.email, rsvp.phone].filter(Boolean).join(' · ')
           return (

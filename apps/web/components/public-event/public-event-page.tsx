@@ -130,7 +130,7 @@ export function PublicEventPage({
           <h2 className="text-sm font-semibold tracking-wide text-muted-foreground uppercase">
             Songs
           </h2>
-          <ol className="divide-y divide-border rounded-lg border border-border">
+          <ol className="divide-y divide-border rounded-lg border border-border bg-card">
             {event.songs.map((song, index) => (
               <li key={song.id} className="flex gap-3 px-4 py-2.5">
                 <span className="w-5 text-sm text-muted-foreground tabular-nums">

@@ -17,6 +17,7 @@ import { DeleteArtistButton } from './delete-artist-button'
 import { SaveStatus } from './save-status'
 import { type ArtistDoc, useArtistAutosave } from './use-artist-autosave'
 import { useImageUpload } from './use-image-upload'
+import { useSaveBeforeLeave } from './use-save-before-leave'
 
 const NAME_MAX = 200
 
@@ -78,11 +79,13 @@ export function ArtistEditor({
   const [doc, setDoc] = useState(initial)
   const set = (patch: Partial<ArtistDoc>) => setDoc((d) => ({ ...d, ...patch }))
   const problem = problemOf(doc)
-  const { isDirty, hasFailed, saveNow } = useArtistAutosave({
+  const { isDirty, hasFailed, saveNow, flush } = useArtistAutosave({
     artistId,
     doc,
     problem,
   })
+  // An in-app link waits for the save before it leaves.
+  useSaveBeforeLeave({ isDirty, flush })
 
   return (
     <form
@@ -108,11 +111,7 @@ export function ArtistEditor({
           {doc.name.trim() || 'Unnamed artist'}
         </span>
         <div className="flex items-center gap-2">
-          <SaveStatus
-            isDirty={isDirty}
-            problem={problem}
-            hasFailed={hasFailed}
-          />
+          <SaveStatus problem={problem} hasFailed={hasFailed} />
           <DeleteArtistButton artistId={artistId} />
         </div>
       </div>
@@ -215,7 +214,7 @@ export function ArtistEditor({
             description="Add them to an event from the event's page."
           />
         ) : (
-          <ul className="divide-y divide-border rounded-lg border border-border">
+          <ul className="divide-y divide-border rounded-lg border border-border bg-card">
             {events.map((event) => (
               <li key={event.id}>
                 <Link

@@ -24,7 +24,7 @@ export function useAutosave<Doc>(args: {
 } {
   const { doc, problem } = args
   const current = JSON.stringify(doc)
-  // The doc as last saved; "Saved" shows while nothing differs.
+  // The doc as last saved.
   const [saved, setSaved] = useState(current)
   // A save that failed isn't retried until the doc changes again.
   const [failed, setFailed] = useState<string | null>(null)

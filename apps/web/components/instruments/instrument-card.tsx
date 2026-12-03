@@ -77,7 +77,7 @@ export function InstrumentCard({
             onBlur={save}
             placeholder="Any"
             maxLength={30}
-            className="w-28 rounded-md border border-input bg-background px-2 py-1 font-mono text-sm text-foreground outline-none placeholder:text-muted-foreground focus:ring-2 focus:ring-ring/20"
+            className="w-28 rounded-md border border-input bg-card px-2 py-1 font-mono text-sm text-foreground outline-none placeholder:text-muted-foreground focus:ring-2 focus:ring-ring/20"
           />
         </label>
         <DeleteInstrumentButton

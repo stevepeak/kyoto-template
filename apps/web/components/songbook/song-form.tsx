@@ -1,7 +1,7 @@
 'use client'
 
 import type { schema } from '@app/db'
-import { ArrowLeft, Plus, Printer } from 'lucide-react'
+import { ArrowLeft, Plus } from 'lucide-react'
 import Link from 'next/link'
 import {
   type FormEvent,
@@ -31,6 +31,7 @@ import { type SongMode, SongModeButton } from './song-mode-button'
 import { TagInput } from './tag-input'
 import { AUTOSAVE_MS } from './use-autosave'
 import { PlaybackContext } from './use-playback'
+import { useSaveBeforeLeave } from './use-save-before-leave'
 import {
   type ChangeOptions,
   UNDO_HISTORY_ATTR,
@@ -147,7 +148,7 @@ export function SongForm({ songId, initial, onModeChange }: SongFormProps) {
       title.textContent = values.title
     }
   }, [values.title])
-  // The song as last saved; the page bar shows "Saved" while nothing differs.
+  // The song as last saved.
   const [saved, setSaved] = useState(() => snapshot({ values, lyrics }))
   const current = snapshot({ values, lyrics })
   const isDirty = current !== saved
@@ -221,30 +222,33 @@ export function SongForm({ songId, initial, onModeChange }: SongFormProps) {
   // An existing song saves itself shortly after each edit.
   const canAutosave =
     isDirty && problem === null && !update.isPending && current !== failed
-  const saveRef = useRef(() => {})
+  const saveRef = useRef((): Promise<boolean> => Promise.resolve(true))
+  const inflightRef = useRef<Promise<boolean> | null>(null)
   // Edits not yet saved, for saving on the way out of the page.
   const pendingRef = useRef<{ id: string; song: SongFormValues } | null>(null)
   useLayoutEffect(() => {
     const song = { ...values, lyrics: sheetToSave(lyrics) }
     saveRef.current = () => {
       savingRef.current = current
-      update.mutate(
-        { ...song, id: songId },
-        {
-          onSuccess: () => {
-            utils.songs.get.setData({ id: songId }, (old) => {
-              return old ? { ...old, ...song } : old
-            })
-          },
-        },
-      )
+      const saving = update
+        .mutateAsync({ ...song, id: songId })
+        .then(() => {
+          utils.songs.get.setData({ id: songId }, (old) => {
+            return old ? { ...old, ...song } : old
+          })
+          return true
+        })
+        // `onError` reports it.
+        .catch(() => false)
+      inflightRef.current = saving
+      return saving
     }
     pendingRef.current =
       isDirty && problem === null ? { id: songId, song } : null
   })
   useEffect(() => {
     if (!canAutosave) return
-    const timer = setTimeout(() => saveRef.current(), AUTOSAVE_MS)
+    const timer = setTimeout(() => void saveRef.current(), AUTOSAVE_MS)
     return () => clearTimeout(timer)
   }, [canAutosave, current])
   // Leaving the page mid-edit still saves it.
@@ -261,6 +265,16 @@ export function SongForm({ songId, initial, onModeChange }: SongFormProps) {
         .then(() => utils.songs.invalidate())
     }
   }, [utils])
+  // An in-app link waits for the save before it leaves.
+  useSaveBeforeLeave({
+    isDirty,
+    flush: async () => {
+      await inflightRef.current
+      // Unsavable edits (e.g. no title) can't hold the page.
+      if (!pendingRef.current) return true
+      return await saveRef.current()
+    },
+  })
   // Closing the tab can't wait for a save, so the browser asks first.
   useEffect(() => {
     if (!isDirty) return
@@ -276,7 +290,7 @@ export function SongForm({ songId, initial, onModeChange }: SongFormProps) {
       titleRef.current?.focus()
       return
     }
-    saveRef.current()
+    void saveRef.current()
   }
 
   return (
@@ -305,22 +319,15 @@ export function SongForm({ songId, initial, onModeChange }: SongFormProps) {
         <div className="flex items-center gap-2">
           <ChangeList changes={edits} />
           <SaveStatus
-            isDirty={isDirty}
             problem={problem}
             hasFailed={failed === current && !update.isPending}
           />
           {/* TODO: play the YouTube/Spotify recording in time with the
               metronome (see the Song Page Layout canvas). */}
-          <button
-            type="button"
-            aria-label="Print"
-            title="Print"
-            onClick={() => setIsPrinting(true)}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-          >
-            <Printer className="h-4 w-4" aria-hidden="true" />
-          </button>
-          <SongActionsMenu songId={songId} />
+          <SongActionsMenu
+            songId={songId}
+            onPrint={() => setIsPrinting(true)}
+          />
           <SongModeButton mode="edit" onModeChange={onModeChange} />
         </div>
       </div>

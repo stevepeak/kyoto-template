@@ -24,7 +24,7 @@ export function useArtistAutosave(args: {
   artistId: string
   doc: ArtistDoc
   problem: string | null
-}): { isDirty: boolean; hasFailed: boolean; saveNow: () => void } {
+}): ReturnType<typeof useAutosave> {
   const utils = trpc.useUtils()
   return useAutosave({
     doc: args.doc,

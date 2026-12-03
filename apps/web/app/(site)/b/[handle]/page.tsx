@@ -48,7 +48,7 @@ export default async function BandHomePage({ params }: PageProps) {
       {regularEvents.length > 0 || upcomingEvents.length > 0 ? (
         <section className="flex flex-col gap-3">
           <h2 className={sectionTitleClass}>Come play with us</h2>
-          <ul className="divide-y divide-border rounded-lg border border-border">
+          <ul className="divide-y divide-border rounded-lg border border-border bg-card">
             {regularEvents.map((event) => (
               <li key={event.id} className="flex flex-col gap-0.5 px-4 py-3">
                 <span className="font-medium">{event.name}</span>
@@ -101,7 +101,7 @@ export default async function BandHomePage({ params }: PageProps) {
       {songs.length > 0 ? (
         <section className="flex flex-col gap-3">
           <h2 className={sectionTitleClass}>Songs we play</h2>
-          <ul className="divide-y divide-border rounded-lg border border-border">
+          <ul className="divide-y divide-border rounded-lg border border-border bg-card">
             {songs.map((song) => (
               <li
                 key={song.id}

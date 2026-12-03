@@ -76,7 +76,7 @@ export function RecorderPanel({ instrumentId, onClose }: RecorderPanelProps) {
                 Record
               </button>
             )}
-            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-input bg-background px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted">
+            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-input bg-card px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted">
               <Upload className="h-4 w-4" aria-hidden="true" />
               Open a file
               <input

@@ -9,7 +9,7 @@ import { trpc } from '@/lib/trpc'
 import { TagRow } from './tag-row'
 
 const inputClass =
-  'rounded-md border border-input bg-background px-3 py-1.5 text-sm text-foreground outline-none focus:ring-2 focus:ring-ring/20'
+  'rounded-md border border-input bg-card px-3 py-1.5 text-sm text-foreground outline-none focus:ring-2 focus:ring-ring/20'
 
 /** Lists saved tags with song counts; add, restyle, rename and delete them. */
 export function TagManager() {
@@ -59,7 +59,7 @@ export function TagManager() {
           description="Add one here, or tag a song and it's saved for next time."
         />
       ) : (
-        <ul className="divide-y divide-border rounded-lg border border-border">
+        <ul className="divide-y divide-border rounded-lg border border-border bg-card">
           {tags.data.map((tag) => (
             <TagRow key={tag.id} tag={tag} />
           ))}

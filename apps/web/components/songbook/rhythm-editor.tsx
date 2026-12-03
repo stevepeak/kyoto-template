@@ -97,7 +97,7 @@ export function RhythmEditor({
             onChange={(event) => {
               onBeatsPerBarChange(Number(event.target.value))
             }}
-            className="rounded-md border border-input bg-background px-2 py-1 text-sm text-foreground"
+            className="rounded-md border border-input bg-card px-2 py-1 text-sm text-foreground"
           >
             {BEATS_PER_BAR_CHOICES.map((beats) => (
               <option key={beats} value={beats}>
@@ -111,7 +111,7 @@ export function RhythmEditor({
           <select
             value={barsPerRow}
             onChange={(event) => onBarsPerRowChange(Number(event.target.value))}
-            className="rounded-md border border-input bg-background px-2 py-1 text-sm text-foreground"
+            className="rounded-md border border-input bg-card px-2 py-1 text-sm text-foreground"
           >
             {BARS_PER_ROW_CHOICES.map((bars) => (
               <option key={bars} value={bars}>

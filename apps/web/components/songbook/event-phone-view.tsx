@@ -76,7 +76,7 @@ export function EventPhoneView({ event }: EventPhoneViewProps): ReactElement {
             No songs yet.
           </p>
         ) : (
-          <ol className="divide-y divide-border overflow-hidden rounded-lg border border-border">
+          <ol className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
             {event.songs.map((song, index) => (
               <li key={song.id}>
                 <Link
