@@ -7,6 +7,8 @@ import { useRouter } from 'next/navigation'
 
 import { formatEventDate } from '@/lib/songbook/format-date'
 
+import { ProgressRing } from './progress-ring'
+
 type EventListItem = inferRouterOutputs<AppRouter>['events']['list'][number]
 
 type EventRowProps = {
@@ -42,6 +44,13 @@ export function EventRow({ event, isPast = false }: EventRowProps) {
       </td>
       <td className="px-4 py-3.5 text-right text-muted-foreground tabular-nums">
         {event.songCount}
+      </td>
+      <td className="px-4 py-3.5">
+        {event.todoCount === 0 ? null : (
+          <span className="flex justify-end">
+            <ProgressRing done={event.todoDoneCount} total={event.todoCount} />
+          </span>
+        )}
       </td>
     </tr>
   )

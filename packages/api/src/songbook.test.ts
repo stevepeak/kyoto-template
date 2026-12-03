@@ -249,6 +249,8 @@ describe('events', () => {
         location: null,
         link: null,
         songCount: 2,
+        todoCount: 7,
+        todoDoneCount: 0,
       },
     ])
 
@@ -361,6 +363,63 @@ describe('events', () => {
         songs: [{ songId: adaSong.id, note: null }],
       }),
     ).rejects.toThrow('NOT_FOUND')
+  })
+})
+
+describe('event todos', () => {
+  test('a new event starts with the suggested checklist; you add your own', async () => {
+    const { asAda } = await setup()
+    const { id: eventId } = await asAda.events.create({
+      name: 'Circle',
+      date: null,
+    })
+    const suggested = await asAda.eventTodos.list({ eventId })
+    expect(suggested.map((todo) => todo.title)).toEqual([
+      'Pick artists',
+      'Pick songs',
+      'Set the date, time and location',
+      'Create a cover image',
+      'Distribute flyers',
+      'Post on social media',
+      'Make the event public',
+    ])
+
+    await asAda.eventTodos.update({ id: suggested[0].id, isDone: true })
+    await asAda.eventTodos.delete({ id: suggested[1].id })
+    await asAda.eventTodos.add({ eventId, title: 'Book the hall' })
+
+    const todos = await asAda.eventTodos.list({ eventId })
+    expect(todos).toHaveLength(7)
+    expect(todos.at(-1)).toMatchObject({
+      title: 'Book the hall',
+      isDone: false,
+    })
+    expect((await asAda.events.list())[0]).toMatchObject({
+      todoCount: 7,
+      todoDoneCount: 1,
+    })
+  })
+
+  test("can't read or change another band's checklist", async () => {
+    const { asAda, asBob } = await setup()
+    const { id: eventId } = await asAda.events.create({
+      name: 'Circle',
+      date: null,
+    })
+    const [todo] = await asAda.eventTodos.list({ eventId })
+
+    await expect(asBob.eventTodos.list({ eventId })).rejects.toThrow(
+      'NOT_FOUND',
+    )
+    await expect(
+      asBob.eventTodos.add({ eventId, title: 'Mine now' }),
+    ).rejects.toThrow('NOT_FOUND')
+    await expect(
+      asBob.eventTodos.update({ id: todo.id, isDone: true }),
+    ).rejects.toThrow('NOT_FOUND')
+    await expect(asBob.eventTodos.delete({ id: todo.id })).rejects.toThrow(
+      'NOT_FOUND',
+    )
   })
 })
 

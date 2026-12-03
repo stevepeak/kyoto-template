@@ -2,6 +2,7 @@ import { and, asc, type DB, desc, eq, inArray, schema, sql } from '@app/db'
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
+import { addSuggestedTodos } from './event-todos'
 import { optionalText, optionalUrl, patchShape } from './fields'
 import { lyricSheetSchema } from './songs'
 import { bandProcedure, router } from './trpc'
@@ -112,6 +113,8 @@ export const eventsRouter = router({
         location: schema.event.location,
         link: schema.event.link,
         songCount: sql<number>`(select count(*) from event_song es where es.event_id = event.id)`,
+        todoCount: sql<number>`(select count(*) from event_todo et where et.event_id = event.id)`,
+        todoDoneCount: sql<number>`(select count(*) from event_todo et where et.event_id = event.id and et.is_done = 1)`,
       })
       .from(schema.event)
       .where(eq(schema.event.bandId, ctx.band.id))
@@ -228,6 +231,7 @@ export const eventsRouter = router({
       bandId: ctx.band.id,
       createdAt: new Date(),
     })
+    await addSuggestedTodos(ctx.db, { eventId: id, startAt: 0 })
     return { id }
   }),
 

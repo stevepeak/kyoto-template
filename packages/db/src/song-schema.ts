@@ -264,6 +264,22 @@ export const eventSong = sqliteTable(
   (t) => [primaryKey({ columns: [t.eventId, t.songId] })],
 )
 
+/** The band's internal checklist for getting an event ready, in order. */
+export const eventTodo = sqliteTable(
+  'event_todo',
+  {
+    id: text('id').primaryKey(),
+    eventId: text('event_id')
+      .notNull()
+      .references(() => event.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    isDone: integer('is_done', { mode: 'boolean' }).notNull().default(false),
+    position: integer('position').notNull(),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (t) => [index('event_todo_event_idx').on(t.eventId, t.position)],
+)
+
 /** A standing weekly gathering shown on the public home page. */
 export const regularEvent = sqliteTable(
   'regular_event',

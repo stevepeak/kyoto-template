@@ -33,6 +33,8 @@ import { EventRsvps } from './event-rsvps'
 import { EventShareMenu } from './event-share-menu'
 import { EventSongNote } from './event-song-note'
 import { type EventTab, EventTabs } from './event-tabs'
+import { EventTodos } from './event-todos'
+import { EventTodosRing } from './event-todos-ring'
 import { ItemPicker } from './item-picker'
 import { SaveStatus } from './save-status'
 import { SlidingToggle } from './sliding-toggle'
@@ -190,9 +192,17 @@ export function EventEditor({
         <span className="text-muted-foreground/50" aria-hidden="true">
           /
         </span>
-        <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">
+        <span className="min-w-0 truncate text-sm font-medium text-foreground">
           {doc.name.trim() || 'Untitled event'}
         </span>
+        <EventTodosRing
+          eventId={eventId}
+          onClick={() => {
+            setIsPreview(false)
+            setTab('todos')
+          }}
+        />
+        <span className="flex-1" />
         <div className="flex items-center gap-2">
           <ChangeList changes={changes} />
           <SaveStatus
@@ -402,6 +412,7 @@ export function EventEditor({
         />
 
         {tab === 'attendees' ? <EventRsvps eventId={eventId} /> : null}
+        {tab === 'todos' ? <EventTodos eventId={eventId} /> : null}
 
         {tab !== 'songs' ? null : isLibraryEmpty ? (
           <p className="text-center text-sm text-muted-foreground">

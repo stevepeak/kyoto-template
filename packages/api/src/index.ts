@@ -6,6 +6,7 @@ import { brandRouter } from './brand'
 import { listBands, pickBand } from './band'
 import { chatRouter } from './chat'
 import { chordsRouter } from './chords'
+import { eventTodosRouter } from './event-todos'
 import { eventsRouter } from './events'
 import { fansRouter } from './fans'
 import { notificationsRouter } from './notifications'
@@ -98,6 +99,7 @@ export const appRouter = router({
   songs: songsRouter,
   songMedia: songMediaRouter,
   events: eventsRouter,
+  eventTodos: eventTodosRouter,
   publicEvents: publicEventsRouter,
   artists: artistsRouter,
   fans: fansRouter,

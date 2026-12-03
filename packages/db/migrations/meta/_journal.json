@@ -267,6 +267,13 @@
       "when": 1796308919443,
       "tag": "0037_lethal_gorilla_man",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "6",
+      "when": 1796320320790,
+      "tag": "0038_unique_betty_brant",
+      "breakpoints": true
     }
   ]
 }

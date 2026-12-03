@@ -95,6 +95,9 @@ export function EventsTable() {
                 <th scope="col" className="px-4 py-3 text-right font-medium">
                   Songs
                 </th>
+                <th scope="col" className="px-4 py-3 text-right font-medium">
+                  Ready
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -106,7 +109,7 @@ export function EventsTable() {
                 <tr className="bg-muted/50">
                   <th
                     scope="rowgroup"
-                    colSpan={3}
+                    colSpan={4}
                     className="px-4 py-2 text-left text-xs font-medium tracking-wide text-muted-foreground uppercase"
                   >
                     Past events
