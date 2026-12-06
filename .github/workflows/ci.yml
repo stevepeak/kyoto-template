@@ -158,9 +158,9 @@ jobs:
         with:
           submodules: recursive
       - uses: ./.github/actions/setup
-      - name: Apply app migrations (template-db)
+      - name: Apply app migrations (template-app-db)
         run: bun run --cwd packages/db db:migrate
-      - name: Apply 007 migrations (template-wf)
+      - name: Apply 007 migrations (template-app-wf)
         run: bun run --cwd apps/workflows db:migrate:wf
 
   deploy-workers:
