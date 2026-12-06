@@ -73,7 +73,8 @@ in sync:
   `packages/db`) plus the `db:migrate*` scripts in `packages/db/package.json`;
   R2 bucket names — avatars (web) and uploads (web + workflows; rename the
   `bucket_name` only — 007's built-ins read the `UPLOADS` binding by name); the
-  Vectorize index (web + workflows); queue + DLQ names (workflows). Rename the `-staging`
+  Vectorize index (web + workflows); queue + DLQ names and every `workflows[].name`
+  (workflows — Workflow names are account-wide). Rename the `-staging`
   twins in each file's `env.staging` block the same way, and the staging
   Worker names in `.github/workflows/ci.yml` (`preview` job URLs).
 

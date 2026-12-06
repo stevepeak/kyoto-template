@@ -14,33 +14,33 @@
   // Add a new entry whenever you add a workflow in src/workflows/.
   "workflows": [
     {
-      "name": "hello-world",
+      "name": "template-hello-world",
       "binding": "HELLO_WORLD",
       "class_name": "HelloWorld",
     },
     {
-      "name": "example-agent",
+      "name": "template-example-agent",
       "binding": "EXAMPLE_AGENT",
       "class_name": "ExampleAgent",
     },
     {
-      "name": "drip-email",
+      "name": "template-drip-email",
       "binding": "DRIP_EMAIL",
       "class_name": "DripEmail",
     },
     {
-      "name": "nightly-cleanup",
+      "name": "template-nightly-cleanup",
       "binding": "NIGHTLY_CLEANUP",
       "class_name": "NightlyCleanup",
     },
     // 007 — runs authored workflow graphs and eval sweeps.
     {
-      "name": "graph-workflow",
+      "name": "template-graph-workflow",
       "binding": "GRAPH_WORKFLOW",
       "class_name": "GraphWorkflow",
     },
     {
-      "name": "eval-sweep-workflow",
+      "name": "template-eval-sweep-workflow",
       "binding": "EVAL_SWEEP_WORKFLOW",
       "class_name": "EvalSweepWorkflow",
     },
@@ -154,32 +154,32 @@
       "version_metadata": { "binding": "CF_VERSION_METADATA" },
       "workflows": [
         {
-          "name": "hello-world-staging",
+          "name": "template-hello-world-staging",
           "binding": "HELLO_WORLD",
           "class_name": "HelloWorld",
         },
         {
-          "name": "example-agent-staging",
+          "name": "template-example-agent-staging",
           "binding": "EXAMPLE_AGENT",
           "class_name": "ExampleAgent",
         },
         {
-          "name": "drip-email-staging",
+          "name": "template-drip-email-staging",
           "binding": "DRIP_EMAIL",
           "class_name": "DripEmail",
         },
         {
-          "name": "nightly-cleanup-staging",
+          "name": "template-nightly-cleanup-staging",
           "binding": "NIGHTLY_CLEANUP",
           "class_name": "NightlyCleanup",
         },
         {
-          "name": "graph-workflow-staging",
+          "name": "template-graph-workflow-staging",
           "binding": "GRAPH_WORKFLOW",
           "class_name": "GraphWorkflow",
         },
         {
-          "name": "eval-sweep-workflow-staging",
+          "name": "template-eval-sweep-workflow-staging",
           "binding": "EVAL_SWEEP_WORKFLOW",
           "class_name": "EvalSweepWorkflow",
         },
