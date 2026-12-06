@@ -28,13 +28,13 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "template-db",
-      "database_id": "b1f084e0-37fd-4631-9552-48f6877504dc",
+      "database_name": "template-app-db",
+      "database_id": "a5fa4354-5a60-4ed0-ac37-3b7c278efc37",
     },
     {
       "binding": "WF_DB",
-      "database_name": "template-wf",
-      "database_id": "9d83a8dc-ef85-48ea-843e-9770ebb66910",
+      "database_name": "template-app-wf",
+      "database_id": "e621e76c-b857-439e-bee6-2d87261e6176",
     },
   ],
 
@@ -101,12 +101,12 @@
       "d1_databases": [
         {
           "binding": "DB",
-          "database_name": "template-db-staging",
+          "database_name": "template-app-db-staging",
           "database_id": "00000000-0000-0000-0000-000000000002",
         },
         {
           "binding": "WF_DB",
-          "database_name": "template-wf-staging",
+          "database_name": "template-app-wf-staging",
           "database_id": "00000000-0000-0000-0000-000000000003",
         },
       ],

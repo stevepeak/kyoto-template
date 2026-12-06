@@ -3,7 +3,7 @@
   // from this package (`db:migrate`, `db:migrate:local`). The web and
   // workflows Workers bind the same database as `DB` in their own configs.
   "$schema": "../../node_modules/wrangler/config-schema.json",
-  "name": "template-db-migrations",
+  "name": "template-app-db-migrations",
   // TODO: set your Cloudflare account id (or rely on CLOUDFLARE_ACCOUNT_ID).
   "d1_databases": [
     {
@@ -11,8 +11,8 @@
       // TODO: choose the database name, create it with
       // `bunx wrangler d1 create <name>` (pick a location/jurisdiction), and
       // paste the returned id below and into apps/web + apps/workflows.
-      "database_name": "template-db",
-      "database_id": "b1f084e0-37fd-4631-9552-48f6877504dc",
+      "database_name": "template-app-db",
+      "database_id": "a5fa4354-5a60-4ed0-ac37-3b7c278efc37",
       "migrations_dir": "./migrations",
     },
   ],
@@ -22,7 +22,7 @@
       "d1_databases": [
         {
           "binding": "DB",
-          "database_name": "template-db-staging",
+          "database_name": "template-app-db-staging",
           "database_id": "00000000-0000-0000-0000-000000000002",
           "migrations_dir": "./migrations",
         },

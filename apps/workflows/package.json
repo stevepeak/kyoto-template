@@ -21,9 +21,9 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint . && prettier --ignore-path='../../.prettierignore' --check .",
     "fix": "eslint --fix --quiet . && prettier --ignore-path='../../.prettierignore' --log-level=silent --write .",
-    "db:migrate:wf:local": "wrangler d1 migrations apply template-wf --local --persist-to ../../.wrangler/state",
-    "db:migrate:wf": "wrangler d1 migrations apply template-wf --remote",
-    "db:migrate:wf:staging": "wrangler d1 migrations apply template-wf-staging --remote --env staging"
+    "db:migrate:wf:local": "wrangler d1 migrations apply template-app-wf --local --persist-to ../../.wrangler/state",
+    "db:migrate:wf": "wrangler d1 migrations apply template-app-wf --remote",
+    "db:migrate:wf:staging": "wrangler d1 migrations apply template-app-wf-staging --remote --env staging"
   },
   "dependencies": {
     "@app/agents": "workspace:*",

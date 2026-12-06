@@ -152,7 +152,10 @@ const scriptEnvSchema = z.object({
     .string()
     .min(1)
     .describe('Cloudflare API token with D1:Edit'),
-  D1_DATABASE_ID: z.string().min(1).describe('id of the app D1 (template-db)'),
+  D1_DATABASE_ID: z
+    .string()
+    .min(1)
+    .describe('id of the app D1 (template-app-db)'),
 })
 
 export type ScriptEnv = z.infer<typeof scriptEnvSchema>
