@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { headers } from 'next/headers'
 import Link from 'next/link'
 
+import { RichTextDemo } from '@/components/rich-text/rich-text-demo'
 import { ShareLinks } from '@/components/share/share-links'
 import { getAuth } from '@/lib/auth'
 import { resourceUrl } from '@/lib/mcp-resources'
@@ -28,6 +29,8 @@ export default async function HomePage() {
           <rect x="6" y="42" width="22" height="16" rx="3" />
           <rect x="36" y="28" width="22" height="30" rx="3" />
         </svg>
+        {/* TODO: demo of the rich-text editor — replace with your landing content. */}
+        <RichTextDemo />
         {session ? null : (
           <Link
             href="/login"

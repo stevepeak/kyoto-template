@@ -32,7 +32,13 @@
       "@types/react-dom": "^19.3.0",
       "react": "^19.3.1",
       "react-dom": "^19.3.1",
-      "wrangler": "^4.162.0"
+      "wrangler": "^4.162.0",
+      "@tiptap/extension-text-style": "^3.35.1",
+      "@tiptap/extensions": "^3.35.1",
+      "@tiptap/markdown": "^3.35.1",
+      "@tiptap/pm": "^3.35.1",
+      "@tiptap/react": "^3.35.1",
+      "@tiptap/starter-kit": "^3.35.1"
     }
   },
   "scripts": {
